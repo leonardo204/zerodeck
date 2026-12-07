@@ -20,6 +20,28 @@ public enum MediaKeys {
         await post(key: key, down: false)
     }
 
+    // 볼륨 키(NX_KEYTYPE_SOUND_UP, SOUND_DOWN, MUTE)
+    static let soundUp: Int32 = 0, soundDown: Int32 = 1, mute: Int32 = 7
+
+    /// 키보드의 볼륨 키와 같은 신호를 보냅니다. macOS 볼륨 표시가 뜨고, 출력 장치 종류와 관계없이 시스템 볼륨이 바뀝니다.
+    /// 한 번 누를 때 macOS 기준 한 칸(16칸 중 1칸)씩 움직입니다.
+    public static func sendVolumeKey(_ command: VolumeCommand) async {
+        let key: Int32
+        var presses = 1
+        switch command {
+        case .up(let step): key = soundUp; presses = max(1, Int((Double(step) / 6.25).rounded()))
+        case .down(let step): key = soundDown; presses = max(1, Int((Double(step) / 6.25).rounded()))
+        case .toggleMute: key = mute
+        case .set: return
+        }
+        for _ in 0..<min(presses, 16) {
+            await post(key: key, down: true)
+            try? await Task.sleep(for: .milliseconds(10))
+            await post(key: key, down: false)
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
     @MainActor
     private static func post(key: Int32, down: Bool) {
         let flags = NSEvent.ModifierFlags(rawValue: down ? 0xA00 : 0xB00)

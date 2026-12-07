@@ -47,7 +47,15 @@ public struct MacActionPerformer: ActionPerforming {
         case .media(let command):
             await MediaKeys.send(command)
         case .volume(let command):
-            try SystemAudio.apply(command)
+            // 높이기, 낮추기, 음소거는 키보드 볼륨 키와 같은 신호로 보냅니다(시스템 볼륨, 볼륨 표시).
+            // 손쉬운 사용 권한이 없거나 값 지정이면 CoreAudio로 직접 바꿉니다.
+            if case .set = command {
+                try SystemAudio.apply(command)
+            } else if AXIsProcessTrusted() {
+                await MediaKeys.sendVolumeKey(command)
+            } else {
+                try SystemAudio.apply(command)
+            }
         case .shortcut(let name, let input):
             try await runShortcut(name: name, input: input)
         case .appleScript(let source):

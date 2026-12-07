@@ -124,3 +124,50 @@ final class OverlapProbe: ActionPerforming, @unchecked Sendable {
         lock.withLock { current -= 1 }
     }
 }
+
+@Suite("맥 앱 가져오기와 미디어 페이지 정리")
+struct AppImportTests {
+    @Test("페어링 때 설치된 앱을 앱 페이지에 추가, 중복과 예전에 추가한 앱 제외")
+    func importApps() throws {
+        var config = DefaultConfig.make()
+        let apps = [InstalledApp(name: "Safari", bundleId: "com.apple.Safari"),
+                    InstalledApp(name: "카카오톡", bundleId: "com.kakao.KakaoTalkMac"),
+                    InstalledApp(name: "Excel", bundleId: "com.microsoft.Excel"),
+                    InstalledApp(name: "Excel", bundleId: "com.microsoft.Excel"),
+                    InstalledApp(name: "Slack", bundleId: "com.tinyspeck.slackmacgap")]
+        let added = config.importApps(apps, skip: ["com.tinyspeck.slackmacgap"])
+        #expect(added == ["com.kakao.KakaoTalkMac", "com.microsoft.Excel"])
+        let page = try #require(config.profiles[0].pages.first { $0.name == "앱" })
+        let titles = page.items.compactMap { if case .button(let b) = $0 { b.title } else { nil } }
+        #expect(titles.suffix(2) == ["카카오톡", "Excel"])
+        #expect(titles.filter { $0 == "Safari" }.count == 1)
+        try config.validate()
+        // 이미 버튼이 있는 앱은 다시 추가하지 않음
+        #expect(config.importApps(apps.filter { $0.bundleId != "com.tinyspeck.slackmacgap" }, skip: []).isEmpty)
+    }
+
+    @Test("앱 페이지가 없으면 새로 만듦")
+    func createsPage() throws {
+        var config = DefaultConfig.make()
+        config.profiles[0].pages.removeAll { $0.name == "앱" }
+        let added = config.importApps([InstalledApp(name: "Xcode", bundleId: "com.apple.dt.Xcode")], skip: [])
+        #expect(added == ["com.apple.dt.Xcode"])
+        #expect(config.profiles[0].pages.last?.name == "앱")
+    }
+
+    @Test("미디어 페이지의 볼륨 버튼을 시스템 페이지로 이동")
+    func moveVolume() throws {
+        var config = DefaultConfig.make()
+        // 예전 기본 설정 흉내: 볼륨 버튼을 미디어 페이지로 되돌림
+        let sys = config.profiles[0].pages.firstIndex { $0.name == "시스템" }!
+        let media = config.profiles[0].pages.firstIndex { $0.name == "미디어" }!
+        let vol = Array(config.profiles[0].pages[sys].items.prefix(3))
+        config.profiles[0].pages[sys].items.removeFirst(3)
+        config.profiles[0].pages[media].items.append(contentsOf: vol)
+        #expect(config.moveVolumeButtonsOutOfMediaPage() == 3)
+        let mediaItems = config.profiles[0].pages[media].items
+        #expect(!mediaItems.contains { if case .button(let b) = $0, case .volume = b.action { true } else { false } })
+        #expect(config.profiles[0].pages[sys].items.prefix(3) == vol[...])
+        #expect(config.moveVolumeButtonsOutOfMediaPage() == 0)
+    }
+}

@@ -54,6 +54,7 @@ final class AgentServerController: @unchecked Sendable {
     }
 
     func start() {
+        migrateVolumeButtonsOnce()
         do {
             let identity = try ServerIdentityStore.loadOrCreate(directory: Self.identityDirectory,
                                                                 commonName: "zerodeck-agent-\(agentId.prefix(8))")
@@ -83,6 +84,36 @@ final class AgentServerController: @unchecked Sendable {
             report("인증서를 다시 만들지 못했습니다: \(error)")
         }
         Task { @MainActor in self.onDevicesChanged?() }
+    }
+
+    /// 페어링할 때 맥에 설치된 앱을 기본 프로필의 "앱" 페이지에 추가합니다.
+    /// 예전에 자동으로 추가한 앱은 다시 추가하지 않습니다(사용자가 지운 버튼이 되살아나지 않도록).
+    func importInstalledApps() {
+        let key = "autoImportedApps"
+        let skip = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        let apps = AppCatalog.installedApps().map { InstalledApp(name: $0.name, bundleId: $0.bundleId) }
+        guard var config = try? configStore.loadOrCreate() else { return }
+        let base = config.version
+        let added = config.importApps(apps, skip: skip)
+        guard !added.isEmpty else { return }
+        do {
+            let version = try configStore.save(config, baseVersion: base)
+            UserDefaults.standard.set(Array(skip.union(added)).sorted(), forKey: key)
+            server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
+        } catch {
+            report("맥 앱을 앱 페이지에 추가하지 못했습니다: \(error)")
+        }
+    }
+
+    /// 예전 기본 설정의 미디어 페이지에 있던 볼륨 버튼을 시스템 페이지로 한 번만 옮깁니다.
+    func migrateVolumeButtonsOnce() {
+        let key = "migration.volumeToSystemPage.v1"
+        guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
+        let base = config.version
+        if config.moveVolumeButtonsOutOfMediaPage() > 0 {
+            _ = try? configStore.save(config, baseVersion: base)
+        }
+        UserDefaults.standard.set(true, forKey: key)
     }
 
     func issuePairingCode(_ fixed: String? = nil) { server?.issuePairingCode(fixed) }
@@ -115,6 +146,8 @@ final class AgentServerController: @unchecked Sendable {
             Task { @MainActor in self?.onConnectedDevices?(ids) }
         }
         server.onDevicePaired = { [weak self] _ in
+            // 인증 결과(authOk)를 보내기 전에 앱 버튼을 추가해, 아이패드가 새 설정 버전을 바로 받게 합니다.
+            self?.importInstalledApps()
             Task { @MainActor in self?.onDevicesChanged?() }
         }
         let configStore = configStore

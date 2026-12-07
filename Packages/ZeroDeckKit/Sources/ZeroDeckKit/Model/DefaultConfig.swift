@@ -1,6 +1,6 @@
 import Foundation
 
-/// 처음 실행할 때 만드는 기본 설정(미디어, 앱, 시스템 페이지)
+/// 처음 실행할 때 만드는 기본 설정(미디어, 앱, 시스템 페이지). 미디어 페이지에는 미디어 버튼만, 볼륨 버튼은 시스템 페이지에 둡니다.
 public enum DefaultConfig {
     public static func make() -> DeckConfig {
         let media = Page(name: "미디어", symbol: "play.circle", items: [
@@ -11,13 +11,6 @@ public enum DefaultConfig {
                                style: ButtonStyle(colorIndex: 1), action: .media(.previous))),
             .button(DeckButton(title: "다음 곡", icon: .symbol("forward.fill"),
                                style: ButtonStyle(colorIndex: 1), action: .media(.next))),
-            .button(DeckButton(title: "음소거", icon: .symbol("speaker.slash.fill"),
-                               style: ButtonStyle(colorIndex: 7), action: .volume(.toggleMute),
-                               stateBinding: .muted)),
-            .button(DeckButton(title: "볼륨 낮추기", icon: .symbol("speaker.wave.1.fill"),
-                               style: ButtonStyle(colorIndex: 0), action: .volume(.down(step: 6)))),
-            .button(DeckButton(title: "볼륨 높이기", icon: .symbol("speaker.wave.3.fill"),
-                               style: ButtonStyle(colorIndex: 0), action: .volume(.up(step: 6)))),
             .button(DeckButton(title: "Music", icon: .appIcon(bundleId: "com.apple.Music"),
                                style: ButtonStyle(colorIndex: 8), action: .appOpen(bundleId: "com.apple.Music"))),
             .button(DeckButton(title: "Spotify", icon: .appIcon(bundleId: "com.spotify.client"),
@@ -42,6 +35,13 @@ public enum DefaultConfig {
                                                       target: ActionTarget(bundleId: "com.apple.Safari")))))
         ])
         let system = Page(name: "시스템", symbol: "gearshape", items: [
+            .button(DeckButton(title: "음소거", icon: .symbol("speaker.slash.fill"),
+                               style: ButtonStyle(colorIndex: 7), action: .volume(.toggleMute),
+                               stateBinding: .muted)),
+            .button(DeckButton(title: "볼륨 낮추기", icon: .symbol("speaker.wave.1.fill"),
+                               style: ButtonStyle(colorIndex: 0), action: .volume(.down(step: 6)))),
+            .button(DeckButton(title: "볼륨 높이기", icon: .symbol("speaker.wave.3.fill"),
+                               style: ButtonStyle(colorIndex: 0), action: .volume(.up(step: 6)))),
             .button(DeckButton(title: "화면 잠금", icon: .symbol("lock.fill"),
                                style: ButtonStyle(colorIndex: 10), action: .system(.lockScreen))),
             .button(DeckButton(title: "스크린샷", icon: .symbol("camera.viewfinder"),
