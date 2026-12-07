@@ -65,8 +65,13 @@ struct ScreenGrid: View {
                         if item.isSpacer && state.isEditing {
                             AddSlot(side: metrics.side) { addItem(at: index) }
                         } else {
-                            DeckCell(item: item, side: metrics.side)
-                                .draggable(item.id.uuidString)
+                            if state.isEditing {
+                                // 끌어다 놓기는 편집 상태에서만 켭니다(일반 누르기, 길게 누르기와 겹치지 않게).
+                                DeckCell(item: item, side: metrics.side)
+                                    .draggable(item.id.uuidString)
+                            } else {
+                                DeckCell(item: item, side: metrics.side)
+                            }
                         }
                     } else {
                         AddSlot(side: metrics.side) { addItem(at: index) }

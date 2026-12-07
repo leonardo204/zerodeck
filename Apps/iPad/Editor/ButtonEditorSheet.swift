@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import ZeroDeckKit
 
@@ -93,7 +94,7 @@ struct ButtonEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("저장") { save(); dismiss() }
-                        .disabled(!isFolder && draft.validationMessage != nil)
+                        .disabled((!isFolder && draft.validationMessage != nil) || icon == .image(sha256: ""))
                 }
             }
             .onChange(of: draft) { _, newValue in
@@ -203,11 +204,13 @@ struct ColorGrid: View {
     }
 }
 
-/// 아이콘 고르기: SF Symbols(기호), 맥 앱 아이콘, 없음. 사진 아이콘은 M4에서 추가합니다.
+/// 아이콘 고르기: SF Symbols(기호), 맥 앱 아이콘, 사진, 없음
 struct IconPicker: View {
     @Environment(AppState.self) private var state
     @Binding var icon: Icon
     @State private var query = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var uploading = false
 
     static let symbols = [
         "star.fill", "heart.fill", "bolt.fill", "flame.fill", "command", "keyboard", "terminal", "globe",
@@ -224,13 +227,14 @@ struct IconPicker: View {
         "text.bubble.fill", "person.fill", "person.2.fill", "house.fill", "airplane", "car.fill"
     ]
 
-    private enum Mode: String { case symbol, app, none }
+    private enum Mode: String { case symbol, app, photo, none }
 
     private var mode: Mode {
         switch icon {
         case .symbol: .symbol
         case .appIcon: .app
-        default: .none
+        case .image: .photo
+        case .none: .none
         }
     }
 
@@ -239,11 +243,13 @@ struct IconPicker: View {
             switch m {
             case .symbol: icon = .symbol("star.fill")
             case .app: icon = .appIcon(bundleId: state.catalogApps.first?.bundleId ?? "com.apple.finder")
+            case .photo: icon = .image(sha256: "")
             case .none: icon = .none
             }
         })) {
             Text("기호").tag(Mode.symbol)
             Text("맥 앱 아이콘").tag(Mode.app)
+            Text("사진").tag(Mode.photo)
             Text("없음").tag(Mode.none)
         }
         .pickerStyle(.segmented)
@@ -269,9 +275,26 @@ struct IconPicker: View {
             AppPicker(title: "앱", bundleId: Binding(get: {
                 if case .appIcon(let id) = icon { id } else { "" }
             }, set: { icon = .appIcon(bundleId: $0) }), allowNone: false)
-            Text("앱 아이콘 이미지는 다음 단계(M4)에서 맥에서 받아 표시합니다.")
+                .onChange(of: icon) { _, _ in Task { await state.ensureAssets() } }
+        case .image(let sha):
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label(sha.isEmpty ? "사진 고르기" : "다른 사진 고르기", systemImage: "photo.on.rectangle")
+            }
+            if uploading { ProgressView("맥에 올리는 중") }
+            Text("가운데를 정사각형으로 잘라 256px로 줄인 뒤 맥에 저장합니다.")
                 .font(.caption).foregroundStyle(.secondary)
-        default:
+                .onChange(of: photoItem) { _, item in
+                    guard let item else { return }
+                    uploading = true
+                    Task {
+                        defer { uploading = false }
+                        if let data = try? await item.loadTransferable(type: Data.self),
+                           let newSha = await state.uploadImage(data) {
+                            icon = .image(sha256: newSha)
+                        }
+                    }
+                }
+        case .none:
             EmptyView()
         }
     }

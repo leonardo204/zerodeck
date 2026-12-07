@@ -263,3 +263,21 @@ public struct ShortcutsListPayload: Codable, Equatable, Sendable {
     public var names: [String]
     public init(names: [String]) { self.names = names }
 }
+
+public struct TogglesPayload: Codable, Equatable, Sendable {
+    public var muted: Bool?
+    public var volume: Int?
+    /// 실행 중인 일반 앱의 번들 식별자(앱 실행 중 상태 표시용)
+    public var runningApps: [String]
+
+    public init(muted: Bool?, volume: Int?, runningApps: [String]) {
+        self.muted = muted
+        self.volume = volume
+        self.runningApps = runningApps
+    }
+}
+
+public struct AppIconGetPayload: Codable, Equatable, Sendable {
+    public var bundleIds: [String]
+    public init(bundleIds: [String]) { self.bundleIds = bundleIds }
+}

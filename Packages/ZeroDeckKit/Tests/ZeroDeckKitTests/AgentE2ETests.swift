@@ -155,6 +155,66 @@ struct AgentE2ETests {
         #expect(saved.payload.version == current.version + 1)
     }
 
+    @Test("이미지 올리기와 받기, 앱 아이콘, 상태 알림 구독")
+    func assetsAndStatus() async throws {
+        let (client, probe) = try await Self.connect()
+        defer { client.stop() }
+        // 앱 아이콘: 해시를 먼저 받고 이미지는 asset.get으로
+        let info = try await client.request(.appIconGet, AppIconGetPayload(bundleIds: ["com.apple.Safari", "com.example.none"]),
+                                            expecting: AppIconInfoPayload.self, timeout: 20)
+        #expect(info.payload.items.map(\.bundleId) == ["com.apple.Safari"])
+        let iconSha = try #require(info.payload.items.first?.sha256)
+        let bogus = String(repeating: "a", count: 64)
+        let got = try await client.request(.assetGet, HashListPayload(sha256: [iconSha, bogus]), expecting: HashListPayload.self)
+        #expect(got.type == .assetMissing)
+        #expect(got.payload.sha256 == [bogus])
+        let frame = await probe.wait { if case .binary = $0 { true } else { false } }
+        guard case .binary(let data)? = frame else { Issue.record("이미지 프레임 없음"); return }
+        #expect(try AssetFrame.parse(data).sha256 == iconSha)
+
+        // 이미지 올리기: 이진 프레임 뒤 asset.put → asset.stored
+        let png = try #require(AppIconRenderer.png(forBundleId: "com.apple.finder", size: 64))
+        client.sendBinary(try AssetFrame.make(png: png))
+        let put = try await client.request(.assetPut, HashListPayload(sha256: [AssetFrame.hash(of: png)]), expecting: HashListPayload.self)
+        #expect(put.type == .assetStored)
+        let notSent = try await client.request(.assetPut, HashListPayload(sha256: [bogus]), expecting: HashListPayload.self)
+        #expect(notSent.type == .assetMissing)
+
+        // 구독: 볼륨/실행 중 앱, 권한, 시스템 상태(2초 간격)
+        _ = try await client.request(.subscribe, SubscribePayload(system: true, nowPlaying: true), expecting: EmptyPayload.self)
+        let toggles = await probe.wait { if case .notification(let h, _) = $0, h.type == .stateToggles { true } else { false } }
+        if case .notification(_, let d)? = toggles {
+            let t = try MessageCoder.decode(TogglesPayload.self, from: d).payload
+            print("E2E toggles", t.volume as Any, t.muted as Any, t.runningApps.count)
+            #expect(t.runningApps.contains("com.apple.finder"))
+        } else { Issue.record("state.toggles 없음") }
+        let perm = await probe.wait { if case .notification(let h, _) = $0, h.type == .statePermissions { true } else { false } }
+        #expect(perm != nil)
+        var statsCount = 0
+        for _ in 0..<2 {
+            if case .notification(_, let d)? = await probe.wait(timeout: 4, { if case .notification(let h, _) = $0, h.type == .stateSystem { true } else { false } }) {
+                let s = try MessageCoder.decode(SystemStatsPayload.self, from: d).payload
+                print("E2E system", s.cpu, s.memUsed, s.memTotal, s.netIn, s.netOut)
+                statsCount += 1
+            }
+        }
+        #expect(statsCount == 2)
+        // 구독 해제 후에는 시스템 상태가 오지 않음
+        _ = try await client.request(.subscribe, SubscribePayload(system: false, nowPlaying: true), expecting: EmptyPayload.self)
+        try await Task.sleep(for: .milliseconds(300))
+        _ = await probe.wait(timeout: 0.1) { if case .notification(let h, _) = $0, h.type == .stateSystem { true } else { false } }
+        let after = await probe.wait(timeout: 3) { if case .notification(let h, _) = $0, h.type == .stateSystem { true } else { false } }
+        #expect(after == nil)
+
+        // 볼륨 변경 시 state.toggles 알림(원래 값으로 복원)
+        if let original = SystemAudio.volume() {
+            _ = try await Self.run(client, .volume(.set(value: original == 31 ? 32 : 31)))
+            let changed = await probe.wait { if case .notification(let h, _) = $0, h.type == .stateToggles { true } else { false } }
+            #expect(changed != nil)
+            _ = try await Self.run(client, .volume(.set(value: original)))
+        }
+    }
+
     @Test("손쉬운 사용 권한 상태에 따른 키 입력 결과")
     func keyInputPermission() async throws {
         let (client, _) = try await Self.connect()

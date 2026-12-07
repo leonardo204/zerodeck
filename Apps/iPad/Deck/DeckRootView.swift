@@ -11,6 +11,11 @@ struct DeckRootView: View {
             Color.deckBackground.ignoresSafeArea()
             VStack(spacing: 0) {
                 TopBar(showSidebar: $showSidebar)
+                PermissionBanner()
+                if state.showStats {
+                    StatsStrip()
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 HStack(spacing: 0) {
                     if hSize == .regular && showSidebar {
                         PageSidebar()
@@ -53,6 +58,7 @@ struct DeckRootView: View {
                 .environment(state)
         }
         .animation(.easeInOut(duration: 0.25), value: showSidebar)
+        .animation(.easeInOut(duration: 0.2), value: state.showStats)
     }
 }
 
@@ -82,6 +88,12 @@ struct TopBar: View {
             Spacer()
             if let app = state.frontApp {
                 Text(app.name).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if state.isConnected && !state.isEditing {
+                Button { state.showStats.toggle() } label: {
+                    Image(systemName: state.showStats ? "gauge.with.dots.needle.67percent" : "gauge.with.dots.needle.33percent")
+                }
+                .accessibilityLabel("맥 상태")
             }
             Button { state.connection.showSetup = true } label: {
                 StatusDot(phase: state.connection.phase, label: state.connection.statusLabel)
@@ -258,7 +270,15 @@ struct PageTabBar: View {
                 let selectedInOverflow = overflow.contains { $0.id == state.selectedPage?.id }
                 Menu {
                     ForEach(overflow) { page in
-                        Button(page.name, systemImage: page.symbol) { state.select(page: page) }
+                        if state.isEditing {
+                            // 편집 중에는 "더 보기" 안의 페이지도 설정, 순서, 삭제를 할 수 있게 합니다.
+                            Menu(page.name) {
+                                Button("열기", systemImage: page.symbol) { state.select(page: page) }
+                                PageMenu(page: page)
+                            }
+                        } else {
+                            Button(page.name, systemImage: page.symbol) { state.select(page: page) }
+                        }
                     }
                 } label: {
                     VStack(spacing: 2) {
@@ -268,6 +288,20 @@ struct PageTabBar: View {
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(selectedInOverflow ? Color.deckLit : .secondary)
                 }
+            }
+            if state.isEditing, let profile = state.activeProfile {
+                Button {
+                    let count = profile.pages.count + 1
+                    state.edit { _ = $0.addPage(to: profile.id, name: "페이지 \(count)") }
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "plus.rectangle.on.rectangle")
+                        Text("페이지 추가").font(.caption2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(Color.deckLit)
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.vertical, 8)

@@ -126,9 +126,12 @@ final class ConnectionManager {
         // 저장된 지문을 그대로 넘기면 TLS 단계에서 인증서 불일치로 막히기 때문입니다.
         let sameAsSaved = credentials != nil && target == CredentialStore.savedTarget
         usingSavedCredentials = sameAsSaved
+        let assets = app?.assets
         let client = DeckClient(endpoint: endpoint, deviceId: CredentialStore.deviceId,
                                 deviceName: UIDevice.current.name,
                                 credentials: sameAsSaved ? credentials : nil) { [weak self] event in
+            // 이미지 프레임은 받은 순서대로 바로 저장합니다(뒤따르는 JSON 응답보다 먼저 저장되도록).
+            if case .binary(let frame) = event { assets?.store(frame: frame) }
             Task { @MainActor in self?.handle(event, generation: gen) }
         }
         self.client = client
@@ -163,6 +166,10 @@ final class ConnectionManager {
         let target = currentTarget
         forget()
         if let target { connect(to: target) }
+    }
+
+    func sendBinary(_ data: Data) {
+        client?.sendBinary(data)
     }
 
     func request<P: Codable & Sendable, R: Codable & Sendable>(
@@ -216,7 +223,7 @@ final class ConnectionManager {
         case .notification(let header, let data):
             app?.handleNotification(header, data)
         case .binary:
-            break
+            app?.assetArrived()
         case .disconnected(let reason):
             app?.connectionLost()
             if reason == .certificateMismatch {

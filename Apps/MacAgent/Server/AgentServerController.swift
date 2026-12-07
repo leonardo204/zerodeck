@@ -10,6 +10,8 @@ final class AgentServerController: @unchecked Sendable {
     let configStore: ConfigStore
     let trustStore: TrustStore
     let frontApp = FrontAppMonitor()
+    let assets = AssetStore(directory: ConfigStore.defaultDirectory.appendingPathComponent("assets", isDirectory: true))
+    lazy var status = StatusHub(assets: assets)
     private(set) var server: DeckServer?
     private let agentId: String
     private let name: String
@@ -54,6 +56,9 @@ final class AgentServerController: @unchecked Sendable {
             self?.server?.broadcast(.stateFrontApp, app)
         }
         frontApp.start()
+        status.broadcast = { [weak self] type, payload in
+            self?.broadcastAny(type, payload)
+        }
     }
 
     /// 인증서를 다시 만들고 모든 기기의 페어링을 해제합니다.
@@ -96,6 +101,8 @@ final class AgentServerController: @unchecked Sendable {
             Task { @MainActor in self?.onPairingCode?(code, expires) }
         }
         server.onSessionsChange = { [weak self] ids in
+            self?.status.setActive(!ids.isEmpty)
+            self?.status.prune(connected: ids)
             Task { @MainActor in self?.onConnectedDevices?(ids) }
         }
         server.onDevicePaired = { [weak self] _ in
@@ -103,8 +110,15 @@ final class AgentServerController: @unchecked Sendable {
         }
         let configStore = configStore
         let frontApp = frontApp
+        let status = status
         server.authOkProvider = {
-            AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current)
+            let toggles = status.currentToggles()
+            return AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current,
+                                 muted: toggles.muted, volume: toggles.volume)
+        }
+        server.binaryHandler = { [weak self] _, frame, _ in
+            // asset.put 전에 오는 이미지(해시 + PNG). 해시가 맞을 때만 저장합니다.
+            self?.assets.store(frame: frame)
         }
         server.requestHandler = { [weak self] request in
             self?.handle(request)
@@ -138,11 +152,16 @@ final class AgentServerController: @unchecked Sendable {
                 return
             }
             let executor = executor
-            Task.detached {
+            Task.detached { [self] in
                 let result = await executor.run(payload.action, deviceId: request.deviceId)
                 request.reply(.actionResult, result)
-                if result.errorCode == .permissionAccessibility {
-                    NSLog("zerodeck: 손쉬운 사용 권한이 없어 동작을 거절했습니다.")
+                if result.errorCode == .permissionAccessibility || result.errorCode == .permissionAutomation {
+                    self.status.sendPermissionsIfChanged()
+                }
+                // 볼륨, 앱 열기/종료 뒤 상태를 바로 알립니다.
+                switch payload.action {
+                case .volume, .appOpen, .appQuit: self.status.sendToggles()
+                default: break
                 }
             }
         case .appsList:
@@ -150,10 +169,49 @@ final class AgentServerController: @unchecked Sendable {
         case .shortcutsList:
             Task.detached { request.reply(.shortcutsList, ShortcutsListPayload(names: await AppCatalog.shortcuts())) }
         case .subscribe:
+            let sub = (try? request.decode(SubscribePayload.self)) ?? SubscribePayload(system: false, nowPlaying: true)
+            status.setSubscription(deviceId: request.deviceId, system: sub.system)
             request.reply(.subscribe, EmptyPayload())
+            // 구독 직후 현재 상태를 한 번 보냅니다.
+            request.reply(.stateToggles, status.currentToggles())
+            request.reply(.statePermissions, status.currentPermissions())
+            if let np = status.nowPlaying { request.reply(.stateNowPlaying, np) }
+        case .assetPut:
+            let hashes = (try? request.decode(HashListPayload.self))?.sha256 ?? []
+            let stored = hashes.filter { assets.contains($0) }
+            let missing = hashes.filter { !assets.contains($0) }
+            if missing.isEmpty {
+                request.reply(.assetStored, HashListPayload(sha256: stored))
+            } else {
+                request.reply(.assetMissing, HashListPayload(sha256: missing))
+            }
+        case .assetGet:
+            let hashes = (try? request.decode(HashListPayload.self))?.sha256 ?? []
+            var missing: [String] = []
+            for sha in hashes {
+                if let frame = assets.frame(for: sha) { request.sendBinary(frame) } else { missing.append(sha) }
+            }
+            // 이미지 프레임을 모두 보낸 뒤 응답합니다(같은 연결이라 순서가 유지됨).
+            request.reply(.assetMissing, HashListPayload(sha256: missing))
+        case .appIconGet:
+            let ids = (try? request.decode(AppIconGetPayload.self))?.bundleIds ?? []
+            let assets = assets
+            Task.detached {
+                let items: [AppIconInfoPayload.Item] = ids.prefix(200).compactMap { id in
+                    guard let png = AppIconRenderer.png(forBundleId: id), let sha = assets.store(png: png) else { return nil }
+                    return AppIconInfoPayload.Item(bundleId: id, sha256: sha)
+                }
+                request.reply(.appIconInfo, AppIconInfoPayload(items: items))
+            }
         default:
             request.replyError(.invalid, "지원하지 않는 요청: \(request.header.type.rawValue)")
         }
+    }
+
+    private func broadcastAny(_ type: MessageType, _ payload: any Codable & Sendable) {
+        guard let server else { return }
+        func send<P: Codable & Sendable>(_ p: P) { server.broadcast(type, p) }
+        send(payload)
     }
 
     private func report(_ text: String) {

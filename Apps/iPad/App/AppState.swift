@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 import ZeroDeckKit
 
 /// 화면 상태와 설정 사본. ConnectionManager가 연결 상태와 설정을 채웁니다.
@@ -31,6 +32,23 @@ final class AppState {
     var catalogApps: [AppInfo] = []
     var catalogShortcuts: [String] = []
 
+    // 상태 표시(M4)
+    var toggles: TogglesPayload?
+    var systemStats: SystemStatsPayload?
+    var permissions: PermissionsPayload?
+    var permissionBannerDismissed = false
+    var showStats = false {
+        didSet { if showStats != oldValue { sendSubscription() } }
+    }
+    /// 이미지가 새로 들어오면 증가(화면 갱신용)
+    var assetRevision = 0
+    @ObservationIgnored let assets = AssetStore(directory:
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("assets", isDirectory: true))
+    @ObservationIgnored private let imageCache = NSCache<NSString, UIImage>()
+    /// 맥 앱 번들 식별자 → 아이콘 이미지 해시
+    private(set) var appIconHashes: [String: String] =
+        (UserDefaults.standard.dictionary(forKey: "appIconHashes") as? [String: String]) ?? [:]
+
     init(config: DeckConfig = ConfigCache.load() ?? DefaultConfig.make()) {
         self.config = config
         self.selectedPageId = config.defaultProfile?.pages.first?.id
@@ -43,6 +61,8 @@ final class AppState {
 
     func connected(_ ok: AuthOkPayload) {
         frontApp = ok.frontApp
+        toggles = TogglesPayload(muted: ok.muted, volume: ok.volume, runningApps: toggles?.runningApps ?? [])
+        sendSubscription()
         if ok.configVersion != config.version || ConfigCache.load() == nil {
             Task {
                 await refreshConfig()
@@ -51,9 +71,13 @@ final class AppState {
                 #endif
             }
         } else {
-            #if DEBUG
-            Task { await runTestDemo() }
-            #endif
+            // 설정이 같아도 이미지(앱 아이콘, 사진)는 연결할 때마다 확인합니다.
+            Task {
+                await ensureAssets()
+                #if DEBUG
+                await runTestDemo()
+                #endif
+            }
         }
     }
 
@@ -85,6 +109,25 @@ final class AppState {
             }
             await finishEditing()
             if let page = activeProfile?.pages.last { select(page: page) }
+        case "stats":
+            cancelEditing()
+            showStats = true
+        case "apps":
+            cancelEditing()
+            if let page = activeProfile?.pages.dropFirst().first { select(page: page) }
+            showStats = true
+        case "photo":
+            // 시험용 그라데이션 이미지를 올리고 첫 페이지 첫 버튼 아이콘으로 지정
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400))
+            let img = renderer.image { ctx in
+                UIColor.systemTeal.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+                UIColor.systemPurple.setFill(); ctx.cgContext.fillEllipse(in: CGRect(x: 150, y: 50, width: 300, height: 300))
+            }
+            guard let data = img.pngData(), let sha = await uploadImage(data),
+                  let c = currentContainer, case .button(var b)? = visibleItems.first else { return }
+            b.icon = .image(sha256: sha)
+            edit { $0.replaceItem(.button(b), in: c) }
+            await finishEditing()
         default:
             break
         }
@@ -93,6 +136,99 @@ final class AppState {
 
     func connectionLost() {
         nowPlaying = nil
+        systemStats = nil
+    }
+
+    // MARK: 상태와 이미지(M4)
+
+    func sendSubscription() {
+        guard isConnected else { return }
+        let payload = SubscribePayload(system: showStats, nowPlaying: true)
+        Task { _ = try? await connection.request(.subscribe, payload, expecting: EmptyPayload.self) }
+    }
+
+    /// 맥에서 받은 이미지 프레임 저장 후 화면 갱신
+    func assetArrived() {
+        assetRevision += 1
+    }
+
+    func image(sha256: String) -> UIImage? {
+        _ = assetRevision
+        if let cached = imageCache.object(forKey: sha256 as NSString) { return cached }
+        guard let data = assets.data(for: sha256), let image = UIImage(data: data) else { return nil }
+        imageCache.setObject(image, forKey: sha256 as NSString)
+        return image
+    }
+
+    func appIconImage(_ bundleId: String) -> UIImage? {
+        guard let sha = appIconHashes[bundleId] else { return nil }
+        return image(sha256: sha)
+    }
+
+    /// 설정과 재생 정보에 필요한 이미지 중 없는 것을 맥에 요청합니다.
+    func ensureAssets() async {
+        guard isConnected else { return }
+        var bundleIds = Set<String>()
+        var hashes = config.referencedImageHashes
+        func visit(_ items: [DeckItem]) {
+            for item in items {
+                switch item {
+                case .button(let b): if case .appIcon(let id) = b.icon { bundleIds.insert(id) }
+                case .folder(let f):
+                    if case .appIcon(let id) = f.icon { bundleIds.insert(id) }
+                    visit(f.items)
+                case .spacer: break
+                }
+            }
+        }
+        for profile in config.profiles { for page in profile.pages { visit(page.items) } }
+        let unknownApps = bundleIds.filter { id in appIconHashes[id].map { !assets.contains($0) } ?? true }
+        if !unknownApps.isEmpty,
+           let reply = try? await connection.request(.appIconGet, AppIconGetPayload(bundleIds: unknownApps.sorted()),
+                                                     expecting: AppIconInfoPayload.self) {
+            for item in reply.payload.items { appIconHashes[item.bundleId] = item.sha256 }
+            UserDefaults.standard.set(appIconHashes, forKey: "appIconHashes")
+        }
+        for id in bundleIds { if let sha = appIconHashes[id] { hashes.insert(sha) } }
+        if let art = nowPlaying?.artworkSha256 { hashes.insert(art) }
+        let missing = hashes.filter { !assets.contains($0) }
+        if !missing.isEmpty {
+            _ = try? await connection.request(.assetGet, HashListPayload(sha256: missing.sorted()),
+                                              expecting: HashListPayload.self)
+        }
+        assetRevision += 1
+    }
+
+    /// 사진을 256px PNG로 줄여 맥에 올리고 해시를 돌려줍니다.
+    func uploadImage(_ data: Data) async -> String? {
+        guard let png = ImageResizer.squarePNG(from: data, size: 256), let sha = assets.store(png: png),
+              let frame = try? AssetFrame.make(png: png) else {
+            showToast("이미지를 처리하지 못했습니다.")
+            return nil
+        }
+        connection.sendBinary(frame)
+        do {
+            let reply = try await connection.request(.assetPut, HashListPayload(sha256: [sha]), expecting: HashListPayload.self)
+            guard reply.type == .assetStored else {
+                showToast("맥에 이미지를 저장하지 못했습니다.")
+                return nil
+            }
+            assetRevision += 1
+            return sha
+        } catch {
+            showToast("맥에 이미지를 올리지 못했습니다.")
+            return nil
+        }
+    }
+
+    /// 버튼의 켜진 상태
+    func isLit(_ binding: StateBinding?) -> Bool {
+        switch binding {
+        case .muted?: toggles?.muted == true
+        case .playing?: nowPlaying?.isPlaying == true
+        case .appRunning(let id)?: toggles?.runningApps.contains(id) == true
+        case nil: false
+        }
     }
 
     func refreshConfig() async {
@@ -107,6 +243,7 @@ final class AppState {
     func apply(config newConfig: DeckConfig) {
         config = newConfig
         ConfigCache.save(newConfig)
+        Task { await ensureAssets() }
         if selectedPage == nil || !(activeProfile?.pages.contains { $0.id == selectedPageId } ?? false) {
             selectedPageId = activeProfile?.pages.first?.id
             openFolderId = nil
@@ -135,7 +272,18 @@ final class AppState {
                 Task { await refreshConfig() }
             }
         case .stateNowPlaying:
-            nowPlaying = try? MessageCoder.decode(NowPlayingPayload.self, from: data).payload
+            let np = try? MessageCoder.decode(NowPlayingPayload.self, from: data).payload
+            nowPlaying = (np?.title.isEmpty ?? true) ? nil : np
+            if let art = nowPlaying?.artworkSha256, !assets.contains(art) {
+                Task { _ = try? await connection.request(.assetGet, HashListPayload(sha256: [art]), expecting: HashListPayload.self) }
+            }
+        case .stateToggles:
+            toggles = try? MessageCoder.decode(TogglesPayload.self, from: data).payload
+        case .stateSystem:
+            systemStats = try? MessageCoder.decode(SystemStatsPayload.self, from: data).payload
+        case .statePermissions:
+            permissions = try? MessageCoder.decode(PermissionsPayload.self, from: data).payload
+            if permissions?.accessibility == true { permissionBannerDismissed = false }
         default:
             break
         }
@@ -220,6 +368,10 @@ final class AppState {
                                                          expecting: ActionResultPayload.self)
                 if !reply.payload.ok {
                     let code = reply.payload.errorCode
+                    if code == .permissionAccessibility {
+                        permissions = PermissionsPayload(accessibility: false)
+                        permissionBannerDismissed = false
+                    }
                     // 권한 오류는 원인이 분명한 안내 문구를, 그 밖에는 맥이 보낸 상세 내용을 보여 줍니다.
                     let message = code.map { [.permissionAccessibility, .permission, .busy, .activateTimeout, .timeout].contains($0) } == true
                         ? code?.userMessage : (reply.payload.message ?? code?.userMessage)

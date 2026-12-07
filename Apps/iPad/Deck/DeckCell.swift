@@ -104,10 +104,7 @@ struct DeckCell: View {
     }
 
     private func isLit(_ b: DeckButton) -> Bool {
-        switch b.stateBinding {
-        case .playing: state.nowPlaying?.isPlaying == true
-        default: false
-        }
+        state.isLit(b.stateBinding)
     }
 
     private func hotkeyBadge(_ b: DeckButton) -> String? {
@@ -117,6 +114,7 @@ struct DeckCell: View {
 }
 
 struct IconView: View {
+    @Environment(AppState.self) private var state
     let icon: Icon
     let size: Double
 
@@ -128,15 +126,28 @@ struct IconView: View {
             Image(systemName: name)
                 .font(.system(size: size * 0.8, weight: .medium))
                 .frame(width: size, height: size)
-        case .appIcon:
-            // M4: 맥에서 받은 앱 아이콘 PNG를 해시로 찾아 표시
-            Image(systemName: "app.dashed")
-                .font(.system(size: size * 0.8))
-                .frame(width: size, height: size)
-        case .image:
-            Image(systemName: "photo")
-                .font(.system(size: size * 0.8))
-                .frame(width: size, height: size)
+        case .appIcon(let bundleId):
+            if let image = state.appIconImage(bundleId) {
+                Image(uiImage: image)
+                    .resizable().interpolation(.high)
+                    .frame(width: size * 1.15, height: size * 1.15)
+                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+            } else {
+                Image(systemName: "app.dashed")
+                    .font(.system(size: size * 0.8))
+                    .frame(width: size, height: size)
+            }
+        case .image(let sha):
+            if let image = state.image(sha256: sha) {
+                Image(uiImage: image)
+                    .resizable().scaledToFill()
+                    .frame(width: size * 1.2, height: size * 1.2)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+            } else {
+                Image(systemName: "photo")
+                    .font(.system(size: size * 0.8))
+                    .frame(width: size, height: size)
+            }
         }
     }
 }
@@ -163,15 +174,22 @@ struct NowPlayingBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(LinearGradient(colors: [Color(rgb: 0x27306B), Color(rgb: 0x7C5CFF)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: compact ? 36 : 44, height: compact ? 36 : 44)
-                .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.8)))
+            Group {
+                if let sha = state.nowPlaying?.artworkSha256, let art = state.image(sha256: sha) {
+                    Image(uiImage: art).resizable().scaledToFill()
+                } else {
+                    LinearGradient(colors: [Color(rgb: 0x27306B), Color(rgb: 0x7C5CFF)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.8)))
+                }
+            }
+            .frame(width: compact ? 36 : 44, height: compact ? 36 : 44)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.nowPlaying?.title ?? "재생 중인 곡 없음")
                     .font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(state.nowPlaying?.artist ?? "Music, Spotify 재생 정보를 표시합니다")
+                Text(state.nowPlaying.map { [$0.artist, $0.source].filter { !$0.isEmpty }.joined(separator: " · ") }
+                     ?? "Music, Spotify 재생 정보를 표시합니다")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -188,6 +206,12 @@ struct NowPlayingBar: View {
                 }
             }
             .padding(.trailing, 8)
+            if let volume = state.toggles?.volume {
+                Label("\(volume)", systemImage: state.toggles?.muted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(state.toggles?.muted == true ? .red : .secondary)
+                    .frame(minWidth: 56, alignment: .trailing)
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: compact ? 52 : 64)
