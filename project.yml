@@ -52,13 +52,13 @@ targets:
         NSCameraUsageDescription: 맥에 표시된 페어링 QR 코드를 읽을 때만 사용합니다.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
-          - CFBundleURLName: com.leonardo204.zerodeck.pair
+          - CFBundleURLName: com.zerolive.zerodeck.pair
             CFBundleURLSchemes:
               - zerodeck
         UIStatusBarStyle: UIStatusBarStyleLightContent
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.leonardo204.zerodeck
+        PRODUCT_BUNDLE_IDENTIFIER: com.zerolive.zerodeck
         PRODUCT_NAME: zerodeck
         TARGETED_DEVICE_FAMILY: "2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

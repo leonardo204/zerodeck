@@ -22,7 +22,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.leonardo204.zerodeck.pair</string>
+			<string>com.zerolive.zerodeck.pair</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>zerodeck</string>

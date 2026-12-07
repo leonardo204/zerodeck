@@ -68,7 +68,7 @@ zerodeck/
   docs/
 ```
 
-- 번들 식별자: `com.leonardo204.zerodeck`(아이패드), `com.leonardo204.zerodeck.agent`(맥)
+- 번들 식별자: `com.zerolive.zerodeck`(아이패드), `com.leonardo204.zerodeck.agent`(맥)
 - 외부 패키지: 쓰지 않습니다. M1에서 인증서 생성 방식을 macOS 기본 `/usr/bin/openssl`로 바꾸면서 `swift-certificates`가 필요 없어졌습니다(3절 서버 인증서 참고). 공용 패키지는 애플 기본 CryptoKit, Network.framework만 씁니다.
 - 통신 코드(서버, 클라이언트, Bonjour 검색, 신뢰 목록)는 공용 패키지의 `Net/`에 두어 `swift test`로 실제 TLS 연결까지 시험합니다.
 - 맥 에이전트는 Dock에 표시하지 않습니다(`LSUIElement = YES`).
