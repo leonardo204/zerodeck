@@ -1,0 +1,17 @@
+{
+	"name": "zerodeck-landing",
+	"version": "1.0.0",
+	"private": true,
+	"description": "zerodeck 랜딩 페이지 (Cloudflare Workers), deck.zerolive.co.kr",
+	"scripts": {
+		"dev": "wrangler dev",
+		"deploy": "wrangler deploy",
+		"dry-run": "wrangler deploy --dry-run --outdir dist",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20260828.1",
+		"typescript": "^5.5.2",
+		"wrangler": "^4.64.0"
+	}
+}
