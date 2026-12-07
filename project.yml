@@ -32,6 +32,8 @@ targets:
       path: Apps/iPad/Info.plist
       properties:
         CFBundleDisplayName: zerodeck
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ko
         UILaunchScreen:
           UIColorName: ""
@@ -73,6 +75,8 @@ targets:
       path: Apps/MacAgent/Info.plist
       properties:
         CFBundleDisplayName: zerodeck Agent
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ko
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.utilities
