@@ -71,19 +71,54 @@ function appStoreNote(): string {
 	return APP_STORE_URL ? "" : `<p class="soon-note">${esc(C.SOON_NOTE)}</p>`;
 }
 
-/** 히어로 오른쪽. 실제 앱 아이콘(시안 B, 기울어진 패널)과 화면 모드별 아이콘 3종을 보여 줍니다. */
-function heroIcon(): string {
-	const v = [
-		["light", "밝은 화면"],
-		["dark", "어두운 화면"],
-		["tinted", "색조"],
+/**
+ * 히어로 오른쪽: 앱 아이콘 시안 B의 모양(기울어진 패널, 입체 버튼, 청록으로 켜진 한 칸)에
+ * 자주 쓰는 앱과 동작을 버튼으로 올린 예시 화면입니다.
+ * 앱 표시는 각 앱의 상표를 그대로 옮기지 않고 대표 색과 글자로 단순하게 그렸습니다.
+ */
+const GLYPH: Record<string, string> = {
+	kakao: '<rect width="40" height="40" rx="10" fill="#FEE500"/><path d="M20 10c-6.6 0-12 4.2-12 9.3 0 3.3 2.2 6.2 5.6 7.8l-1.2 4.4c-.1.4.3.7.6.5l5.2-3.4c.6.1 1.2.1 1.8.1 6.6 0 12-4.2 12-9.4S26.6 10 20 10z" fill="#3A1D1D"/>',
+	safari: '<rect width="40" height="40" rx="10" fill="#fff"/><circle cx="20" cy="20" r="14" fill="#1E90FF"/><circle cx="20" cy="20" r="11.5" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="1 2.2"/><path d="m27 13-9.2 5.3L13 27l9.2-5.3z" fill="#fff"/><path d="m27 13-9.2 5.3 4.4 3.4z" fill="#F23B3B"/>',
+	outlook: '<rect width="40" height="40" rx="10" fill="#0F6CBD"/><rect x="18" y="12" width="14" height="16" rx="2" fill="#5FB2F2"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#0A4A8C"/><circle cx="16" cy="20" r="4.6" fill="none" stroke="#fff" stroke-width="2.4"/>',
+	excel: '<rect width="40" height="40" rx="10" fill="#107C41"/><rect x="20" y="10" width="12" height="20" rx="2" fill="#33C481"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#0B5A2F"/><path d="m12 15 8 10m0-10-8 10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
+	ppt: '<rect width="40" height="40" rx="10" fill="#C43E1C"/><circle cx="26" cy="20" r="8" fill="#FF8F6B"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#8E2A12"/><path d="M13 26V14h4.2a3.6 3.6 0 0 1 0 7.2H13" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>',
+	word: '<rect width="40" height="40" rx="10" fill="#185ABD"/><rect x="20" y="10" width="12" height="20" rx="2" fill="#41A5EE"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#103F91"/><path d="m11 14 2.4 12 2.6-8.5 2.6 8.5L21 14" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>',
+	slack: '<rect width="40" height="40" rx="10" fill="#fff"/><rect x="17" y="8" width="5" height="13" rx="2.5" fill="#36C5F0"/><rect x="19" y="18" width="13" height="5" rx="2.5" fill="#2EB67D"/><rect x="18" y="19" width="5" height="13" rx="2.5" fill="#ECB22E"/><rect x="8" y="17" width="13" height="5" rx="2.5" fill="#E01E5A"/>',
+	notes: '<rect width="40" height="40" rx="10" fill="#fff"/><rect width="40" height="11" rx="0" fill="#F7C948"/><path d="M9 19h22M9 25h22M9 31h14" stroke="#c9c9cf" stroke-width="1.6"/>',
+};
+const SYS: Record<string, string> = {
+	play: '<path d="M14 10v20l17-10z" fill="currentColor"/>',
+	mute: '<path d="M8 15h6l7-6v22l-7-6H8z" fill="currentColor"/><path d="m25 15 8 10m0-10-8 10" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
+	shot: '<path d="M8 14v-4h4M28 10h4v4M32 26v4h-4M12 30H8v-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="20" cy="20" r="5" fill="currentColor"/>',
+	lock: '<rect x="11" y="18" width="18" height="13" rx="3" fill="currentColor"/><path d="M14.5 18v-4a5.5 5.5 0 0 1 11 0v4" fill="none" stroke="currentColor" stroke-width="2.6"/>',
+};
+
+function heroDeck(): string {
+	const keys: { t: string; s: string; g?: string; sys?: string; lit?: boolean }[] = [
+		{ t: "카카오톡", s: "앱 열기", g: "kakao" },
+		{ t: "Safari", s: "새 탭 ⌘T", g: "safari" },
+		{ t: "Outlook", s: "새 메일", g: "outlook" },
+		{ t: "재생", s: "미디어", sys: "play", lit: true },
+		{ t: "Excel", s: "앱 열기", g: "excel" },
+		{ t: "PowerPoint", s: "슬라이드 쇼", g: "ppt" },
+		{ t: "Word", s: "앱 열기", g: "word" },
+		{ t: "음소거", s: "볼륨", sys: "mute" },
+		{ t: "Slack", s: "앱 열기", g: "slack" },
+		{ t: "메모", s: "앱 열기", g: "notes" },
+		{ t: "스크린샷", s: "시스템", sys: "shot" },
+		{ t: "화면 잠금", s: "시스템", sys: "lock" },
 	];
-	return `<div class="hero-icon">
-  <img class="main" src="/assets/icon-b-light.jpg" width="440" height="440" alt="${esc(C.ICON_ALT)}" fetchpriority="high">
-  <div class="variants">
-    ${v.map(([k, t]) => `<figure><img src="/assets/icon-b-${k}-sm.jpg" width="72" height="72" alt="zerodeck 앱 아이콘(${t})" loading="lazy"><figcaption>${t}</figcaption></figure>`).join("")}
+	const cell = (k: (typeof keys)[number]) => {
+		const art = k.g
+			? `<svg class="app" viewBox="0 0 40 40" aria-hidden="true">${GLYPH[k.g]}</svg>`
+			: `<svg class="sys" viewBox="0 0 40 40" aria-hidden="true">${SYS[k.sys!]}</svg>`;
+		return `<div class="dk${k.lit ? " lit" : ""}">${art}<b>${esc(k.t)}</b><span>${esc(k.s)}</span></div>`;
+	};
+	return `<div class="hero-deck">
+  <div class="deck-bg" role="img" aria-label="${esc(C.DECK_ALT)}">
+    <div class="deck-panel">${keys.map(cell).join("")}</div>
   </div>
-  <p class="mock-cap">${esc(C.ICON_CAP)}</p>
+  <p class="mock-cap">${esc(C.DECK_CAP)}</p>
 </div>`;
 }
 
@@ -207,7 +242,7 @@ export function renderLanding(): string {
       ${appStoreNote()}
       <div class="hero-meta">${esc(C.HERO_META)}</div>
     </div>
-    <div>${heroIcon()}</div>
+    <div>${heroDeck()}</div>
   </div>
 </header>
 

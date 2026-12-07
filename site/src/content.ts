@@ -16,9 +16,9 @@ export const HERO_TITLE = `아이패드를 <span class="accent">맥 제어용 �
 export const HERO_LEAD =
 	"쓰지 않는 아이패드를 스트림덱처럼 씁니다. 버튼을 누르면 맥에서 단축키, 앱 실행, 미디어 제어, 단축어, 스크립트가 실행되고, 맥에서 앞에 있는 앱이 바뀌면 그 앱에 맞는 버튼 화면으로 바뀝니다.";
 export const HERO_META = "iPadOS 18 이상 · macOS 15 이상 · 같은 와이파이에서 동작 · 버전 1.0.0";
-export const ICON_ALT =
-	"zerodeck 앱 아이콘. 남색에서 보라색으로 이어지는 배경 위에 3×3 버튼 패널이 비스듬히 놓여 있고, 오른쪽 아래 한 칸만 청록색으로 켜져 있습니다.";
-export const ICON_CAP = "zerodeck 앱 아이콘: 아이패드 홈 화면의 밝은 화면, 어두운 화면, 색조 모드용";
+export const DECK_ALT =
+	"zerodeck 버튼 패널 예시. 기울어진 남색 패널 위에 카카오톡, Safari, Outlook, Excel, PowerPoint, Word, Slack, 메모 앱 버튼과 재생, 음소거, 스크린샷, 화면 잠금 버튼이 4열로 놓여 있고, 재생 버튼만 청록색으로 켜져 있습니다.";
+export const DECK_CAP = "화면 예시: 자주 쓰는 앱 열기, 앱별 단축키, 미디어, 시스템 버튼(재생 중이면 재생 버튼이 켜짐)";
 
 export const WHY_SUB =
 	"버튼형 단축키 패널은 보통 그 프로그램 창이 앞에 있을 때만 단축키가 먹습니다. zerodeck은 전체 시스템 동작과 특정 앱용 단축키를 나눠 처리합니다.";
