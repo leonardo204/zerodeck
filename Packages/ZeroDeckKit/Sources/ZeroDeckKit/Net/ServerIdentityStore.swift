@@ -35,6 +35,8 @@ public enum ServerIdentityStore {
         if !fm.fileExists(atPath: p12.path) || !fm.fileExists(atPath: pass.path) {
             try create(directory: directory, commonName: commonName)
         }
+        // 이전 버전(M1)이 남긴 암호 없는 개인 키 파일 정리
+        try? fm.removeItem(at: directory.appendingPathComponent("key.pem"))
         return try load(p12: p12, passFile: pass)
     }
 
@@ -67,7 +69,9 @@ public enum ServerIdentityStore {
                   "-out", p12Tmp.path, "-passout", "file:\(pass.path)" ])
         if fm.fileExists(atPath: p12.path) { try fm.removeItem(at: p12) }
         try fm.moveItem(at: p12Tmp, to: p12)
-        for file in [key, cert, p12] {
+        // 암호 없는 개인 키 파일은 PKCS#12로 묶은 뒤 바로 지웁니다. 불러올 때는 p12와 암호 파일만 씁니다.
+        try? fm.removeItem(at: key)
+        for file in [cert, p12] {
             try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }
     }

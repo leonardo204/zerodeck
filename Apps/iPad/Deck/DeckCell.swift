@@ -12,14 +12,15 @@ struct DeckCell: View {
         case .spacer:
             Color.clear.frame(width: side, height: side)
         case .button(let b):
-            key(title: b.title, icon: b.icon, style: b.style, lit: isLit(b), badge: hotkeyBadge(b))
+            key(title: b.title, icon: b.icon, style: b.style, lit: isLit(b), badge: hotkeyBadge(b),
+                failed: state.failedButtonId == b.id)
         case .folder(let f):
             key(title: f.title, icon: f.icon, style: f.style, lit: false, badge: nil, isFolder: true)
         }
     }
 
     private func key(title: String, icon: Icon, style: ZeroDeckKit.ButtonStyle, lit: Bool,
-                     badge: String?, isFolder: Bool = false) -> some View {
+                     badge: String?, isFolder: Bool = false, failed: Bool = false) -> some View {
         let rgb = Palette.color(at: style.colorIndex)
         let fg: Color = Palette.prefersDarkText(on: rgb) ? .black : .white
         let radius = side * 0.22
@@ -28,7 +29,8 @@ struct DeckCell: View {
                 .fill(LinearGradient(colors: [Color(rgb: rgb).opacity(1), Color(rgb: rgb).opacity(0.78)],
                                      startPoint: .top, endPoint: .bottom))
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(lit ? Color.deckLit : Color.white.opacity(0.10), lineWidth: lit ? 2 : 1)
+                .strokeBorder(failed ? Color.red : (lit ? Color.deckLit : Color.white.opacity(0.10)),
+                              lineWidth: failed ? 3 : (lit ? 2 : 1))
             VStack(spacing: side * 0.06) {
                 IconView(icon: icon, size: side * 0.36)
                     .foregroundStyle(fg)

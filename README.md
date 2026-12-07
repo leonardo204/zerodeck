@@ -53,13 +53,26 @@ cd Packages/ZeroDeckKit && swift test
 
 시뮬레이터에서는 `SIMCTL_CHILD_` 접두어를 붙여 `xcrun simctl launch`로 넘깁니다.
 
+### 에이전트 종단 간 테스트
+
+```sh
+open --env ZD_TEST_PAIRING_CODE=424242 "build/dd/Build/Products/Debug/zerodeck Agent.app"
+cd Packages/ZeroDeckKit && ZD_E2E_PORT=52520 ZD_E2E_CODE=424242 swift test --filter AgentE2ETests
+```
+
+셸, AppleScript, 계산기 열기와 종료, 볼륨 변경(시험 후 원래 값으로 복원), 키 입력 권한 결과를 확인합니다.
+
+## 권한
+
+단축키, 글자 입력, 미디어 키, 화면 잠금, 스크린샷, 데스크톱 보기 버튼은 맥의 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 zerodeck Agent를 허용해야 동작합니다. 허용하지 않으면 아이패드에 "맥에서 손쉬운 사용 권한이 필요합니다"가 표시됩니다.
+
 ## 진행 상황
 
 | 단계 | 상태 |
 |---|---|
 | M0 프로젝트 준비 | 완료(골격, 공용 패키지, 아이콘) |
 | M1 연결 | 완료(TLS WebSocket 서버와 클라이언트, Bonjour, 페어링, 인증, 재연결) |
-| M2 동작 실행 | 예정 |
+| M2 동작 실행 | 완료(단축키, 글자 입력, 앱, 열기, 미디어, 볼륨, 단축어, AppleScript, 셸, 시스템, 연속 동작) |
 | M3 버튼 패널과 편집 | 예정 |
 | M4 상태 표시와 디자인 | 예정 |
 | M5 마무리 | 예정 |

@@ -19,7 +19,13 @@ final class AgentServerController: @unchecked Sendable {
     var onConnectedDevices: (@MainActor ([String]) -> Void)?
     var onDevicesChanged: (@MainActor () -> Void)?
     var onServerState: (@MainActor (String) -> Void)?
-    var allowScripts: @Sendable () -> Bool = { true }
+    /// 메뉴 막대 창의 "스크립트 동작 허용" 값(UserDefaults)을 실행할 때마다 읽습니다.
+    static func scriptsAllowed() -> Bool {
+        UserDefaults.standard.object(forKey: "allowScripts") as? Bool ?? true
+    }
+    let executor = ActionExecutor(performer: MacActionPerformer(),
+                                  allowScripts: { AgentServerController.scriptsAllowed() },
+                                  isAccessibilityTrusted: { PermissionMonitor.isAccessibilityTrusted })
 
     init(configStore: ConfigStore) {
         self.configStore = configStore
@@ -127,10 +133,18 @@ final class AgentServerController: @unchecked Sendable {
                 request.replyError(.invalid, "\(error)")
             }
         case .actionRun:
-            // M2에서 ActionExecutor로 실행합니다.
-            request.reply(.actionResult, ActionResultPayload(ok: false, errorCode: .invalid,
-                                                             message: "동작 실행은 다음 단계(M2)에서 지원합니다.",
-                                                             elapsedMs: 0))
+            guard let payload = try? request.decode(ActionRunPayload.self) else {
+                request.replyError(.invalid, "동작 형식 오류")
+                return
+            }
+            let executor = executor
+            Task.detached {
+                let result = await executor.run(payload.action, deviceId: request.deviceId)
+                request.reply(.actionResult, result)
+                if result.errorCode == .permissionAccessibility {
+                    NSLog("zerodeck: 손쉬운 사용 권한이 없어 동작을 거절했습니다.")
+                }
+            }
         case .subscribe:
             request.reply(.subscribe, EmptyPayload())
         default:

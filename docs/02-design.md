@@ -91,11 +91,16 @@ zerodeck/
 
 M1 구현 중 방식을 바꿨습니다. 처음 설계(데이터 보호 키체인 저장, 실패 시 파일 저장)는 아래 이유로 파일 방식 하나로 정리했습니다.
 
-- 생성: 맥 에이전트가 처음 실행할 때 `/usr/bin/openssl`(macOS 기본 LibreSSL 3.3.6)로 RSA 2048 키와 유효 기간 10년의 자체 서명 인증서를 만들고 PKCS#12 파일로 묶습니다. 주체 이름은 `zerodeck-agent-<에이전트 ID 앞 8자리>`입니다.
+- 생성: 맥 에이전트가 처음 실행할 때 `/usr/bin/openssl`(macOS 기본 LibreSSL 3.3.6)로 RSA 2048 키와 유효 기간 10년의 자체 서명 인증서를 만들고 PKCS#12 파일로 묶습니다. 묶은 직후 암호 없는 개인 키 파일(`key.pem`)은 지웁니다(M2 보완). 주체 이름은 `zerodeck-agent-<에이전트 ID 앞 8자리>`입니다.
 - 불러오기: `SecPKCS12Import`에 `kSecImportToMemoryOnly`(macOS 15 이상) 옵션을 주어 키를 메모리에만 불러옵니다. 키체인을 전혀 쓰지 않으므로 비밀번호 확인 창, -34018 오류, 재빌드 후 권한 초기화 문제가 생기지 않습니다.
 - 저장: `~/Library/Application Support/zerodeck/identity/`(폴더 0700)에 `key.pem`, `cert.pem`, `identity.p12`, `identity.pass`(파일 0600)를 둡니다. 보호 수준은 `~/.ssh` 개인 키와 같은 파일 권한 수준입니다.
 - RSA를 쓰는 이유: P-256(EC) 키로 만든 PKCS#12는 메모리 전용 불러오기에서 `SecPKCS12Import`가 예외로 종료되는 것을 M1에서 확인했습니다. RSA 2048 키는 정상으로 불러와지고 TLS 1.3 서명도 동작합니다.
 - 메뉴 막대 창의 "인증서 다시 만들기"를 누르면 새 인증서를 만들고 모든 기기의 페어링을 해제합니다. 아이패드는 저장된 지문과 달라 TLS 단계에서 연결을 거절하고(인증서 변경 안내), 사용자가 "이 맥과 다시 페어링"을 눌러 새로 페어링합니다. `auth.fail(identity_reset)`은 지문을 저장하지 않은 상태로 예전 토큰을 보낸 경우에만 나옵니다.
+
+### 다른 맥과 새로 페어링(M2 보완)
+
+- 아이패드는 저장된 맥과 같은 대상(Bonjour 이름 또는 IP 주소와 포트)에 연결할 때만 저장된 지문과 토큰을 씁니다.
+- 다른 대상을 고르면 지문 대조 없이 페어링 모드로 연결합니다. 새 맥과 페어링에 성공하면 저장 정보를 새 맥으로 바꾸고, 중간에 실패하면 원래 저장된 맥으로 재연결합니다.
 
 ### WebSocket 연결 대상
 
@@ -343,7 +348,7 @@ activate(bundleId):
 
 ### 스크립트와 셸
 
-- AppleScript: `NSAppleScript`를 전용 스레드에서 실행합니다. 오류 번호 -1743(자동화 권한 거부)은 `E_PERMISSION_AUTOMATION`으로 바꿉니다.
+- AppleScript: M2에서 `NSAppleScript` 대신 `/usr/bin/osascript`에 표준 입력으로 스크립트를 넘겨 실행하도록 바꿨습니다. `NSAppleScript`는 실행 중 멈출 수 없어 제한 시간을 지킬 수 없기 때문입니다. 제한 시간(10초)을 넘기면 프로세스를 종료합니다. 오류 출력에 -1743, -1744(자동화 권한 거부)가 있으면 `E_PERMISSION_AUTOMATION`으로 바꿉니다.
 - 셸: `/bin/zsh -lc <command>`를 `Process`로 실행하고, 표준 출력과 오류 출력은 앞 4KB만 보관합니다. 제한 시간을 넘기면 프로세스를 종료하고 `E_TIMEOUT`을 돌려줍니다.
 - 단축어: `/usr/bin/shortcuts run "<이름>"`을 셸과 같은 방식으로 실행합니다. 목록은 `shortcuts list`로 가져옵니다.
 - 보안: 셸, AppleScript 버튼은 페어링된 기기만 실행할 수 있습니다. 맥 메뉴 막대 창에서 "스크립트 동작 허용" 설정을 끄면 이 두 종류는 `E_PERMISSION`으로 거절합니다(기본: 켜짐).
@@ -495,6 +500,12 @@ fixed(c, r):
 | 키체인 | <ul><li>에이전트 재실행 10회, 재빌드 후 실행</li></ul> | <ul><li>비밀번호 확인 창이 뜨지 않음</li><li>인증서 지문 유지</li></ul> |
 | 응답 속도 | <ul><li>action.run 전송부터 action.result 수신까지 100회 측정</li></ul> | <ul><li>대상 앱 활성화 없는 동작의 중간값 100ms 이내</li></ul> |
 | 자원 사용 | <ul><li>아이패드 연결 상태로 30분, 미연결 상태로 30분</li></ul> | <ul><li>메모리 50MB 이하</li><li>대기 중 CPU 1% 이하</li></ul> |
+
+### 동작 실행 구현 위치(M2)
+
+- 실행 로직은 공용 패키지의 `Actions/`에 두고 macOS에서만 컴파일합니다(`ActionExecutor`, `TargetActivator`, `MacActionPerformer`, `KeyboardSynth`, `MediaKeys`, `SystemAudio`, `ProcessRunner`).
+- `TargetActivator`와 `ActionExecutor`는 작업 공간과 실행기를 프로토콜로 받아 가짜 구현으로 자동 테스트합니다.
+- 실행 중인 에이전트에 접속하는 종단 간 테스트(`AgentE2ETests`)는 `ZD_E2E_PORT`, `ZD_E2E_CODE` 환경 변수가 있을 때만 실행합니다.
 
 ## 12. 구현 단계에서 확인할 항목
 

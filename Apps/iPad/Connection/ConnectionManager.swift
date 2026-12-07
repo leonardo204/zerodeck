@@ -35,6 +35,8 @@ final class ConnectionManager {
     @ObservationIgnored private var retryAttempt = 0
     @ObservationIgnored private var retryTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    /// 지금 연결이 저장된 페어링 정보를 썼는지(저장 대상과 같은 맥일 때만 사용)
+    @ObservationIgnored private var usingSavedCredentials = false
     @ObservationIgnored weak var app: AppState?
 
     init() {
@@ -120,8 +122,13 @@ final class ConnectionManager {
             }
             endpoint = .hostPort(host: NWEndpoint.Host(host), port: p)
         }
+        // 저장된 맥과 다른 대상을 고르면 지문 대조 없이 새 페어링을 시작합니다.
+        // 저장된 지문을 그대로 넘기면 TLS 단계에서 인증서 불일치로 막히기 때문입니다.
+        let sameAsSaved = credentials != nil && target == CredentialStore.savedTarget
+        usingSavedCredentials = sameAsSaved
         let client = DeckClient(endpoint: endpoint, deviceId: CredentialStore.deviceId,
-                                deviceName: UIDevice.current.name, credentials: credentials) { [weak self] event in
+                                deviceName: UIDevice.current.name,
+                                credentials: sameAsSaved ? credentials : nil) { [weak self] event in
             Task { @MainActor in self?.handle(event, generation: gen) }
         }
         self.client = client
@@ -171,8 +178,8 @@ final class ConnectionManager {
         guard gen == generation else { return }
         switch event {
         case .pairingRequired(let hello, let fp):
-            if credentials != nil, credentials?.agentId != hello.agentId {
-                lastError = "다른 맥(\(hello.name))입니다. 이 맥과 새로 페어링합니다."
+            if let saved = credentials, saved.agentId != hello.agentId {
+                lastError = "\(saved.agentName)와 페어링되어 있습니다. 새로 페어링하면 \(hello.name)로 바뀝니다."
             }
             phase = .pairing(macName: hello.name, fingerprint: Pairing.shortFingerprint(fp))
             showSetup = true
@@ -181,6 +188,7 @@ final class ConnectionManager {
             #endif
         case .paired(let creds):
             credentials = creds
+            usingSavedCredentials = true
             CredentialStore.save(creds)
             CredentialStore.savedTarget = currentTarget
             pairingMessage = nil
@@ -216,9 +224,20 @@ final class ConnectionManager {
                 showSetup = true
                 return
             }
-            if case .pairing = phase, credentials == nil {
+            if case .pairing = phase, !usingSavedCredentials {
                 lastError = "연결이 끊겼습니다. 다시 시도해 주세요."
-                phase = .unpaired
+                phase = credentials == nil ? .unpaired : .retrying(after: 0)
+                if credentials != nil, let saved = CredentialStore.savedTarget { scheduleRetry(saved) }
+                return
+            }
+            // 새 대상과 페어링하려다 실패했으면 원래 저장된 맥으로 재연결합니다.
+            if !usingSavedCredentials {
+                if case .network(let msg) = reason { lastError = "연결 실패: \(msg)" }
+                if credentials != nil, let saved = CredentialStore.savedTarget {
+                    scheduleRetry(saved)
+                } else {
+                    phase = .unpaired
+                }
                 return
             }
             guard reason.shouldReconnect, credentials != nil, let target = currentTarget else {

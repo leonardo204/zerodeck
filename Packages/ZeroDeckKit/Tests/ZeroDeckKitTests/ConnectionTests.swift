@@ -73,6 +73,7 @@ struct ConnectionTests {
         #expect(a.fingerprint.count == 32)
         let attrs = try FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent("identity.p12").path)
         #expect((attrs[.posixPermissions] as? Int) == 0o600)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("key.pem").path))
         let dirAttrs = try FileManager.default.attributesOfItem(atPath: dir.path)
         #expect((dirAttrs[.posixPermissions] as? Int) == 0o700)
         let c = try ServerIdentityStore.recreate(directory: dir, commonName: "zerodeck-test")

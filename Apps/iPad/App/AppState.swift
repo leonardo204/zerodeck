@@ -14,6 +14,8 @@ final class AppState {
     var openFolderId: UUID?
     var isEditing = false
     var toast: String?
+    /// 실행에 실패한 버튼(1초 동안 붉은 테두리)
+    var failedButtonId: UUID?
     var keepAwake = true
     var preferredButtonSide: Double = 120
 
@@ -132,13 +134,26 @@ final class AppState {
                                                          ActionRunPayload(buttonId: button.id, action: button.action),
                                                          expecting: ActionResultPayload.self)
                 if !reply.payload.ok {
-                    showToast(reply.payload.message ?? reply.payload.errorCode?.userMessage ?? "실행하지 못했습니다.")
+                    let code = reply.payload.errorCode
+                    // 권한 오류는 원인이 분명한 안내 문구를, 그 밖에는 맥이 보낸 상세 내용을 보여 줍니다.
+                    let message = code.map { [.permissionAccessibility, .permission, .busy, .activateTimeout, .timeout].contains($0) } == true
+                        ? code?.userMessage : (reply.payload.message ?? code?.userMessage)
+                    markFailed(button.id, message ?? "실행하지 못했습니다.")
                 }
             } catch ClientError.server(let code, let message) {
-                showToast(message ?? code.userMessage)
+                markFailed(button.id, message ?? code.userMessage)
             } catch {
-                showToast("맥에서 응답이 없습니다.")
+                markFailed(button.id, "맥에서 응답이 없습니다.")
             }
+        }
+    }
+
+    func markFailed(_ id: UUID, _ message: String) {
+        failedButtonId = id
+        showToast(message)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            if failedButtonId == id { failedButtonId = nil }
         }
     }
 
