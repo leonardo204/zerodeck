@@ -123,6 +123,7 @@ struct ActionEditor: View {
         Section {
             ForEach($draft.steps) { $step in
                 VStack(alignment: .leading, spacing: 8) {
+                    stepHeader(step.id)
                     Picker("단계", selection: $step.draft.kind) {
                         ForEach(ActionDraft.Kind.allCases.filter { $0 != .sequence && $0 != .page }) {
                             Text($0.label).tag($0)
@@ -133,7 +134,6 @@ struct ActionEditor: View {
                 }
             }
             .onDelete { draft.steps.remove(atOffsets: $0) }
-            .onMove { draft.steps.move(fromOffsets: $0, toOffset: $1) }
             if draft.steps.count < Action.maxSequenceSteps {
                 Button("단계 추가", systemImage: "plus") {
                     var d = ActionDraft()
@@ -144,8 +144,47 @@ struct ActionEditor: View {
         } header: {
             Text("연속 동작 단계(\(draft.steps.count)/\(Action.maxSequenceSteps))")
         } footer: {
-            Text("왼쪽으로 밀어 단계를 지웁니다.")
+            Text("위로, 아래로 버튼으로 실행 순서를 바꿉니다. 단계를 지우려면 휴지통 버튼을 누르거나 왼쪽으로 밉니다.")
         }
+    }
+
+    /// 단계 번호와 순서 변경, 삭제 버튼.
+    /// 목록 한 줄에 버튼이 여럿이면 줄 전체가 한 버튼처럼 눌리므로 borderless 스타일로 따로 눌리게 합니다.
+    private func stepHeader(_ id: UUID) -> some View {
+        let index = draft.steps.firstIndex { $0.id == id } ?? 0
+        let count = draft.steps.count
+        return HStack(spacing: 18) {
+            Text("\(index + 1)단계").font(.subheadline.weight(.semibold))
+            Spacer()
+            Button {
+                moveStep(at: index, by: -1)
+            } label: {
+                Image(systemName: "arrow.up")
+            }
+            .disabled(index == 0)
+            .accessibilityLabel("위로")
+            Button {
+                moveStep(at: index, by: 1)
+            } label: {
+                Image(systemName: "arrow.down")
+            }
+            .disabled(index >= count - 1)
+            .accessibilityLabel("아래로")
+            Button(role: .destructive) {
+                if draft.steps.indices.contains(index) { draft.steps.remove(at: index) }
+            } label: {
+                Image(systemName: "trash")
+            }
+            .accessibilityLabel("단계 삭제")
+        }
+        .buttonStyle(.borderless)
+        .font(.body.weight(.medium))
+    }
+
+    private func moveStep(at index: Int, by offset: Int) {
+        let target = index + offset
+        guard draft.steps.indices.contains(index), draft.steps.indices.contains(target) else { return }
+        withAnimation { draft.steps.swapAt(index, target) }
     }
 }
 

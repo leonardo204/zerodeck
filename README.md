@@ -121,7 +121,7 @@ cd Packages/ZeroDeckKit && swift test
 | `ZD_TEST_QR_LINK` | 아이패드 앱 | QR 코드를 읽은 것과 같은 처리로 페어링(`zerodeck://pair?...`) |
 | `ZD_TEST_LINK_FILE` | 맥 에이전트 | 페어링 QR 내용을 이 파일에 기록 |
 | `ZD_TEST_RESET` | 아이패드 앱 | 저장된 페어링 정보 삭제 후 시작 |
-| `ZD_TEST_DEMO` | 아이패드 앱 | 연결 후 시연: `edit`, `editor`, `profiles`, `save`, `stats`, `apps`, `photo`, `settings` |
+| `ZD_TEST_DEMO` | 아이패드 앱 | 연결 후 시연: `edit`, `editor`, `sequence`, `profiles`, `save`, `stats`, `apps`, `photo`, `settings`, `layout` |
 
 시뮬레이터에서는 `SIMCTL_CHILD_` 접두어를 붙여 `xcrun simctl launch`로 넘깁니다.
 

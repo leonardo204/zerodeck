@@ -117,6 +117,16 @@ final class AppState {
         switch demo {
         case "editor":
             if let c = currentContainer { editorTarget = .new(slot: visibleItems.count, c) }
+        case "sequence":
+            // 연속 동작 버튼 설정 화면(저장하지 않는 시연용 버튼)
+            if let c = currentContainer {
+                let seq = Action.sequence([
+                    SequenceStep(action: .appOpen(bundleId: "com.apple.Safari")),
+                    SequenceStep(action: .hotkey(Hotkey(key: "t", modifiers: [.cmd])), delayMs: 300),
+                    SequenceStep(action: .text(TextInput(text: "zerodeck")), delayMs: 200),
+                ])
+                editorTarget = .edit(.button(DeckButton(title: "새 탭 검색", action: seq)), c)
+            }
         case "profiles":
             showProfiles = true
         case "save":
