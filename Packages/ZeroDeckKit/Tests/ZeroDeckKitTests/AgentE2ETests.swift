@@ -215,7 +215,8 @@ struct AgentE2ETests {
         }
     }
 
-    @Test("응답 속도(계획서 9절: 대상 앱 활성화 없는 동작 중간값 100ms 이내)")
+    @Test("응답 속도(계획서 9절: 대상 앱 활성화 없는 동작 중간값 100ms 이내)",
+          .enabled(if: ProcessInfo.processInfo.environment["ZD_E2E_SCRIPTS_BLOCKED"] == nil))
     func latency() async throws {
         let (client, _) = try await Self.connect()
         defer { client.stop() }
