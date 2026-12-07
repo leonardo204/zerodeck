@@ -35,6 +35,10 @@ struct DeckRootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: state.toast)
+        .sheet(isPresented: Bindable(state.connection).showSetup) {
+            ConnectView()
+                .environment(state)
+        }
         .animation(.easeInOut(duration: 0.25), value: showSidebar)
     }
 }
@@ -66,7 +70,11 @@ struct TopBar: View {
             if let app = state.frontApp {
                 Text(app.name).font(.subheadline).foregroundStyle(.secondary)
             }
-            StatusDot(status: state.status)
+            Button { state.connection.showSetup = true } label: {
+                StatusDot(phase: state.connection.phase, label: state.connection.statusLabel)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("연결 설정")
             Button(state.isEditing ? "완료" : "편집") {
                 state.isEditing.toggle()
             }
@@ -79,20 +87,21 @@ struct TopBar: View {
 }
 
 struct StatusDot: View {
-    let status: ConnectionStatus
+    let phase: ConnectionManager.Phase
+    let label: String
 
     var color: Color {
-        switch status {
-        case .disconnected: .red
-        case .connecting: .yellow
+        switch phase {
         case .connected: .green
+        case .connecting, .retrying, .pairing: .yellow
+        default: .red
         }
     }
 
     var body: some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 8, height: 8)
-            Text(status.label).font(.footnote).foregroundStyle(.secondary)
+            Text(label).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

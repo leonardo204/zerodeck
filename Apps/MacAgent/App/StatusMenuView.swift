@@ -43,11 +43,24 @@ struct StatusMenuView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("페어링").font(.subheadline.weight(.semibold))
-                if let code = model.pairingCode {
-                    Text(code.chunked())
-                        .font(.system(size: 28, weight: .bold, design: .monospaced))
-                    Text("아이패드에서 이 번호를 입력하세요. 3분간 유효합니다.")
-                        .font(.caption).foregroundStyle(.secondary)
+                if let code = model.pairingCode, let expires = model.pairingExpiresAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let remaining = max(0, Int(expires.timeIntervalSince(context.date)))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(code.chunked())
+                                .font(.system(size: 30, weight: .bold, design: .monospaced))
+                            Text(remaining > 0
+                                 ? "아이패드에서 이 번호를 입력하세요. \(remaining / 60)분 \(remaining % 60)초 남았습니다."
+                                 : "번호가 만료되었습니다.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text("아이패드 화면의 인증서 확인 값이 \(model.shortFingerprint)인지 확인하세요.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    HStack {
+                        Button("새 번호") { model.showPairingCode() }
+                        Button("취소") { model.cancelPairingCode() }
+                    }
                 } else {
                     Button("새 아이패드 연결") { model.showPairingCode() }
                 }
@@ -58,6 +71,9 @@ struct StatusMenuView: View {
                         HStack {
                             Circle().fill(device.connected ? .green : .gray).frame(width: 7, height: 7)
                             Text(device.name)
+                            Spacer()
+                            Button("해제") { model.revoke(device) }
+                                .controlSize(.small)
                         }
                     }
                 }
@@ -69,9 +85,15 @@ struct StatusMenuView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
 
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.serverStatus)
+                Text("인증서 확인 값 \(model.shortFingerprint) · 설정 버전 \(model.configStore.currentVersion)")
+            }
+            .font(.caption2).foregroundStyle(.tertiary)
+
             HStack {
-                Text("설정 버전 \(model.configStore.currentVersion)")
-                    .font(.caption2).foregroundStyle(.tertiary)
+                Button("인증서 다시 만들기") { model.recreateIdentity() }
+                    .buttonStyle(.link).font(.caption)
                 Spacer()
                 Button("종료") { NSApp.terminate(nil) }
             }

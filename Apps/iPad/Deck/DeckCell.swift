@@ -59,7 +59,7 @@ struct DeckCell: View {
         .shadow(color: lit ? Color.deckLit.opacity(0.55) : .black.opacity(0.35),
                 radius: lit ? 12 : 6, y: lit ? 0 : 3)
         .scaleEffect(pressed ? 0.92 : 1)
-        .opacity(state.status == .disconnected && !isLocal ? 0.55 : 1)
+        .opacity(!state.isConnected && !isLocal ? 0.55 : 1)
         .rotationEffect(.degrees(state.isEditing ? 1.2 : 0))
         .animation(state.isEditing ? .easeInOut(duration: 0.14).repeatForever() : .default, value: state.isEditing)
         .onTapGesture {

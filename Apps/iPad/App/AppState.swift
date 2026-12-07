@@ -2,26 +2,12 @@ import Foundation
 import Observation
 import ZeroDeckKit
 
-enum ConnectionStatus: Equatable {
-    case disconnected
-    case connecting
-    case connected(macName: String)
-
-    var label: String {
-        switch self {
-        case .disconnected: "연결 안 됨"
-        case .connecting: "연결 중"
-        case .connected(let name): name
-        }
-    }
-}
-
-/// 화면 상태와 설정 사본. M1에서 ConnectionManager가 연결 상태와 설정을 채웁니다.
+/// 화면 상태와 설정 사본. ConnectionManager가 연결 상태와 설정을 채웁니다.
 @MainActor
 @Observable
 final class AppState {
     var config: DeckConfig
-    var status: ConnectionStatus = .disconnected
+    let connection = ConnectionManager()
     var frontApp: FrontApp?
     var nowPlaying: NowPlayingPayload?
     var selectedPageId: UUID?
@@ -31,9 +17,65 @@ final class AppState {
     var keepAwake = true
     var preferredButtonSide: Double = 120
 
-    init(config: DeckConfig = DefaultConfig.make()) {
+    init(config: DeckConfig = ConfigCache.load() ?? DefaultConfig.make()) {
         self.config = config
         self.selectedPageId = config.defaultProfile?.pages.first?.id
+        connection.app = self
+    }
+
+    var isConnected: Bool { connection.isConnected }
+
+    // MARK: 연결 이벤트
+
+    func connected(_ ok: AuthOkPayload) {
+        frontApp = ok.frontApp
+        if ok.configVersion != config.version || ConfigCache.load() == nil {
+            Task { await refreshConfig() }
+        }
+    }
+
+    func connectionLost() {
+        nowPlaying = nil
+    }
+
+    func refreshConfig() async {
+        do {
+            let reply = try await connection.request(.configGet, EmptyPayload(), expecting: DeckConfig.self)
+            apply(config: reply.payload)
+        } catch {
+            showToast("설정을 받지 못했습니다.")
+        }
+    }
+
+    func apply(config newConfig: DeckConfig) {
+        config = newConfig
+        ConfigCache.save(newConfig)
+        if selectedPage == nil || !(activeProfile?.pages.contains { $0.id == selectedPageId } ?? false) {
+            selectedPageId = activeProfile?.pages.first?.id
+            openFolderId = nil
+        }
+    }
+
+    func handleNotification(_ header: EnvelopeHeader, _ data: Data) {
+        switch header.type {
+        case .stateFrontApp:
+            if let app = try? MessageCoder.decode(FrontApp.self, from: data).payload {
+                let before = activeProfile?.id
+                frontApp = app
+                if activeProfile?.id != before {
+                    selectedPageId = activeProfile?.pages.first?.id
+                    openFolderId = nil
+                }
+            }
+        case .configChanged:
+            if let v = try? MessageCoder.decode(ConfigVersionPayload.self, from: data).payload, v.version != config.version {
+                Task { await refreshConfig() }
+            }
+        case .stateNowPlaying:
+            nowPlaying = try? MessageCoder.decode(NowPlayingPayload.self, from: data).payload
+        default:
+            break
+        }
     }
 
     var activeProfile: Profile? {
@@ -73,13 +115,30 @@ final class AppState {
                 openFolderId = nil
                 return
             }
-            guard case .connected = status else {
+            guard isConnected else {
                 showToast("맥에 연결되지 않았습니다.")
                 return
             }
-            // M1: ConnectionManager.run(action:)
+            run(b)
         case .spacer:
             break
+        }
+    }
+
+    func run(_ button: DeckButton) {
+        Task {
+            do {
+                let reply = try await connection.request(.actionRun,
+                                                         ActionRunPayload(buttonId: button.id, action: button.action),
+                                                         expecting: ActionResultPayload.self)
+                if !reply.payload.ok {
+                    showToast(reply.payload.message ?? reply.payload.errorCode?.userMessage ?? "실행하지 못했습니다.")
+                }
+            } catch ClientError.server(let code, let message) {
+                showToast(message ?? code.userMessage)
+            } catch {
+                showToast("맥에서 응답이 없습니다.")
+            }
         }
     }
 
