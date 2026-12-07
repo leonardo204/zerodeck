@@ -357,8 +357,8 @@ do {
     writePNG(ctx.makeImage()!, to: conceptDir.appendingPathComponent("preview.png"))
 }
 
-// 아이패드 앱 아이콘(시안 A)
-let selected = Variant.A
+// 아이패드 앱 아이콘(시안 B, 사용자 선택)
+let selected = Variant.B
 let iosAssets = dir("Apps/iPad/Assets.xcassets")
 writeJSON(["info": ["author": "xcode", "version": 1]], to: iosAssets.appendingPathComponent("Contents.json"))
 let iosIcon = dir("Apps/iPad/Assets.xcassets/AppIcon.appiconset")
