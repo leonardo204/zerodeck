@@ -44,6 +44,7 @@ public enum DefaultConfig {
                                style: ButtonStyle(colorIndex: 0), action: .volume(.down(step: 6)))),
             .button(DeckButton(title: "볼륨 높이기", icon: .symbol("speaker.wave.3.fill"),
                                style: ButtonStyle(colorIndex: 0), action: .volume(.up(step: 6)))),
+            .button(micToggleButton()),
             .button(DeckButton(title: "화면 잠금", icon: .symbol("lock.fill"),
                                style: ButtonStyle(colorIndex: 10), action: .system(.lockScreen))),
             .button(DeckButton(title: "스크린샷", icon: .symbol("camera.viewfinder"),
@@ -61,12 +62,114 @@ public enum DefaultConfig {
                 .button(DeckButton(title: "앱 전환", icon: .symbol("arrow.left.arrow.right.square"),
                                    action: .hotkey(Hotkey(key: "tab", modifiers: [.cmd])))),
                 .button(DeckButton(title: "최소화", icon: .symbol("minus.square"),
-                                   action: .hotkey(Hotkey(key: "m", modifiers: [.cmd]))))
-            ]))
+                                   action: .hotkey(Hotkey(key: "m", modifiers: [.cmd])))),
+            ] + windowTileButtons()))
         ])
-        let profile = Profile(name: "기본", pages: [system, media, apps, aiPage()])
-        return DeckConfig(profiles: [profile] + exampleProfiles(), defaultProfileId: profile.id)
+        let profile = Profile(name: "기본", pages: [system, media, apps, aiPage(), meetingPage(), macroPage()])
+        return DeckConfig(profiles: [profile] + exampleProfiles(), defaultProfileId: profile.id, pinned: defaultPins())
     }
+
+    // MARK: 기본 제공 버튼 세트(스트림덱 사용 사례 반영: 마이크, 회의, 창 배치, 매크로, 고정 버튼)
+
+    /// 맥 기본 마이크 입력을 끄고 켭니다(입력 음량 0 ↔ 75). 다른 앱을 제어하지 않아 자동화 권한 창이 뜨지 않습니다.
+    public static let micToggleScript = """
+    set s to (get volume settings)
+    if input volume of s > 0 then
+        set volume input volume 0
+        return "마이크를 껐습니다."
+    else
+        set volume input volume 75
+        return "마이크를 켰습니다."
+    end if
+    """
+
+    public static func micToggleButton() -> DeckButton {
+        DeckButton(title: "마이크 끄기/켜기", icon: .symbol("mic.slash.fill"), style: ButtonStyle(colorIndex: 7),
+                   action: .appleScript(source: micToggleScript))
+    }
+
+    /// macOS 15 창 배치 단축키(fn + control + 방향, F, C)
+    public static func windowTileButtons() -> [DeckItem] {
+        [
+            .button(DeckButton(title: "왼쪽 절반", icon: .symbol("rectangle.lefthalf.filled"), style: ButtonStyle(colorIndex: 2),
+                               action: .hotkey(Hotkey(key: "left", modifiers: [.control, .fn])))),
+            .button(DeckButton(title: "오른쪽 절반", icon: .symbol("rectangle.righthalf.filled"), style: ButtonStyle(colorIndex: 2),
+                               action: .hotkey(Hotkey(key: "right", modifiers: [.control, .fn])))),
+            .button(DeckButton(title: "화면 채우기", icon: .symbol("rectangle.inset.filled"), style: ButtonStyle(colorIndex: 2),
+                               action: .hotkey(Hotkey(key: "f", modifiers: [.control, .fn])))),
+            .button(DeckButton(title: "가운데", icon: .symbol("rectangle.center.inset.filled"), style: ButtonStyle(colorIndex: 2),
+                               action: .hotkey(Hotkey(key: "c", modifiers: [.control, .fn])))),
+        ]
+    }
+
+    private static func meetKey(_ title: String, _ symbol: String, _ color: Int, _ key: String,
+                                _ mods: [KeyModifier], _ app: String) -> DeckItem {
+        .button(DeckButton(title: title, icon: .symbol(symbol), style: ButtonStyle(colorIndex: color),
+                           action: .hotkey(Hotkey(key: key, modifiers: mods,
+                                                  target: ActionTarget(bundleId: app, returnToPrevious: true)))))
+    }
+
+    /// 회의 페이지: 회의 앱의 마이크, 카메라 단축키(앱을 앞으로 불러와 보낸 뒤 원래 앱으로 복귀)
+    public static func meetingPage() -> Page {
+        Page(name: "회의", symbol: "video", items: [
+            .button(micToggleButton()),
+            meetKey("Zoom 마이크", "mic.fill", 2, "a", [.cmd, .shift], "us.zoom.xos"),
+            meetKey("Zoom 카메라", "video.fill", 2, "v", [.cmd, .shift], "us.zoom.xos"),
+            meetKey("Teams 마이크", "mic.fill", 1, "m", [.cmd, .shift], "com.microsoft.teams2"),
+            meetKey("Teams 카메라", "video.fill", 1, "o", [.cmd, .shift], "com.microsoft.teams2"),
+            meetKey("Meet 마이크", "mic.fill", 4, "d", [.cmd], ActionTarget.defaultBrowser),
+            meetKey("Meet 카메라", "video.fill", 4, "e", [.cmd], ActionTarget.defaultBrowser),
+            .button(DeckButton(title: "화면 녹화·캡처 도구", icon: .symbol("record.circle"), style: ButtonStyle(colorIndex: 7),
+                               action: .system(.screenshot))),
+        ])
+    }
+
+    /// 매크로 페이지: 여러 동작을 이어서 실행하는 예시
+    public static func macroPage() -> Page {
+        Page(name: "매크로", symbol: "square.stack.3d.up", items: [
+            .button(DeckButton(title: "업무 시작", icon: .symbol("sunrise.fill"), style: ButtonStyle(colorIndex: 6),
+                               action: .sequence([
+                                   SequenceStep(action: .appOpen(bundleId: "com.apple.iCal")),
+                                   SequenceStep(action: .appOpen(bundleId: ActionTarget.defaultBrowser), delayMs: 500),
+                                   SequenceStep(action: .volume(.set(value: 30)), delayMs: 200),
+                               ]))),
+            .button(DeckButton(title: "회의 준비", icon: .symbol("person.2.wave.2.fill"), style: ButtonStyle(colorIndex: 2),
+                               action: .sequence([
+                                   SequenceStep(action: .volume(.set(value: 50))),
+                                   SequenceStep(action: .appOpen(bundleId: "com.apple.iCal"), delayMs: 200),
+                               ]))),
+            .button(DeckButton(title: "자리 비움", icon: .symbol("figure.walk.departure"), style: ButtonStyle(colorIndex: 9),
+                               action: .sequence([
+                                   SequenceStep(action: .appleScript(source: "set volume input volume 0")),
+                                   SequenceStep(action: .system(.lockScreen), delayMs: 300),
+                               ]))),
+            .button(DeckButton(title: "화면 정리", icon: .symbol("macwindow.on.rectangle"), style: ButtonStyle(colorIndex: 3),
+                               action: .system(.showDesktop))),
+            .button(DeckButton(title: "집중 음악", icon: .symbol("headphones"), style: ButtonStyle(colorIndex: 8),
+                               action: .sequence([
+                                   SequenceStep(action: .appOpen(bundleId: "com.apple.Music")),
+                                   SequenceStep(action: .media(.playPause), delayMs: 1200),
+                               ]))),
+        ])
+    }
+
+    /// 기본 고정 버튼(화면 아래에 늘 보임)
+    public static func defaultPins() -> [DeckButton] {
+        [
+            DeckButton(title: "재생/일시정지", icon: .symbol("playpause.fill"), style: ButtonStyle(colorIndex: 3),
+                       action: .media(.playPause), stateBinding: .playing),
+            DeckButton(title: "음소거", icon: .symbol("speaker.slash.fill"), style: ButtonStyle(colorIndex: 7),
+                       action: .volume(.toggleMute), stateBinding: .muted),
+            DeckButton(title: "볼륨 낮추기", icon: .symbol("speaker.wave.1.fill"), style: ButtonStyle(colorIndex: 0),
+                       action: .volume(.down(step: 6))),
+            DeckButton(title: "볼륨 높이기", icon: .symbol("speaker.wave.3.fill"), style: ButtonStyle(colorIndex: 0),
+                       action: .volume(.up(step: 6))),
+            micToggleButton(),
+            DeckButton(title: "스크린샷", icon: .symbol("camera.viewfinder"), style: ButtonStyle(colorIndex: 2),
+                       action: .system(.screenshot)),
+        ]
+    }
+
 
     /// 예시 프로필(앞에 있는 맥 앱에 맞춰 자동 전환)
     public static func exampleProfiles() -> [Profile] {

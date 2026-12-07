@@ -83,5 +83,6 @@ extension DeckConfig {
         for profile in profiles {
             for page in profile.pages { try check(page.items, insideFolder: false) }
         }
+        try check(pinned.map { .button($0) }, insideFolder: true)
     }
 }

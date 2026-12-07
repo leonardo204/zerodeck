@@ -11,10 +11,14 @@ struct PageGridView: View {
             let layout = state.openFolder == nil ? (state.selectedPage?.layout ?? .auto) : .auto
             let options = GridCalculator.Options(preferredSide: state.preferredButtonSide)
             let dotsHeight: Double = 20
+            let items = state.visibleItems
+            // 버튼이 적으면 화면을 크게 채우고, 많아지면 설정 크기까지 줄인 뒤 여러 화면으로 나눕니다.
+            // 편집 중에는 "+" 칸 자리를 두기 위해 설정 크기 격자를 씁니다.
             let metrics = GridCalculator.compute(width: geo.size.width,
                                                  height: geo.size.height - dotsHeight,
-                                                 layout: layout, options: options)
-            let items = state.visibleItems
+                                                 layout: layout,
+                                                 itemCount: state.isEditing ? nil : items.count,
+                                                 options: options)
             let slots: [DeckItem?] = state.isEditing
                 ? DeckEditing.slots(items: items, slotsPerScreen: metrics.slotsPerScreen)
                 : items.map { Optional($0) }

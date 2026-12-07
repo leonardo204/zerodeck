@@ -60,6 +60,7 @@ final class AgentServerController: @unchecked Sendable {
         migrateVolumeButtonsOnce()
         upgradeDefaultsOnce()
         moveSystemPageFirstOnce()
+        upgradeDefaultsV3Once()
         do {
             let identity = try ServerIdentityStore.loadOrCreate(directory: Self.identityDirectory,
                                                                 commonName: "zerodeck-agent-\(agentId.prefix(8))")
@@ -147,6 +148,15 @@ final class AgentServerController: @unchecked Sendable {
         if config.upgradeDefaults() {
             _ = try? configStore.save(config, baseVersion: base)
         }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    /// 기본 제공 버튼 세트(회의, 매크로 페이지, 마이크, 창 배치, 고정 버튼)를 예전 설정에 한 번만 추가합니다.
+    func upgradeDefaultsV3Once() {
+        let key = "migration.defaults.v3"
+        guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
+        let base = config.version
+        if config.upgradeDefaultsV3() { _ = try? configStore.save(config, baseVersion: base) }
         UserDefaults.standard.set(true, forKey: key)
     }
 

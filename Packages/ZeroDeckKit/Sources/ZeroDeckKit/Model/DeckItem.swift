@@ -87,21 +87,22 @@ public enum StateBinding: Codable, Equatable, Sendable {
 /// 버튼 배경색 팔레트 12종(어두운 배경 기준)
 public enum Palette {
     public static let colors: [UInt32] = [
-        0x2C2C34, // 회색
-        0x27306B, // 남색
-        0x1E5BD8, // 파랑
-        0x14B8A6, // 청록
-        0x22A35A, // 초록
-        0xE0A82E, // 노랑
-        0xF07A2B, // 주황
-        0xE5484D, // 빨강
-        0xD6409F, // 분홍
-        0x7C5CFF, // 보라
-        0x8A5A3C, // 갈색
-        0x111114  // 검정
+        // Apple HIG 시스템 색(어두운 화면 값). 버튼에서는 기호 색과 옅은 바탕으로 씁니다.
+        0x98989F, // 회색
+        0x5E5CE6, // 남색(indigo)
+        0x0A84FF, // 파랑
+        0x40C8E0, // 청록(cyan)
+        0x30D158, // 초록
+        0xFFD60A, // 노랑
+        0xFF9F0A, // 주황
+        0xFF453A, // 빨강
+        0xFF375F, // 분홍
+        0xBF5AF2, // 보라
+        0xAC8E68, // 갈색
+        0x636366  // 흑연
     ]
     public static let names = ["회색", "남색", "파랑", "청록", "초록", "노랑",
-                               "주황", "빨강", "분홍", "보라", "갈색", "검정"]
+                               "주황", "빨강", "분홍", "보라", "갈색", "흑연"]
     public static let litAccent: UInt32 = 0x2EE6C5
     public static let appBackground: UInt32 = 0x0E0F14
 

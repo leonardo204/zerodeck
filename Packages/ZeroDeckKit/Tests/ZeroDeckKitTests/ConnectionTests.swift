@@ -112,7 +112,7 @@ struct ConnectionTests {
 
         let config = try await client.request(.configGet, EmptyPayload(), expecting: DeckConfig.self)
         #expect(config.type == .configFull)
-        #expect(config.payload.profiles.first?.pages.count == 4)
+        #expect(config.payload.profiles.first?.pages.count == 6)
 
         // 이미 쓴 번호는 다시 쓸 수 없음
         client.stop()

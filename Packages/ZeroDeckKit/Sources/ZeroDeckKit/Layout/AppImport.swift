@@ -138,3 +138,61 @@ extension DeckConfig {
         return changed
     }
 }
+
+extension DeckConfig {
+    /// 기본 제공 버튼 세트 갱신(맥 에이전트가 한 번만 실행): 회의, 매크로 페이지, 마이크 버튼, 창 배치 버튼, 고정 버튼.
+    /// 같은 이름의 페이지나 버튼이 이미 있으면 건드리지 않습니다.
+    /// - Returns: 바뀐 것이 있으면 true
+    @discardableResult
+    public mutating func upgradeDefaultsV3() -> Bool {
+        var changed = false
+        guard let d = profiles.firstIndex(where: { $0.id == defaultProfileId }) else { return false }
+        for page in [DefaultConfig.meetingPage(), DefaultConfig.macroPage()]
+        where !profiles[d].pages.contains(where: { $0.name == page.name }) {
+            profiles[d].pages.append(page)
+            changed = true
+        }
+        if let g = profiles[d].pages.firstIndex(where: { $0.name == "시스템" }) {
+            var items = profiles[d].pages[g].items
+            let titles = Set(items.compactMap { if case .button(let b) = $0 { b.title } else { nil } })
+            if !titles.contains(DefaultConfig.micToggleButton().title) {
+                let at = items.firstIndex { if case .button(let b) = $0 { b.title == "화면 잠금" } else { false } } ?? items.count
+                items.insert(.button(DefaultConfig.micToggleButton()), at: at)
+                changed = true
+            }
+            for k in items.indices {
+                guard case .folder(var f) = items[k], f.title == "창 관리" else { continue }
+                let have = Set(f.items.compactMap { if case .button(let b) = $0 { b.title } else { nil } })
+                let add = DefaultConfig.windowTileButtons().filter {
+                    if case .button(let b) = $0 { !have.contains(b.title) } else { false }
+                }
+                if !add.isEmpty { f.items += add; items[k] = .folder(f); changed = true }
+            }
+            profiles[d].pages[g].items = items
+        }
+        if pinned.isEmpty {
+            pinned = DefaultConfig.defaultPins()
+            changed = true
+        }
+        return changed
+    }
+
+    /// 버튼을 고정 버튼에 추가합니다(같은 동작이 이미 고정되어 있거나 최대 개수면 추가하지 않음).
+    /// 고정 버튼은 원래 버튼의 사본이라, 원래 버튼을 바꾸거나 지워도 고정 버튼은 그대로입니다.
+    @discardableResult
+    public mutating func pin(_ button: DeckButton) -> Bool {
+        guard pinned.count < Self.maxPinned, !pinned.contains(where: { $0.action == button.action }) else { return false }
+        var copy = button
+        copy.id = UUID()
+        pinned.append(copy)
+        return true
+    }
+
+    public mutating func unpin(id: UUID) {
+        pinned.removeAll { $0.id == id }
+    }
+
+    public func isPinned(_ button: DeckButton) -> Bool {
+        pinned.contains { $0.action == button.action }
+    }
+}

@@ -83,6 +83,10 @@ final class ConnectionManager {
         } else {
             phase = .unpaired
             showSetup = true
+            #if DEBUG
+            // 화면 확인용: 연결 화면을 띄우지 않고 기본 버튼 화면을 보여 줍니다(디버그 빌드에서만).
+            if ProcessInfo.processInfo.environment["ZD_TEST_NOSETUP"] != nil { showSetup = false }
+            #endif
         }
     }
 

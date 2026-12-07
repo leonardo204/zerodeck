@@ -24,43 +24,8 @@ struct DeckCell: View {
 
     private func key(title: String, icon: Icon, style: ZeroDeckKit.ButtonStyle, lit: Bool,
                      badge: String?, isFolder: Bool = false, failed: Bool = false) -> some View {
-        let rgb = Palette.color(at: style.colorIndex)
-        let fg: Color = Palette.prefersDarkText(on: rgb) ? .black : .white
-        let radius = side * 0.22
-        return ZStack {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(LinearGradient(colors: [Color(rgb: rgb).opacity(1), Color(rgb: rgb).opacity(0.78)],
-                                     startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(failed ? Color.red : (lit ? deck.accent : deck.hairline),
-                              lineWidth: failed ? 3 : (lit ? 2 : 1))
-            VStack(spacing: side * 0.06) {
-                IconView(icon: icon, size: side * 0.36)
-                    .foregroundStyle(fg)
-                Text(title)
-                    .font(.system(size: max(11, side * 0.12), weight: .semibold))
-                    .foregroundStyle(fg)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, side * 0.06)
-            }
-            if let badge {
-                Text(badge)
-                    .font(.system(size: max(9, side * 0.085), weight: .medium, design: .rounded))
-                    .foregroundStyle(fg.opacity(0.7))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(side * 0.08)
-            }
-            if isFolder {
-                Image(systemName: "chevron.right.circle.fill")
-                    .font(.system(size: side * 0.12))
-                    .foregroundStyle(fg.opacity(0.6))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(side * 0.07)
-            }
-        }
-        .frame(width: side, height: side)
+        return KeyFace(title: title, icon: icon, style: style, lit: lit, badge: badge,
+                       isFolder: isFolder, failed: failed, side: side)
         .shadow(color: deck.reduceEffects ? .clear : (lit ? deck.accent.opacity(0.55) : .black.opacity(deck.isLight ? 0.15 : 0.35)),
                 radius: lit ? 12 : 6, y: lit ? 0 : 3)
         .scaleEffect(pressed ? 0.92 : 1)
@@ -95,6 +60,16 @@ struct DeckCell: View {
             if !state.isEditing { state.beginEditing() }
         }
         .contextMenu {
+            if case .button(let b) = item, b.action.executionClass != .local {
+                if state.config.isPinned(b) {
+                    Button("고정 해제", systemImage: "pin.slash") { state.unpin(b) }
+                } else {
+                    Button("아래에 고정", systemImage: "pin") { state.pin(b) }
+                }
+            }
+            if !state.isEditing {
+                Button("버튼 편집", systemImage: "pencil") { state.beginEditing() }
+            }
             if state.isEditing, let container = state.currentContainer {
                 Button("설정", systemImage: "slider.horizontal.3") { state.editorTarget = .edit(item, container) }
                 Button("삭제", systemImage: "trash", role: .destructive) {

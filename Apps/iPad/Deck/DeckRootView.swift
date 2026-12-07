@@ -26,6 +26,9 @@ struct DeckRootView: View {
                     PageGridView()
                         .padding(16)
                 }
+                if state.showPinnedBar && !state.config.pinned.isEmpty {
+                    PinnedBar(compact: hSize == .compact)
+                }
                 if state.showsNowPlayingBar {
                     NowPlayingBar(compact: hSize == .compact)
                 }

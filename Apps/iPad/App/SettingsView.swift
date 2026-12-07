@@ -46,6 +46,16 @@ struct SettingsView: View {
                     Text(state.theme.detail ?? "보라, 청록, 남색 테마는 앱 아이콘의 색을 바탕으로 만들었습니다.")
                 }
                 Section {
+                    Picker("버튼 모양", selection: $state.buttonLook) {
+                        ForEach(ButtonLook.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("화면 아래 고정 버튼 표시", isOn: $state.showPinnedBar)
+                } header: {
+                    Text("버튼 모양과 고정 버튼")
+                } footer: {
+                    Text("\"세련된 기본\"은 차분한 바탕에 색 기호를 올린 모양입니다. 버튼을 길게 누르면 나오는 메뉴에서 \"아래에 고정\"을 누르면 어느 페이지에서든 보이는 고정 버튼이 됩니다(최대 \(DeckConfig.maxPinned)개).")
+                }
+                Section {
                     Picker("재생 정보 표시줄", selection: $state.nowPlayingVisibility) {
                         ForEach(NowPlayingVisibility.allCases) { Text($0.title).tag($0) }
                     }

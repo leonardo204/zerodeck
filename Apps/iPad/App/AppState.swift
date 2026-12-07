@@ -66,6 +66,14 @@ final class AppState {
             : "자동 선택: 지금 \(app.name)(연결된 프로필 없음 → \(profile?.name ?? "기본"))"
     }
 
+    /// 버튼 모양(기기에 저장)
+    var buttonLook: ButtonLook = ButtonLook(rawValue: UserDefaults.standard.string(forKey: "buttonLook") ?? "") ?? .refined {
+        didSet { UserDefaults.standard.set(buttonLook.rawValue, forKey: "buttonLook") }
+    }
+    /// 화면 아래 고정 버튼 줄 표시(기기에 저장)
+    var showPinnedBar: Bool = UserDefaults.standard.object(forKey: "showPinnedBar") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showPinnedBar, forKey: "showPinnedBar") }
+    }
     var showSettings = false
     /// 사용자가 직접 고른 프로필(앞에 있는 앱이 바뀌면 해제)
     var profileOverrideId: UUID?
@@ -399,8 +407,9 @@ final class AppState {
         openFolderId = nil
     }
 
-    func tap(_ item: DeckItem) {
-        if isEditing, let container = currentContainer {
+    /// - Parameter fromPinned: 고정 버튼은 편집 중에도 설정 화면 대신 그대로 실행합니다.
+    func tap(_ item: DeckItem, fromPinned: Bool = false) {
+        if isEditing, !fromPinned, let container = currentContainer {
             switch item {
             case .folder(let f) where container.folderId == nil:
                 openFolderId = f.id
@@ -536,6 +545,58 @@ final class AppState {
             showToast(message ?? code.userMessage)
         } catch {
             showToast("맥에 저장하지 못했습니다. 연결을 확인해 주세요.")
+        }
+    }
+
+    // MARK: 고정 버튼
+
+    /// 버튼을 화면 아래 고정 버튼에 추가합니다. 편집 중이면 "완료" 때 저장하고, 아니면 바로 맥에 저장합니다.
+    func pin(_ button: DeckButton) {
+        guard config.pinned.count < DeckConfig.maxPinned else {
+            showToast("고정 버튼은 \(DeckConfig.maxPinned)개까지 둘 수 있습니다.")
+            return
+        }
+        changePinned { _ = $0.pin(button) }
+    }
+
+    func unpin(_ button: DeckButton) {
+        changePinned { config in
+            for p in config.pinned where p.id == button.id || p.action == button.action { config.unpin(id: p.id) }
+        }
+    }
+
+    func movePinned(from: IndexSet, to: Int) {
+        changePinned { $0.pinned.move(fromOffsets: from, toOffset: to) }
+    }
+
+    private func changePinned(_ change: @escaping (inout DeckConfig) -> Void) {
+        if isEditing {
+            edit(change)
+            return
+        }
+        guard isConnected, !isSaving else {
+            showToast("맥에 연결된 상태에서만 고정 버튼을 바꿀 수 있습니다.")
+            return
+        }
+        var next = config
+        change(&next)
+        let base = config.version
+        isSaving = true
+        Task { @MainActor in
+            defer { self.isSaving = false }
+            do {
+                let reply = try await self.connection.request(.configSave, ConfigSavePayload(baseVersion: base, config: next),
+                                                              expecting: ConfigVersionPayload.self)
+                next.version = reply.payload.version
+                self.config = next
+                ConfigCache.save(next)
+                self.showToast("고정 버튼을 바꿨습니다.")
+            } catch ClientError.server(.conflict, _) {
+                self.showToast(ErrorCode.conflict.userMessage)
+                await self.refreshConfig()
+            } catch {
+                self.showToast("맥에 저장하지 못했습니다. 연결을 확인해 주세요.")
+            }
         }
     }
 

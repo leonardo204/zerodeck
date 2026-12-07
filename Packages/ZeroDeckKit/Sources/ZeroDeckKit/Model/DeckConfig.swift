@@ -11,17 +11,37 @@ public struct DeckConfig: Codable, Equatable, Sendable {
     public var defaultProfileId: UUID
     /// 앞에 있는 맥 앱에 따라 프로필을 자동 전환할지 여부
     public var autoSwitch: Bool
+    /// 고정 버튼: 프로필, 페이지와 관계없이 화면 아래에 늘 보이는 버튼(자주 쓰는 시스템, 앱 버튼)
+    public var pinned: [DeckButton]
+    public static let maxPinned = 8
 
     public init(schemaVersion: Int = DeckConfig.currentSchemaVersion,
                 version: Int = 1,
                 profiles: [Profile],
                 defaultProfileId: UUID,
-                autoSwitch: Bool = true) {
+                autoSwitch: Bool = true,
+                pinned: [DeckButton] = []) {
         self.schemaVersion = schemaVersion
         self.version = version
         self.profiles = profiles
         self.defaultProfileId = defaultProfileId
         self.autoSwitch = autoSwitch
+        self.pinned = pinned
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, version, profiles, defaultProfileId, autoSwitch, pinned
+    }
+
+    /// 고정 버튼이 없던 예전 설정 파일도 읽습니다.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        version = try c.decode(Int.self, forKey: .version)
+        profiles = try c.decode([Profile].self, forKey: .profiles)
+        defaultProfileId = try c.decode(UUID.self, forKey: .defaultProfileId)
+        autoSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoSwitch) ?? true
+        pinned = try c.decodeIfPresent([DeckButton].self, forKey: .pinned) ?? []
     }
 
     public var defaultProfile: Profile? {
@@ -51,6 +71,7 @@ public struct DeckConfig: Codable, Equatable, Sendable {
             }
         }
         for profile in profiles { for page in profile.pages { visit(page.items) } }
+        visit(pinned.map { .button($0) })
         return result
     }
 }

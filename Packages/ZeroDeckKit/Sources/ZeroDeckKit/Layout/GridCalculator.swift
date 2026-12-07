@@ -32,26 +32,34 @@ public enum GridCalculator {
         public var gap: Double
         public var columnRange: ClosedRange<Int>
         public var rowRange: ClosedRange<Int>
+        /// 버튼 수에 맞춰 키울 때의 최대 크기(버튼이 적을 때 화면을 크게 채움)
+        public var maxFitSide: Double
 
         public init(preferredSide: Double = 120, minSide: Double = 88, maxSide: Double = 160,
                     gap: Double = 12, columnRange: ClosedRange<Int> = 3...10,
-                    rowRange: ClosedRange<Int> = 2...8) {
+                    rowRange: ClosedRange<Int> = 2...8, maxFitSide: Double = 240) {
             self.preferredSide = preferredSide
             self.minSide = minSide
             self.maxSide = maxSide
             self.gap = gap
             self.columnRange = columnRange
             self.rowRange = rowRange
+            self.maxFitSide = maxFitSide
         }
 
         public static let standard = Options()
     }
 
+    /// - Parameter itemCount: 자동 배치에서 버튼 수를 주면, 한 화면에 모두 들어가는 가장 큰 크기로 키웁니다.
+    ///   그 크기가 설정의 버튼 크기보다 작아지면(버튼이 많으면) 설정 크기로 고정하고 여러 화면으로 나눕니다.
     public static func compute(width: Double, height: Double, layout: GridLayout,
-                               options: Options = .standard) -> GridMetrics {
+                               itemCount: Int? = nil, options: Options = .standard) -> GridMetrics {
         let w = max(width, 0), h = max(height, 0)
         switch layout {
         case .auto:
+            if let n = itemCount, n > 0, let fit = fitAll(width: w, height: h, count: n, options: options) {
+                return fit
+            }
             return auto(width: w, height: h, options: options)
         case .fixed(let c, let r):
             let columns = max(1, c), rows = max(1, r)
@@ -63,6 +71,22 @@ public enum GridCalculator {
             }
             return GridMetrics(columns: columns, rows: rows, side: side, gap: options.gap, fellBackToAuto: false)
         }
+    }
+
+    /// 버튼 n개가 한 화면에 모두 들어가는 열·행 중 버튼이 가장 커지는 조합.
+    /// 가장 큰 크기도 설정 크기(preferredSide)보다 작으면 nil(여러 화면으로 나눔).
+    static func fitAll(width: Double, height: Double, count n: Int, options o: Options) -> GridMetrics? {
+        var best: (c: Int, r: Int, side: Double)?
+        for c in 1...max(1, min(n, o.columnRange.upperBound)) {
+            let r = Int((Double(n) / Double(c)).rounded(.up))
+            guard r <= o.rowRange.upperBound else { continue }
+            let byW = (width - o.gap * Double(c - 1)) / Double(c)
+            let byH = (height - o.gap * Double(r - 1)) / Double(r)
+            let side = max(0, min(byW, byH, o.maxFitSide)).rounded(.down)
+            if best == nil || side > best!.side { best = (c, r, side) }
+        }
+        guard let b = best, b.side >= o.preferredSide else { return nil }
+        return GridMetrics(columns: b.c, rows: b.r, side: b.side, gap: o.gap, fellBackToAuto: false)
     }
 
     static func auto(width: Double, height: Double, options o: Options) -> GridMetrics {

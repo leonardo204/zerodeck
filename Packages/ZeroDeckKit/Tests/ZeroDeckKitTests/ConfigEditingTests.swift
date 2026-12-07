@@ -20,11 +20,11 @@ struct ConfigEditingTests {
     func readWrite() throws {
         var (config, page, folder) = setup()
         let inFolder = ItemContainer(profileId: page.profileId, pageId: page.pageId, folderId: folder.id)
-        #expect(config.items(in: inFolder)?.count == 3)
-        config.place(button("새 버튼"), atSlot: 5, in: inFolder)
+        #expect(config.items(in: inFolder)?.count == 7)
+        config.place(button("새 버튼"), atSlot: 9, in: inFolder)
         let after = try #require(config.items(in: inFolder))
-        #expect(after.count == 6)
-        #expect(after[3].isSpacer && after[4].isSpacer)
+        #expect(after.count == 10)
+        #expect(after[7].isSpacer && after[8].isSpacer)
         try config.validate()
     }
 
@@ -34,7 +34,7 @@ struct ConfigEditingTests {
         let inFolder = ItemContainer(profileId: page.profileId, pageId: page.pageId, folderId: folder.id)
         let placed = config.place(.folder(Folder(title: "x", items: [])), atSlot: 0, in: inFolder)
         #expect(!placed)
-        #expect(config.items(in: inFolder)?.count == 3)
+        #expect(config.items(in: inFolder)?.count == 7)
     }
 
     @Test("이동, 교체, 삭제")
@@ -65,7 +65,7 @@ struct ConfigEditingTests {
             if case .folder(let f) = item { return f } else { return nil }
         }.first
         #expect(found?.title == "창")
-        #expect(found?.items.count == 3)
+        #expect(found?.items.count == 7)
     }
 
     @Test("페이지 추가, 순서 변경, 삭제(마지막 페이지는 유지)")
@@ -73,8 +73,8 @@ struct ConfigEditingTests {
         var config = DefaultConfig.make()
         let pid = config.profiles[0].id
         let newId = config.addPage(to: pid, name: "편집")
-        #expect(config.profiles[0].pages.count == 5)
-        config.movePages(in: pid, from: IndexSet(integer: 4), to: 0)
+        #expect(config.profiles[0].pages.count == 7)
+        config.movePages(in: pid, from: IndexSet(integer: 6), to: 0)
         #expect(config.profiles[0].pages.first?.id == newId)
         for page in config.profiles[0].pages { config.removePage(page.id, from: pid) }
         #expect(config.profiles[0].pages.count == 1)
@@ -197,7 +197,7 @@ struct UpgradeDefaultsTests {
         #expect(first)
         #expect(Set(c.profiles.map(\.name)) == ["기본", "브라우저", "개발", "오피스", "메신저"])
         let names = c.profiles[0].pages.map(\.name)
-        #expect(names == ["시스템", "미디어", "앱", "AI"])
+        #expect(names == ["시스템", "미디어", "앱", "AI", "회의", "매크로"])
         #expect(c.profile(forFrontApp: "com.google.Chrome")?.name == "브라우저")
         #expect(c.profile(forFrontApp: "com.kakao.KakaoTalkMac")?.name == "메신저")
         #expect(c.profile(forFrontApp: "com.microsoft.Excel")?.name == "오피스")
@@ -232,7 +232,7 @@ struct SystemPageFirstTests {
         c.profiles[0].pages.append(sys)
         let moved = c.moveSystemPageFirst()
         #expect(moved)
-        #expect(c.profiles[0].pages.map(\.name) == ["시스템", "미디어", "앱", "AI"])
+        #expect(c.profiles[0].pages.map(\.name) == ["시스템", "미디어", "앱", "AI", "회의", "매크로"])
     }
 }
 
@@ -301,5 +301,77 @@ struct DockSyncTests {
         #expect(!appTitles(c).contains("계산기"))
         #expect(appTitles(c).contains("Xcode"))
         #expect(appTitles(c).contains("Safari"))
+    }
+}
+
+@Suite("기본 버튼 세트 v3와 고정 버튼")
+struct DefaultsV3Tests {
+    @Test("기본 설정: 회의, 매크로 페이지, 고정 버튼 6개, 창 배치 버튼, 검증 통과, JSON 왕복")
+    func defaults() throws {
+        let c = DefaultConfig.make()
+        #expect(c.profiles[0].pages.map(\.name) == ["시스템", "미디어", "앱", "AI", "회의", "매크로"])
+        #expect(c.pinned.count == 6)
+        try c.validate()
+        let data = try JSONEncoder().encode(c)
+        #expect(try JSONDecoder().decode(DeckConfig.self, from: data) == c)
+    }
+
+    @Test("고정 버튼이 없던 예전 JSON도 읽음")
+    func oldJSON() throws {
+        var c = DefaultConfig.make()
+        c.pinned = []
+        var obj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(c)) as! [String: Any]
+        obj.removeValue(forKey: "pinned")
+        let decoded = try JSONDecoder().decode(DeckConfig.self, from: JSONSerialization.data(withJSONObject: obj))
+        #expect(decoded.pinned.isEmpty)
+    }
+
+    @Test("예전 설정 갱신은 빠진 것만 추가하고 두 번째는 바꾸지 않음")
+    func upgrade() throws {
+        var c = DefaultConfig.make()
+        c.pinned = []
+        c.profiles[0].pages.removeAll { $0.name == "회의" || $0.name == "매크로" }
+        let sys = c.profiles[0].pages.firstIndex { $0.name == "시스템" }!
+        c.profiles[0].pages[sys].items.removeAll { if case .button(let b) = $0 { b.title == "마이크 끄기/켜기" } else { false } }
+        let first = c.upgradeDefaultsV3()
+        #expect(first)
+        #expect(c.profiles[0].pages.contains { $0.name == "회의" })
+        #expect(c.pinned.count == 6)
+        let second = c.upgradeDefaultsV3()
+        #expect(!second)
+        try c.validate()
+    }
+
+    @Test("고정: 같은 동작은 한 번만, 최대 8개, 해제")
+    func pin() {
+        var c = DefaultConfig.make()
+        c.pinned = []
+        let b = DeckButton(title: "Safari", action: .appOpen(bundleId: "com.apple.Safari"))
+        let p1 = c.pin(b)
+        #expect(p1)
+        let p2 = c.pin(b)
+        #expect(!p2)
+        #expect(c.isPinned(b))
+        for i in 0..<10 { c.pin(DeckButton(title: "\(i)", action: .openURL("https://e.com/\(i)"))) }
+        #expect(c.pinned.count == DeckConfig.maxPinned)
+        c.unpin(id: c.pinned[0].id)
+        #expect(!c.isPinned(b))
+    }
+}
+
+@Suite("버튼 수에 맞춘 크기")
+struct FitGridTests {
+    @Test("버튼이 적으면 크게, 많아지면 작아지다가 설정 크기 아래로는 여러 화면")
+    func fit() {
+        let o = GridCalculator.Options(preferredSide: 120)
+        let few = GridCalculator.compute(width: 1000, height: 700, layout: .auto, itemCount: 4, options: o)
+        let mid = GridCalculator.compute(width: 1000, height: 700, layout: .auto, itemCount: 12, options: o)
+        let many = GridCalculator.compute(width: 1000, height: 700, layout: .auto, itemCount: 200, options: o)
+        #expect(few.side == 240)
+        #expect(few.slotsPerScreen >= 4)
+        #expect(mid.side < few.side && mid.side >= 120)
+        #expect(mid.slotsPerScreen >= 12)
+        #expect(many.side >= 120 && many.side <= 160)
+        #expect(many.screenCount(itemCount: 200) > 1)
     }
 }
