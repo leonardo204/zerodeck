@@ -125,7 +125,7 @@ struct DefaultConfigTests {
         let fcp = Profile(name: "Final Cut", bundleIds: ["com.apple.FinalCut"], pages: [])
         config.profiles.append(fcp)
         #expect(config.profile(forFrontApp: "com.apple.FinalCut")?.id == fcp.id)
-        #expect(config.profile(forFrontApp: "com.apple.Safari")?.id == config.defaultProfileId)
+        #expect(config.profile(forFrontApp: "com.apple.TextEdit")?.id == config.defaultProfileId)
         config.autoSwitch = false
         #expect(config.profile(forFrontApp: "com.apple.FinalCut")?.id == config.defaultProfileId)
     }

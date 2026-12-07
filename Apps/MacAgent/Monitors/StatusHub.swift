@@ -234,7 +234,7 @@ final class StatusHub: @unchecked Sendable {
                     imageData = try? Data(contentsOf: url)
                 }
             }
-            guard let imageData, let png = Self.resizedPNG(imageData, size: 256), let sha = self.assets.store(png: png) else { return }
+            guard let imageData, let png = ImageCrop.squarePNG(imageData, size: 256), let sha = self.assets.store(png: png) else { return }
             let updated: NowPlayingPayload? = self.lock.withLock {
                 guard var current = self._nowPlaying, current.title == payload.title else { return nil }
                 current.artworkSha256 = sha
@@ -245,15 +245,4 @@ final class StatusHub: @unchecked Sendable {
         }
     }
 
-    static func resizedPNG(_ data: Data, size: Int) -> Data? {
-        guard let image = NSImage(data: data),
-              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
-                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                         bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        image.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
-        NSGraphicsContext.restoreGraphicsState()
-        return rep.representation(using: .png, properties: [:])
-    }
 }

@@ -84,6 +84,16 @@ struct StatusMenuView: View {
             Toggle("스크립트 동작 허용(AppleScript, 셸)", isOn: $model.allowScripts)
                 .toggleStyle(.switch)
                 .controlSize(.small)
+            Toggle("로그인할 때 자동 실행", isOn: Binding(get: { model.launchAtLogin },
+                                                      set: { model.setLaunchAtLogin($0) }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            if let message = model.launchAtLoginMessage {
+                Text(message).font(.caption).foregroundStyle(.orange)
+            }
+            if let notice = model.corruptConfigNotice {
+                Text(notice).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.serverStatus)

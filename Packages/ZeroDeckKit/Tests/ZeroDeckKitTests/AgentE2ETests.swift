@@ -215,6 +215,30 @@ struct AgentE2ETests {
         }
     }
 
+    @Test("응답 속도(계획서 9절: 대상 앱 활성화 없는 동작 중간값 100ms 이내)")
+    func latency() async throws {
+        let (client, _) = try await Self.connect()
+        defer { client.stop() }
+        func measure(_ action: Action, count: Int) async throws -> (median: Double, p95: Double) {
+            var samples: [Double] = []
+            for _ in 0..<count {
+                let start = Date()
+                let r = try await Self.run(client, action)
+                #expect(r.ok)
+                samples.append(Date().timeIntervalSince(start) * 1000)
+            }
+            samples.sort()
+            return (samples[samples.count / 2], samples[Int(Double(samples.count) * 0.95)])
+        }
+        // 페이지 이동: 맥에서 실행할 것이 없어 통신과 실행 큐만 거치는 왕복
+        let roundTrip = try await measure(.page(pageId: UUID()), count: 100)
+        // 셸 true: 실제 프로세스 실행 포함(로그인 셸 시작 시간 포함)
+        let shell = try await measure(.shell(command: "true", timeoutSec: 5), count: 30)
+        print(String(format: "E2E latency roundtrip median %.1fms p95 %.1fms / shell median %.1fms p95 %.1fms",
+                     roundTrip.median, roundTrip.p95, shell.median, shell.p95))
+        #expect(roundTrip.median < 100)
+    }
+
     @Test("손쉬운 사용 권한 상태에 따른 키 입력 결과")
     func keyInputPermission() async throws {
         let (client, _) = try await Self.connect()

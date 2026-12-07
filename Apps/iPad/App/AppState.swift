@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import AudioToolbox
 import UIKit
 import ZeroDeckKit
 
@@ -17,8 +18,22 @@ final class AppState {
     var toast: String?
     /// 실행에 실패한 버튼(1초 동안 붉은 테두리)
     var failedButtonId: UUID?
-    var keepAwake = true
-    var preferredButtonSide: Double = 120
+    /// 앱을 켜 두는 동안 아이패드 자동 잠금 끄기
+    var keepAwake = UserDefaults.standard.object(forKey: "keepAwake") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(keepAwake, forKey: "keepAwake")
+            UIApplication.shared.isIdleTimerDisabled = keepAwake
+        }
+    }
+    /// 자동 배치에서 목표로 하는 버튼 크기(pt)
+    var preferredButtonSide: Double = UserDefaults.standard.object(forKey: "buttonSide") as? Double ?? 120 {
+        didSet { UserDefaults.standard.set(preferredButtonSide, forKey: "buttonSide") }
+    }
+    /// 버튼을 누를 때 효과음
+    var tapSound = UserDefaults.standard.bool(forKey: "tapSound") {
+        didSet { UserDefaults.standard.set(tapSound, forKey: "tapSound") }
+    }
+    var showSettings = false
     /// 사용자가 직접 고른 프로필(앞에 있는 앱이 바뀌면 해제)
     var profileOverrideId: UUID?
 
@@ -112,6 +127,9 @@ final class AppState {
         case "stats":
             cancelEditing()
             showStats = true
+        case "settings":
+            cancelEditing()
+            showSettings = true
         case "apps":
             cancelEditing()
             if let page = activeProfile?.pages.dropFirst().first { select(page: page) }
@@ -166,9 +184,10 @@ final class AppState {
     }
 
     /// 설정과 재생 정보에 필요한 이미지 중 없는 것을 맥에 요청합니다.
-    func ensureAssets() async {
+    /// extraBundleIds: 아직 설정에 저장하지 않은 앱(편집 시트에서 막 고른 앱)
+    func ensureAssets(extraBundleIds: Set<String> = []) async {
         guard isConnected else { return }
-        var bundleIds = Set<String>()
+        var bundleIds = extraBundleIds
         var hashes = config.referencedImageHashes
         func visit(_ items: [DeckItem]) {
             for item in items {
@@ -341,6 +360,7 @@ final class AppState {
             }
             return
         }
+        if tapSound { AudioServicesPlaySystemSound(1104) }
         switch item {
         case .folder(let f):
             openFolderId = f.id
@@ -438,6 +458,7 @@ final class AppState {
             editSnapshot = nil
             isEditing = false
             showToast("맥에 저장했습니다.")
+            await ensureAssets()
         } catch ClientError.server(.conflict, _) {
             showToast(ErrorCode.conflict.userMessage)
             hasUnsavedChanges = false

@@ -1,16 +1,27 @@
+import AppKit
 import SwiftUI
 import ZeroDeckKit
 
+/// 서버는 메뉴 막대 화면 구성과 상관없이 앱 실행이 끝나면 바로 시작합니다.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    lazy var model = AgentModel()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = model
+    }
+}
+
 @main
 struct AgentApp: App {
-    @State private var model = AgentModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
         MenuBarExtra {
             StatusMenuView()
-                .environment(model)
+                .environment(delegate.model)
         } label: {
-            Image(model.menuBarImageName)
+            Image(delegate.model.menuBarImageName)
                 .accessibilityLabel("zerodeck Agent")
         }
         .menuBarExtraStyle(.window)

@@ -102,6 +102,7 @@ struct ButtonEditorSheet: View {
                 title = newValue.suggestedTitle(appName: state.appName)
                 if newValue.kind == .appOpen || newValue.kind == .appQuit, !newValue.bundleId.isEmpty {
                     icon = .appIcon(bundleId: newValue.bundleId)
+                    Task { await state.ensureAssets(extraBundleIds: [newValue.bundleId]) }
                 } else if case .appIcon = icon {
                     icon = .symbol(newValue.kind.symbol)
                 }
@@ -275,7 +276,10 @@ struct IconPicker: View {
             AppPicker(title: "앱", bundleId: Binding(get: {
                 if case .appIcon(let id) = icon { id } else { "" }
             }, set: { icon = .appIcon(bundleId: $0) }), allowNone: false)
-                .onChange(of: icon) { _, _ in Task { await state.ensureAssets() } }
+                .onChange(of: icon) { _, newIcon in
+                    // 저장 전이라도 고른 앱의 아이콘을 바로 받아 미리보기에 보여 줍니다.
+                    if case .appIcon(let id) = newIcon { Task { await state.ensureAssets(extraBundleIds: [id]) } }
+                }
         case .image(let sha):
             PhotosPicker(selection: $photoItem, matching: .images) {
                 Label(sha.isEmpty ? "사진 고르기" : "다른 사진 고르기", systemImage: "photo.on.rectangle")

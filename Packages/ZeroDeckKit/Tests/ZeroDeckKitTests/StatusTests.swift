@@ -1,5 +1,8 @@
 import Foundation
 import Testing
+#if os(macOS)
+import AppKit
+#endif
 @testable import ZeroDeckKit
 
 @Suite("상태 수집과 이미지 저장소")
@@ -53,6 +56,27 @@ struct StatusTests {
         #expect(s.memTotal == ProcessInfo.processInfo.physicalMemory)
         #expect(s.memUsed > 0 && s.memUsed <= s.memTotal)
         #expect(SystemStatsSampler.readCPU() != nil)
+    }
+
+    @Test("앨범 표지: 비정사각형 이미지를 가운데 정사각형으로 자름")
+    func squareCrop() throws {
+        // 왼쪽 1/3 빨강, 가운데 초록, 오른쪽 파랑인 300×100 이미지
+        let ctx = CGContext(data: nil, width: 300, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        for (i, c) in [(0, CGColor(red: 1, green: 0, blue: 0, alpha: 1)), (1, CGColor(red: 0, green: 1, blue: 0, alpha: 1)),
+                       (2, CGColor(red: 0, green: 0, blue: 1, alpha: 1))] {
+            ctx.setFillColor(c); ctx.fill(CGRect(x: i * 100, y: 0, width: 100, height: 100))
+        }
+        let src = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!
+        let png = try #require(ImageCrop.squarePNG(src, size: 64))
+        let rep = try #require(NSBitmapImageRep(data: png))
+        #expect(rep.pixelsWide == 64 && rep.pixelsHigh == 64)
+        // 가운데를 잘랐으므로 모서리까지 초록이어야 함(늘어나지 않음)
+        for (x, y) in [(1, 1), (62, 1), (1, 62), (62, 62), (32, 32)] {
+            let color = try #require(rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+            #expect(color.greenComponent > 0.9 && color.redComponent < 0.1 && color.blueComponent < 0.1)
+        }
     }
 
     @Test("앱 아이콘 PNG(Finder)")

@@ -63,6 +63,54 @@ public enum DefaultConfig {
             ]))
         ])
         let profile = Profile(name: "기본", pages: [media, apps, system])
-        return DeckConfig(profiles: [profile], defaultProfileId: profile.id)
+        return DeckConfig(profiles: [profile, browserProfile(), developerProfile()], defaultProfileId: profile.id)
+    }
+
+    private static func key(_ title: String, _ symbol: String, _ color: Int, _ k: String,
+                            _ mods: [KeyModifier]) -> DeckItem {
+        .button(DeckButton(title: title, icon: .symbol(symbol), style: ButtonStyle(colorIndex: color),
+                           action: .hotkey(Hotkey(key: k, modifiers: mods))))
+    }
+
+    /// 예시 프로필: 브라우저가 앞에 오면 자동 전환(지금 앞에 있는 앱에 단축키 전송)
+    static func browserProfile() -> Profile {
+        let tabs = Page(name: "탭", symbol: "globe", items: [
+            key("새 탭", "plus.square.on.square", 2, "t", [.cmd]),
+            key("탭 닫기", "xmark.square", 7, "w", [.cmd]),
+            key("닫은 탭 열기", "arrow.uturn.backward.square", 1, "t", [.cmd, .shift]),
+            key("새로고침", "arrow.clockwise", 0, "r", [.cmd]),
+            key("이전 탭", "chevron.left.square", 1, "[", [.cmd, .shift]),
+            key("다음 탭", "chevron.right.square", 1, "]", [.cmd, .shift]),
+            key("뒤로", "arrow.backward", 0, "[", [.cmd]),
+            key("앞으로", "arrow.forward", 0, "]", [.cmd]),
+            key("주소창", "magnifyingglass", 3, "l", [.cmd]),
+            key("확대", "plus.magnifyingglass", 0, "=", [.cmd]),
+            key("축소", "minus.magnifyingglass", 0, "-", [.cmd]),
+            key("전체 화면", "arrow.up.left.and.arrow.down.right", 9, "f", [.cmd, .control])
+        ])
+        return Profile(name: "브라우저",
+                       bundleIds: ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac",
+                                   "company.thebrowser.Browser", "com.naver.Whale"],
+                       pages: [tabs])
+    }
+
+    /// 예시 프로필: 코드 편집기가 앞에 오면 자동 전환
+    static func developerProfile() -> Profile {
+        let edit = Page(name: "편집", symbol: "chevron.left.forwardslash.chevron.right", items: [
+            key("저장", "square.and.arrow.down", 3, "s", [.cmd]),
+            key("실행 취소", "arrow.uturn.backward", 0, "z", [.cmd]),
+            key("다시 실행", "arrow.uturn.forward", 0, "z", [.cmd, .shift]),
+            key("찾기", "magnifyingglass", 1, "f", [.cmd]),
+            key("전체에서 찾기", "doc.text.magnifyingglass", 1, "f", [.cmd, .shift]),
+            key("주석", "number", 9, "/", [.cmd]),
+            key("파일 열기", "doc.badge.plus", 2, "p", [.cmd]),
+            key("명령 팔레트", "command", 2, "p", [.cmd, .shift]),
+            .button(DeckButton(title: "터미널", icon: .appIcon(bundleId: "com.apple.Terminal"),
+                               style: ButtonStyle(colorIndex: 11), action: .appOpen(bundleId: "com.apple.Terminal")))
+        ])
+        return Profile(name: "개발",
+                       bundleIds: ["com.microsoft.VSCode", "com.apple.dt.Xcode", "com.todesktop.230313mzl4w4u92",
+                                   "com.jetbrains.intellij"],
+                       pages: [edit])
     }
 }

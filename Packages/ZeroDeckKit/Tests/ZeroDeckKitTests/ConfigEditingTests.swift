@@ -89,10 +89,11 @@ struct ConfigEditingTests {
         config.updateProfile(b) { $0.bundleIds = ["com.apple.FinalCut", "com.apple.iMovieApp"] }
         #expect(config.profiles.first { $0.id == a }?.bundleIds.isEmpty == true)
         #expect(config.profile(forFrontApp: "com.apple.FinalCut")?.id == b)
+        let before = config.profiles.count
         config.removeProfile(config.defaultProfileId)
-        #expect(config.profiles.count == 3)
+        #expect(config.profiles.count == before)
         config.removeProfile(a)
-        #expect(config.profiles.count == 2)
+        #expect(config.profiles.count == before - 1)
     }
 }
 

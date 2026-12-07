@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import ServiceManagement
 import ZeroDeckKit
 
 /// 메뉴 막대 창의 상태
@@ -21,6 +22,8 @@ final class AgentModel {
     var allowScripts: Bool {
         didSet { UserDefaults.standard.set(allowScripts, forKey: "allowScripts") }
     }
+    var launchAtLogin = SMAppService.mainApp.status == .enabled
+    var launchAtLoginMessage: String?
     let configStore: ConfigStore
     let controller: AgentServerController
     private var connectedIds: [String] = []
@@ -79,6 +82,24 @@ final class AgentModel {
 
     func openAccessibilitySettings() {
         PermissionMonitor.openAccessibilitySettings()
+    }
+
+    /// 로그인할 때 자동 실행(SMAppService). /Applications에 설치된 앱에서 쓰는 것을 권장합니다.
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            launchAtLoginMessage = nil
+        } catch {
+            launchAtLoginMessage = "설정하지 못했습니다: \(error.localizedDescription)"
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        if SMAppService.mainApp.status == .requiresApproval {
+            launchAtLoginMessage = "시스템 설정 > 일반 > 로그인 항목에서 허용해 주세요."
+        }
+    }
+
+    var corruptConfigNotice: String? {
+        configStore.corruptBackupURL.map { "설정 파일을 읽지 못해 \($0.lastPathComponent)로 보관하고 기본 설정으로 시작했습니다." }
     }
 
     func showPairingCode() { controller.issuePairingCode() }

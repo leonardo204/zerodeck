@@ -48,6 +48,10 @@ struct DeckRootView: View {
             ButtonEditorSheet(target: target)
                 .environment(state)
         }
+        .sheet(isPresented: Bindable(state).showSettings) {
+            SettingsView()
+                .environment(state)
+        }
         .sheet(isPresented: Bindable(state).showProfiles) {
             ProfilesView()
                 .environment(state)
@@ -88,6 +92,10 @@ struct TopBar: View {
             Spacer()
             if let app = state.frontApp {
                 Text(app.name).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if !state.isEditing {
+                Button { state.showSettings = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("설정")
             }
             if state.isConnected && !state.isEditing {
                 Button { state.showStats.toggle() } label: {
