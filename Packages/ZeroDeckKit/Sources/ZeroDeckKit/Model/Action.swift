@@ -124,6 +124,9 @@ public enum ActionValidationError: Error, Equatable, Sendable {
 }
 
 public struct ActionTarget: Codable, Equatable, Sendable {
+    /// 번들 식별자 대신 쓰는 특수 값: 맥의 기본 브라우저(Safari, Chrome, Arc 등 사용자가 정한 브라우저)
+    public static let defaultBrowser = "default.browser"
+
     public var bundleId: String
     /// 키 입력 후 원래 앞에 있던 앱으로 되돌릴지 여부
     public var returnToPrevious: Bool

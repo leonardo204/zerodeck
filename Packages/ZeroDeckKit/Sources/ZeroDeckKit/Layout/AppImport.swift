@@ -77,3 +77,53 @@ extension DeckConfig {
         }
     }
 }
+
+extension DeckConfig {
+    /// 예전 기본 설정을 새 기본 구성에 맞춥니다(맥 에이전트가 한 번만 실행).
+    /// - 없는 예시 프로필(브라우저, 개발, 오피스, 메신저)을 추가합니다. 다른 프로필이 이미 쓰는 앱은 빼고 연결합니다.
+    /// - 브라우저 프로필에 새로 지원하는 브라우저를 추가합니다.
+    /// - 기본 프로필에 "AI" 페이지가 없으면 "시스템" 페이지 앞에 넣습니다.
+    /// - Safari로 고정된 기본 "새 탭" 버튼을 기본 브라우저로 바꿉니다.
+    /// - Returns: 바뀐 것이 있으면 true
+    @discardableResult
+    public mutating func upgradeDefaults() -> Bool {
+        var changed = false
+        func claimed(except index: Int?) -> Set<String> {
+            var set = Set<String>()
+            for (i, p) in profiles.enumerated() where i != index { set.formUnion(p.bundleIds) }
+            return set
+        }
+        for example in DefaultConfig.exampleProfiles() {
+            if let i = profiles.firstIndex(where: { $0.name == example.name }) {
+                let taken = claimed(except: i)
+                let missing = example.bundleIds.filter { !profiles[i].bundleIds.contains($0) && !taken.contains($0) }
+                if !missing.isEmpty { profiles[i].bundleIds += missing; changed = true }
+            } else {
+                var p = example
+                let taken = claimed(except: nil)
+                p.bundleIds.removeAll { taken.contains($0) }
+                profiles.append(p)
+                changed = true
+            }
+        }
+        if let d = profiles.firstIndex(where: { $0.id == defaultProfileId }),
+           !profiles[d].pages.contains(where: { $0.name == "AI" }) {
+            let at = profiles[d].pages.firstIndex { $0.name == "시스템" } ?? profiles[d].pages.count
+            profiles[d].pages.insert(DefaultConfig.aiPage(), at: at)
+            changed = true
+        }
+        for p in profiles.indices {
+            for g in profiles[p].pages.indices {
+                for k in profiles[p].pages[g].items.indices {
+                    guard case .button(var b) = profiles[p].pages[g].items[k], b.title == "새 탭",
+                          case .hotkey(var h) = b.action, h.target?.bundleId == "com.apple.Safari" else { continue }
+                    h.target?.bundleId = ActionTarget.defaultBrowser
+                    b.action = .hotkey(h)
+                    profiles[p].pages[g].items[k] = .button(b)
+                    changed = true
+                }
+            }
+        }
+        return changed
+    }
+}

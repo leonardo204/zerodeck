@@ -26,7 +26,9 @@ struct DeckRootView: View {
                     PageGridView()
                         .padding(16)
                 }
-                NowPlayingBar(compact: hSize == .compact)
+                if state.showsNowPlayingBar {
+                    NowPlayingBar(compact: hSize == .compact)
+                }
                 if hSize == .compact {
                     PageTabBar()
                 }
@@ -85,7 +87,7 @@ struct TopBar: View {
             } else {
                 if hSize == .regular {
                     Button { showSidebar.toggle() } label: {
-                        Image(systemName: "sidebar.left")
+                        Image(systemName: "sidebar.left").font(.title2)
                     }
                     .accessibilityLabel("페이지 목록")
                 }
@@ -96,12 +98,12 @@ struct TopBar: View {
                 Text(app.name).font(.subheadline).foregroundStyle(.secondary)
             }
             if !state.isEditing {
-                Button { state.showSettings = true } label: { Image(systemName: "gearshape") }
+                Button { state.showSettings = true } label: { Image(systemName: "gearshape").font(.title2) }
                     .accessibilityLabel("설정")
             }
             if state.isConnected && !state.isEditing {
                 Button { state.showStats.toggle() } label: {
-                    Image(systemName: state.showStats ? "gauge.with.dots.needle.67percent" : "gauge.with.dots.needle.33percent")
+                    Image(systemName: state.showStats ? "gauge.with.dots.needle.67percent" : "gauge.with.dots.needle.33percent").font(.title2)
                 }
                 .accessibilityLabel("맥 상태")
             }
@@ -111,21 +113,21 @@ struct TopBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel("연결 설정")
             if state.isEditing {
-                Button("프로필") { state.showProfiles = true }
-                Button("취소") { state.cancelEditing() }
+                Button("프로필") { state.showProfiles = true }.font(.body.weight(.semibold))
+                Button("취소") { state.cancelEditing() }.font(.body.weight(.semibold))
                 if state.isSaving {
                     ProgressView()
                 } else {
-                    Button("완료") { Task { await state.finishEditing() } }
+                    Button("완료") { Task { await state.finishEditing() } }.font(.body.weight(.semibold))
                         .fontWeight(.semibold)
                 }
             } else {
-                Button("편집") { state.beginEditing() }
+                Button("편집") { state.beginEditing() }.font(.body.weight(.semibold))
                     .fontWeight(.semibold)
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: 54)
         .tint(deck.accent)
     }
 }
@@ -202,7 +204,7 @@ struct ProfileMenu: View {
 
     var body: some View {
         Menu {
-            Button("앞에 있는 앱에 맞춰 자동 선택", systemImage: "wand.and.stars") { state.selectProfile(nil) }
+            Button(state.autoProfileDescription, systemImage: "wand.and.stars") { state.selectProfile(nil) }
             Divider()
             ForEach(state.config.profiles) { profile in
                 Button(profile.name) { state.selectProfile(profile.id) }
@@ -214,13 +216,13 @@ struct ProfileMenu: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(state.activeProfile?.name ?? "")
-                Image(systemName: "chevron.up.chevron.down")
                 if state.profileOverrideId == nil && state.config.autoSwitch {
                     Image(systemName: "wand.and.stars").foregroundStyle(deck.accent)
                 }
+                Text(state.activeProfile?.name ?? "")
+                Image(systemName: "chevron.up.chevron.down")
             }
-            .font(.caption.weight(.semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
         }
     }

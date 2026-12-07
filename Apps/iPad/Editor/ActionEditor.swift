@@ -253,7 +253,9 @@ struct AppPicker: View {
         } else {
             Picker(title, selection: $bundleId) {
                 Text(allowNone ? "없음" : "선택").tag("")
-                if !bundleId.isEmpty, !state.catalogApps.contains(where: { $0.bundleId == bundleId }) {
+                Text("기본 브라우저(맥에서 정한 브라우저)").tag(ActionTarget.defaultBrowser)
+                if !bundleId.isEmpty, bundleId != ActionTarget.defaultBrowser,
+                   !state.catalogApps.contains(where: { $0.bundleId == bundleId }) {
                     Text(bundleId).tag(bundleId)
                 }
                 ForEach(state.catalogApps) { Text($0.name).tag($0.bundleId) }

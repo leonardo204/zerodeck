@@ -122,3 +122,16 @@ extension EnvironmentValues {
         set { self[DeckStyleKey.self] = newValue }
     }
 }
+
+/// 아래쪽 재생 정보 표시줄
+enum NowPlayingVisibility: String, CaseIterable, Identifiable {
+    case always, whenPlaying, hidden
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .always: "항상 표시"
+        case .whenPlaying: "곡 정보가 있을 때만"
+        case .hidden: "숨기기"
+        }
+    }
+}

@@ -46,6 +46,15 @@ struct SettingsView: View {
                     Text(state.theme.detail ?? "보라, 청록, 남색 테마는 앱 아이콘의 색을 바탕으로 만들었습니다.")
                 }
                 Section {
+                    Picker("재생 정보 표시줄", selection: $state.nowPlayingVisibility) {
+                        ForEach(NowPlayingVisibility.allCases) { Text($0.title).tag($0) }
+                    }
+                } header: {
+                    Text("화면 아래 재생 정보")
+                } footer: {
+                    Text("Music, Spotify에서 재생 중인 곡과 재생 버튼을 보여 주는 표시줄입니다. \"곡 정보가 있을 때만\"은 맥에서 곡을 재생하거나 일시정지해 둔 동안만 보여 줍니다.")
+                }
+                Section {
                     VStack(alignment: .leading) {
                         Text("버튼 크기 \(Int(state.preferredButtonSide))pt")
                         Slider(value: $state.preferredButtonSide, in: 90...160, step: 5)

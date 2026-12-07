@@ -104,7 +104,7 @@ struct DefaultConfigTests {
     func defaultConfigValid() throws {
         let config = DefaultConfig.make()
         try config.validate()
-        #expect(config.profiles.first?.pages.count == 3)
+        #expect(config.profiles.first?.pages.count == 4)
         let data = try JSONEncoder().encode(config)
         let decoded = try JSONDecoder().decode(DeckConfig.self, from: data)
         #expect(decoded == config)

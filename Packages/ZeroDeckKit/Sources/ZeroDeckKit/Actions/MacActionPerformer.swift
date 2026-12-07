@@ -23,13 +23,15 @@ public struct MacActionPerformer: ActionPerforming {
                 case .paste: try await KeyboardSynth.paste(input.text)
                 }
             }
-        case .appOpen(let bundleId):
+        case .appOpen(let rawId):
+            let bundleId = await Self.resolve(rawId)
             if await activator.workspace.isRunning(bundleId) {
                 await activator.workspace.activate(bundleId)
             } else {
                 try await activator.workspace.launch(bundleId)
             }
-        case .appQuit(let bundleId):
+        case .appQuit(let rawId):
+            let bundleId = await Self.resolve(rawId)
             await MainActor.run {
                 NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).forEach { $0.terminate() }
             }
@@ -71,6 +73,17 @@ public struct MacActionPerformer: ActionPerforming {
         }
     }
 
+    /// "기본 브라우저" 같은 특수 값을 실제 번들 식별자로 바꿉니다.
+    @MainActor
+    public static func resolve(_ bundleId: String) -> String {
+        guard bundleId == ActionTarget.defaultBrowser else { return bundleId }
+        if let url = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!),
+           let id = Bundle(url: url)?.bundleIdentifier {
+            return id
+        }
+        return "com.apple.Safari"
+    }
+
     /// 대상 앱이 있으면 활성화를 확인한 뒤 실행하고, 필요하면 이전 앱으로 되돌립니다.
     private func withTarget(_ target: ActionTarget?,
                             _ body: () async throws(ActionFailure) -> Void) async throws(ActionFailure) {
@@ -78,9 +91,10 @@ public struct MacActionPerformer: ActionPerforming {
             try await body()
             return
         }
-        let (_, previous) = try await activator.activate(target.bundleId)
+        let bundleId = await Self.resolve(target.bundleId)
+        let (_, previous) = try await activator.activate(bundleId)
         try await body()
-        if target.returnToPrevious, let previous, previous != target.bundleId {
+        if target.returnToPrevious, let previous, previous != bundleId {
             try? await Task.sleep(for: .milliseconds(300))
             await activator.workspace.activate(previous)
         }

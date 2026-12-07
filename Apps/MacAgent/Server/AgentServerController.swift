@@ -55,6 +55,7 @@ final class AgentServerController: @unchecked Sendable {
 
     func start() {
         migrateVolumeButtonsOnce()
+        upgradeDefaultsOnce()
         do {
             let identity = try ServerIdentityStore.loadOrCreate(directory: Self.identityDirectory,
                                                                 commonName: "zerodeck-agent-\(agentId.prefix(8))")
@@ -103,6 +104,17 @@ final class AgentServerController: @unchecked Sendable {
         } catch {
             report("맥 앱을 앱 페이지에 추가하지 못했습니다: \(error)")
         }
+    }
+
+    /// 예전 기본 설정에 AI 페이지, 예시 프로필(브라우저, 개발, 오피스, 메신저), 기본 브라우저 대상을 한 번만 추가합니다.
+    func upgradeDefaultsOnce() {
+        let key = "migration.defaults.v2"
+        guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
+        let base = config.version
+        if config.upgradeDefaults() {
+            _ = try? configStore.save(config, baseVersion: base)
+        }
+        UserDefaults.standard.set(true, forKey: key)
     }
 
     /// 예전 기본 설정의 미디어 페이지에 있던 볼륨 버튼을 시스템 페이지로 한 번만 옮깁니다.

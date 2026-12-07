@@ -41,6 +41,31 @@ final class AppState {
             if theme.systemIntervalSec != oldValue.systemIntervalSec { sendSubscription() }
         }
     }
+    /// 아래쪽 재생 정보 표시줄을 언제 보여 줄지(기기에 저장)
+    var nowPlayingVisibility: NowPlayingVisibility =
+        NowPlayingVisibility(rawValue: UserDefaults.standard.string(forKey: "nowPlayingVisibility") ?? "") ?? .whenPlaying {
+        didSet { UserDefaults.standard.set(nowPlayingVisibility.rawValue, forKey: "nowPlayingVisibility") }
+    }
+
+    var showsNowPlayingBar: Bool {
+        switch nowPlayingVisibility {
+        case .always: true
+        case .whenPlaying: nowPlaying != nil
+        case .hidden: false
+        }
+    }
+
+    /// 프로필 메뉴의 자동 선택 항목 문구: 지금 맥에서 앞에 있는 앱과 그에 맞는 프로필
+    var autoProfileDescription: String {
+        guard config.autoSwitch else { return "앞에 있는 앱에 맞춰 자동 선택(프로필 관리에서 꺼져 있음)" }
+        guard let app = frontApp else { return "맥의 앞에 있는 앱에 맞춰 자동 선택" }
+        let profile = config.profile(forFrontApp: app.bundleId)
+        let matched = config.profiles.contains { $0.bundleIds.contains(app.bundleId) }
+        return matched
+            ? "자동 선택: 지금 \(app.name) → \(profile?.name ?? "")"
+            : "자동 선택: 지금 \(app.name)(연결된 프로필 없음 → \(profile?.name ?? "기본"))"
+    }
+
     var showSettings = false
     /// 사용자가 직접 고른 프로필(앞에 있는 앱이 바뀌면 해제)
     var profileOverrideId: UUID?

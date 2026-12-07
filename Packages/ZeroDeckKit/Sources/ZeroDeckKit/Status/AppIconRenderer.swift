@@ -4,7 +4,14 @@ import AppKit
 /// 맥 앱 아이콘을 128px PNG로 만듭니다(설계서 5절).
 public enum AppIconRenderer {
     public static func png(forBundleId bundleId: String, size: Int = 128) -> Data? {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else { return nil }
+        let url: URL?
+        if bundleId == ActionTarget.defaultBrowser {
+            // 기본 브라우저 버튼은 지금 기본으로 정해진 브라우저의 아이콘을 씁니다.
+            url = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
+        } else {
+            url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId)
+        }
+        guard let url else { return nil }
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,

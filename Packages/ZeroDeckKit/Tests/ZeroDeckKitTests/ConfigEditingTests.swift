@@ -7,7 +7,7 @@ struct ConfigEditingTests {
     func setup() -> (DeckConfig, ItemContainer, Folder) {
         var config = DefaultConfig.make()
         let profile = config.profiles[0]
-        let system = profile.pages[2]
+        let system = profile.pages.first { $0.name == "시스템" }!
         var folder: Folder!
         for item in system.items { if case .folder(let f) = item { folder = f } }
         _ = config
@@ -73,8 +73,8 @@ struct ConfigEditingTests {
         var config = DefaultConfig.make()
         let pid = config.profiles[0].id
         let newId = config.addPage(to: pid, name: "편집")
-        #expect(config.profiles[0].pages.count == 4)
-        config.movePages(in: pid, from: IndexSet(integer: 3), to: 0)
+        #expect(config.profiles[0].pages.count == 5)
+        config.movePages(in: pid, from: IndexSet(integer: 4), to: 0)
         #expect(config.profiles[0].pages.first?.id == newId)
         for page in config.profiles[0].pages { config.removePage(page.id, from: pid) }
         #expect(config.profiles[0].pages.count == 1)
@@ -164,10 +164,58 @@ struct AppImportTests {
         let vol = Array(config.profiles[0].pages[sys].items.prefix(3))
         config.profiles[0].pages[sys].items.removeFirst(3)
         config.profiles[0].pages[media].items.append(contentsOf: vol)
-        #expect(config.moveVolumeButtonsOutOfMediaPage() == 3)
+        let movedCount = config.moveVolumeButtonsOutOfMediaPage()
+        #expect(movedCount == 3)
         let mediaItems = config.profiles[0].pages[media].items
         #expect(!mediaItems.contains { if case .button(let b) = $0, case .volume = b.action { true } else { false } })
         #expect(config.profiles[0].pages[sys].items.prefix(3) == vol[...])
-        #expect(config.moveVolumeButtonsOutOfMediaPage() == 0)
+        let movedAgain = config.moveVolumeButtonsOutOfMediaPage()
+        #expect(movedAgain == 0)
+    }
+}
+
+@Suite("기본 구성 갱신(AI 페이지, 예시 프로필, 기본 브라우저)")
+struct UpgradeDefaultsTests {
+    func oldConfig() -> DeckConfig {
+        var c = DefaultConfig.make()
+        c.profiles = [c.profiles[0]]
+        c.profiles[0].pages.removeAll { $0.name == "AI" }
+        // 예전 "새 탭": Safari 고정
+        let apps = c.profiles[0].pages.firstIndex { $0.name == "앱" }!
+        c.profiles[0].pages[apps].items = c.profiles[0].pages[apps].items.map { item in
+            guard case .button(var b) = item, b.title == "새 탭" else { return item }
+            b.action = .hotkey(Hotkey(key: "t", modifiers: [.cmd], target: ActionTarget(bundleId: "com.apple.Safari")))
+            return .button(b)
+        }
+        return c
+    }
+
+    @Test("예전 설정에 AI 페이지, 예시 프로필, 기본 브라우저 대상을 추가하고 두 번째는 바꾸지 않음")
+    func upgrade() throws {
+        var c = oldConfig()
+        let first = c.upgradeDefaults()
+        #expect(first)
+        #expect(Set(c.profiles.map(\.name)) == ["기본", "브라우저", "개발", "오피스", "메신저"])
+        let names = c.profiles[0].pages.map(\.name)
+        #expect(names == ["미디어", "앱", "AI", "시스템"])
+        #expect(c.profile(forFrontApp: "com.google.Chrome")?.name == "브라우저")
+        #expect(c.profile(forFrontApp: "com.kakao.KakaoTalkMac")?.name == "메신저")
+        #expect(c.profile(forFrontApp: "com.microsoft.Excel")?.name == "오피스")
+        #expect(c.profile(forFrontApp: "com.example.none")?.name == "기본")
+        let newTab = c.profiles[0].pages[1].items.compactMap { if case .button(let b) = $0, b.title == "새 탭" { b } else { nil } }.first
+        if case .hotkey(let h)? = newTab?.action { #expect(h.target?.bundleId == ActionTarget.defaultBrowser) } else { Issue.record("새 탭 없음") }
+        try c.validate()
+        let second = c.upgradeDefaults()
+        #expect(!second)
+    }
+
+    @Test("다른 프로필이 이미 쓰는 앱은 예시 프로필에 넣지 않음")
+    func respectsClaims() {
+        var c = oldConfig()
+        c.profiles.append(Profile(name: "내 크롬", bundleIds: ["com.google.Chrome"], pages: [Page(name: "p", items: [])]))
+        c.upgradeDefaults()
+        let browser = c.profiles.first { $0.name == "브라우저" }!
+        #expect(!browser.bundleIds.contains("com.google.Chrome"))
+        #expect(c.profile(forFrontApp: "com.google.Chrome")?.name == "내 크롬")
     }
 }

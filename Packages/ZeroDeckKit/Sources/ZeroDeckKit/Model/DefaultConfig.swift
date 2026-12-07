@@ -29,10 +29,12 @@ public enum DefaultConfig {
                                style: ButtonStyle(colorIndex: 9), action: .openPath("~/Downloads"))),
             .button(DeckButton(title: "GitHub", icon: .symbol("globe"),
                                style: ButtonStyle(colorIndex: 0), action: .openURL("https://github.com"))),
+            .button(DeckButton(title: "브라우저", icon: .appIcon(bundleId: ActionTarget.defaultBrowser),
+                               style: ButtonStyle(colorIndex: 2), action: .appOpen(bundleId: ActionTarget.defaultBrowser))),
             .button(DeckButton(title: "새 탭", icon: .symbol("plus.square.on.square"),
                                style: ButtonStyle(colorIndex: 1),
                                action: .hotkey(Hotkey(key: "t", modifiers: [.cmd],
-                                                      target: ActionTarget(bundleId: "com.apple.Safari")))))
+                                                      target: ActionTarget(bundleId: ActionTarget.defaultBrowser)))))
         ])
         let system = Page(name: "시스템", symbol: "gearshape", items: [
             .button(DeckButton(title: "음소거", icon: .symbol("speaker.slash.fill"),
@@ -62,8 +64,65 @@ public enum DefaultConfig {
                                    action: .hotkey(Hotkey(key: "m", modifiers: [.cmd]))))
             ]))
         ])
-        let profile = Profile(name: "기본", pages: [media, apps, system])
-        return DeckConfig(profiles: [profile, browserProfile(), developerProfile()], defaultProfileId: profile.id)
+        let profile = Profile(name: "기본", pages: [media, apps, aiPage(), system])
+        return DeckConfig(profiles: [profile] + exampleProfiles(), defaultProfileId: profile.id)
+    }
+
+    /// 예시 프로필(앞에 있는 맥 앱에 맞춰 자동 전환)
+    public static func exampleProfiles() -> [Profile] {
+        [browserProfile(), developerProfile(), officeProfile(), messengerProfile()]
+    }
+
+    public static let browserBundleIds = [
+        "com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac", "company.thebrowser.Browser",
+        "com.naver.Whale", "org.mozilla.firefox", "com.brave.Browser", "com.operasoftware.Opera",
+        "com.vivaldi.Vivaldi", "app.zen-browser.zen", "com.google.Chrome.canary", "com.apple.SafariTechnologyPreview",
+    ]
+
+    // MARK: AI 페이지
+
+    /// 선택한 글자를 복사(⌘C)한 뒤, 그 내용을 넣은 주소를 기본 브라우저로 엽니다.
+    /// 글자를 주소에 넣을 때는 맥 기본 도구(perl)로 퍼센트 인코딩합니다.
+    static func askWithSelection(url: String, prefix: String = "") -> Action {
+        let shell = """
+        t=$(/usr/bin/pbpaste); [ -z "$t" ] && exit 0
+        q=$(printf '%s%s' '\(prefix)' "$t" | /usr/bin/perl -0777 -pe 's/([^A-Za-z0-9._~-])/sprintf("%%%02X", ord($1))/seg')
+        /usr/bin/open "\(url)$q"
+        """
+        return .sequence([
+            SequenceStep(action: .hotkey(Hotkey(key: "c", modifiers: [.cmd]))),
+            SequenceStep(action: .shell(command: shell, timeoutSec: 10), delayMs: 300),
+        ])
+    }
+
+    private static func web(_ title: String, _ symbol: String, _ color: Int, _ url: String) -> DeckItem {
+        .button(DeckButton(title: title, icon: .symbol(symbol), style: ButtonStyle(colorIndex: color), action: .openURL(url)))
+    }
+
+    /// AI 페이지: AI 서비스 열기, 선택한 글자를 AI에 묻기, 요약, 번역
+    public static func aiPage() -> Page {
+        Page(name: "AI", symbol: "sparkles", items: [
+            web("ChatGPT", "bubble.left.and.text.bubble.right.fill", 3, "https://chatgpt.com/"),
+            web("Claude", "sparkles", 6, "https://claude.ai/new"),
+            web("Gemini", "wand.and.stars", 2, "https://gemini.google.com/app"),
+            web("Perplexity", "magnifyingglass.circle.fill", 1, "https://www.perplexity.ai/"),
+            .button(DeckButton(title: "선택 글자 ChatGPT에 묻기", icon: .symbol("text.bubble.fill"),
+                               style: ButtonStyle(colorIndex: 3),
+                               action: askWithSelection(url: "https://chatgpt.com/?q="))),
+            .button(DeckButton(title: "선택 글자 요약", icon: .symbol("text.append"),
+                               style: ButtonStyle(colorIndex: 6),
+                               action: askWithSelection(url: "https://claude.ai/new?q=",
+                                                        prefix: "다음 내용을 한국어로 세 줄로 요약해 주세요: "))),
+            .button(DeckButton(title: "선택 글자 한국어로 번역", icon: .symbol("character.bubble.fill"),
+                               style: ButtonStyle(colorIndex: 4),
+                               action: askWithSelection(url: "https://translate.google.com/?sl=auto&tl=ko&op=translate&text="))),
+            .button(DeckButton(title: "선택 글자 영어로 번역", icon: .symbol("globe"),
+                               style: ButtonStyle(colorIndex: 2),
+                               action: askWithSelection(url: "https://translate.google.com/?sl=auto&tl=en&op=translate&text="))),
+            .button(DeckButton(title: "이모지와 기호", icon: .symbol("face.smiling"),
+                               style: ButtonStyle(colorIndex: 5),
+                               action: .hotkey(Hotkey(key: "space", modifiers: [.control, .cmd])))),
+        ])
     }
 
     private static func key(_ title: String, _ symbol: String, _ color: Int, _ k: String,
@@ -88,10 +147,47 @@ public enum DefaultConfig {
             key("축소", "minus.magnifyingglass", 0, "-", [.cmd]),
             key("전체 화면", "arrow.up.left.and.arrow.down.right", 9, "f", [.cmd, .control])
         ])
-        return Profile(name: "브라우저",
-                       bundleIds: ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac",
-                                   "company.thebrowser.Browser", "com.naver.Whale"],
-                       pages: [tabs])
+        return Profile(name: "브라우저", bundleIds: browserBundleIds, pages: [tabs])
+    }
+
+    /// 예시 프로필: 오피스 문서 앱이 앞에 오면 자동 전환
+    static func officeProfile() -> Profile {
+        let doc = Page(name: "문서", symbol: "doc.text", items: [
+            key("저장", "square.and.arrow.down", 3, "s", [.cmd]),
+            key("실행 취소", "arrow.uturn.backward", 0, "z", [.cmd]),
+            key("다시 실행", "arrow.uturn.forward", 0, "z", [.cmd, .shift]),
+            key("복사", "doc.on.doc", 1, "c", [.cmd]),
+            key("붙여넣기", "doc.on.clipboard", 1, "v", [.cmd]),
+            key("찾기", "magnifyingglass", 2, "f", [.cmd]),
+            key("굵게", "bold", 0, "b", [.cmd]),
+            key("기울임", "italic", 0, "i", [.cmd]),
+            key("밑줄", "underline", 0, "u", [.cmd]),
+            key("새 문서", "doc.badge.plus", 2, "n", [.cmd]),
+            key("인쇄", "printer", 9, "p", [.cmd]),
+            key("창 닫기", "xmark.square", 7, "w", [.cmd]),
+        ])
+        return Profile(name: "오피스",
+                       bundleIds: ["com.microsoft.Excel", "com.microsoft.Word", "com.microsoft.Powerpoint",
+                                   "com.microsoft.Outlook", "com.apple.iWork.Keynote", "com.apple.iWork.Pages",
+                                   "com.apple.iWork.Numbers"],
+                       pages: [doc])
+    }
+
+    /// 예시 프로필: 메신저가 앞에 오면 자동 전환
+    static func messengerProfile() -> Profile {
+        let chat = Page(name: "메신저", symbol: "bubble.left.and.bubble.right", items: [
+            key("찾기", "magnifyingglass", 2, "f", [.cmd]),
+            key("복사", "doc.on.doc", 1, "c", [.cmd]),
+            key("붙여넣기", "doc.on.clipboard", 1, "v", [.cmd]),
+            key("이모지", "face.smiling", 5, "space", [.control, .cmd]),
+            .button(DeckButton(title: "스크린샷", icon: .symbol("camera.viewfinder"),
+                               style: ButtonStyle(colorIndex: 1), action: .system(.screenshot))),
+            key("창 닫기", "xmark.square", 7, "w", [.cmd]),
+        ])
+        return Profile(name: "메신저",
+                       bundleIds: ["com.kakao.KakaoTalkMac", "com.tinyspeck.slackmacgap", "com.microsoft.teams2",
+                                   "com.hnc.Discord", "com.apple.MobileSMS", "ru.keepcoder.Telegram"],
+                       pages: [chat])
     }
 
     /// 예시 프로필: 코드 편집기가 앞에 오면 자동 전환
