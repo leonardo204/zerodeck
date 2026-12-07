@@ -87,9 +87,9 @@ code,kbd{font-family:var(--mono);font-size:.9em;white-space:nowrap}
 .dk{aspect-ratio:1;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   background:linear-gradient(180deg,#666A99 0%,#4F5384 100%);border:1px solid rgba(255,255,255,.16);
   box-shadow:0 5px 0 #33366A,inset 0 1px 0 rgba(255,255,255,.18);color:#fff;text-align:center;padding:6px 4px;min-width:0}
-.dk .app{width:46%;height:auto;border-radius:22%;box-shadow:0 2px 6px rgba(0,0,0,.25)}
-.dk .sys{width:40%;height:auto;color:#fff}
-.dk b{font-size:12.5px;font-weight:700;line-height:1.2;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dk .app{width:56%;height:auto;border-radius:22%;box-shadow:0 2px 6px rgba(0,0,0,.28)}
+.dk .sys{width:50%;height:auto;color:#fff}
+.dk b{font-size:13px;font-weight:700;line-height:1.2;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dk span{font-size:12px;color:rgba(255,255,255,.72);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dk.lit{background:linear-gradient(180deg,#5BF5DA 0%,#2EE6C5 45%,#14B8A6 100%);border-color:rgba(255,255,255,.5);
   box-shadow:0 5px 0 #0E8C7E,0 0 26px rgba(46,230,197,.55);color:#06312C}
@@ -242,7 +242,10 @@ footer .sib .lb{font-weight:700;opacity:.7}
 @media(max-width:680px){
   .deck-bg{padding:24px 10px}
   .deck-panel{gap:6px;padding:8px}
-  .dk b{letter-spacing:-.5px}
+  .dk{padding:4px 2px}
+  .dk b{font-size:12px;letter-spacing:-.6px;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;margin-top:4px}
+  .deck-bg{padding:22px 6px}
+  .deck-panel{transform:rotate(-7deg) scale(.9)}
   .nav-links{display:none}
   .hero{padding:104px 0 60px}
   .section{padding:64px 0}

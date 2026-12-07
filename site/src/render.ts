@@ -74,45 +74,53 @@ function appStoreNote(): string {
 /**
  * 히어로 오른쪽: 앱 아이콘 시안 B의 모양(기울어진 패널, 입체 버튼, 청록으로 켜진 한 칸)에
  * 자주 쓰는 앱과 동작을 버튼으로 올린 예시 화면입니다.
- * 앱 표시는 각 앱의 상표를 그대로 옮기지 않고 대표 색과 글자로 단순하게 그렸습니다.
+ * 앱 버튼은 각 앱의 macOS 아이콘(색, 모양, 글자)에 가깝게 SVG로 다시 그렸습니다.
  */
 const GLYPH: Record<string, string> = {
-	kakao: '<rect width="40" height="40" rx="10" fill="#FEE500"/><path d="M20 10c-6.6 0-12 4.2-12 9.3 0 3.3 2.2 6.2 5.6 7.8l-1.2 4.4c-.1.4.3.7.6.5l5.2-3.4c.6.1 1.2.1 1.8.1 6.6 0 12-4.2 12-9.4S26.6 10 20 10z" fill="#3A1D1D"/>',
-	safari: '<rect width="40" height="40" rx="10" fill="#fff"/><circle cx="20" cy="20" r="14" fill="#1E90FF"/><circle cx="20" cy="20" r="11.5" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="1 2.2"/><path d="m27 13-9.2 5.3L13 27l9.2-5.3z" fill="#fff"/><path d="m27 13-9.2 5.3 4.4 3.4z" fill="#F23B3B"/>',
-	outlook: '<rect width="40" height="40" rx="10" fill="#0F6CBD"/><rect x="18" y="12" width="14" height="16" rx="2" fill="#5FB2F2"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#0A4A8C"/><circle cx="16" cy="20" r="4.6" fill="none" stroke="#fff" stroke-width="2.4"/>',
-	excel: '<rect width="40" height="40" rx="10" fill="#107C41"/><rect x="20" y="10" width="12" height="20" rx="2" fill="#33C481"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#0B5A2F"/><path d="m12 15 8 10m0-10-8 10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
-	ppt: '<rect width="40" height="40" rx="10" fill="#C43E1C"/><circle cx="26" cy="20" r="8" fill="#FF8F6B"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#8E2A12"/><path d="M13 26V14h4.2a3.6 3.6 0 0 1 0 7.2H13" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>',
-	word: '<rect width="40" height="40" rx="10" fill="#185ABD"/><rect x="20" y="10" width="12" height="20" rx="2" fill="#41A5EE"/><rect x="8" y="10" width="16" height="20" rx="3" fill="#103F91"/><path d="m11 14 2.4 12 2.6-8.5 2.6 8.5L21 14" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>',
-	slack: '<rect width="40" height="40" rx="10" fill="#fff"/><rect x="17" y="8" width="5" height="13" rx="2.5" fill="#36C5F0"/><rect x="19" y="18" width="13" height="5" rx="2.5" fill="#2EB67D"/><rect x="18" y="19" width="5" height="13" rx="2.5" fill="#ECB22E"/><rect x="8" y="17" width="13" height="5" rx="2.5" fill="#E01E5A"/>',
-	notes: '<rect width="40" height="40" rx="10" fill="#fff"/><rect width="40" height="11" rx="0" fill="#F7C948"/><path d="M9 19h22M9 25h22M9 31h14" stroke="#c9c9cf" stroke-width="1.6"/>',
+	// 카카오톡: 노란 바탕, 갈색 말풍선 안에 노란 TALK 글자
+	kakao: '<rect width="40" height="40" rx="9" fill="#FAE100"/><path d="M20 8.5c-7.5 0-13.5 4.8-13.5 10.6 0 3.8 2.5 7 6.3 8.9l-1.3 4.7c-.1.4.4.8.8.5l5.6-3.7c.7.1 1.4.1 2.1.1 7.5 0 13.5-4.7 13.5-10.6S27.5 8.5 20 8.5z" fill="#3C1E1E"/><text x="20" y="21.6" text-anchor="middle" font-family="Arial Black,Arial,Helvetica,sans-serif" font-weight="900" font-size="7.4" fill="#FAE100" letter-spacing=".2">TALK</text>',
+	// Safari: 흰 바탕, 파란 그라데이션 나침반, 눈금, 빨강·흰색 바늘
+	safari: '<defs><linearGradient id="sfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19D7FF"/><stop offset="1" stop-color="#1E64F0"/></linearGradient></defs><rect width="40" height="40" rx="9" fill="#fff"/><circle cx="20" cy="20" r="15" fill="url(#sfg)"/><circle cx="20" cy="20" r="13" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-dasharray=".6 1.45"/><path d="M28.5 11.5 18.4 18.4 21.6 21.6z" fill="#FF3B30"/><path d="M11.5 28.5 18.4 18.4 21.6 21.6z" fill="#fff"/>',
+	// Outlook: 흰 바탕, 파란 겹친 판과 봉투, 앞쪽 진한 파랑 칸에 흰 O
+	outlook: '<rect width="40" height="40" rx="9" fill="#fff"/><rect x="14" y="8" width="20" height="13" rx="2" fill="#0364B8"/><rect x="14" y="8" width="10" height="7" fill="#0078D4"/><rect x="24" y="8" width="10" height="7" fill="#28A8EA"/><path d="M14 19h20v11a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2z" fill="#1490DF"/><path d="m14 19 10 7 10-7v1.5L24 28l-10-7.5z" fill="#0A2767" opacity=".35"/><rect x="6" y="12.5" width="15" height="15" rx="2.2" fill="#0A5FB4"/><ellipse cx="13.5" cy="20" rx="3.7" ry="4.4" fill="none" stroke="#fff" stroke-width="2.2"/>',
+	// Excel: 흰 바탕, 초록 겹친 판, 앞쪽 진한 초록 칸에 흰 X
+	excel: '<rect width="40" height="40" rx="9" fill="#fff"/><rect x="14" y="8" width="20" height="24" rx="2" fill="#21A366"/><rect x="24" y="8" width="10" height="8" fill="#33C481"/><rect x="24" y="16" width="10" height="8" fill="#107C41"/><rect x="14" y="24" width="20" height="8" rx="2" fill="#185C37"/><path d="M14 24h20v6a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2z" fill="#185C37"/><rect x="6" y="12.5" width="15" height="15" rx="2.2" fill="#107C41"/><path d="m10.3 16.3 6.4 7.4m0-7.4-6.4 7.4" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/>',
+	// PowerPoint: 흰 바탕, 주황 원형 판, 앞쪽 진한 주황 칸에 흰 P
+	ppt: '<rect width="40" height="40" rx="9" fill="#fff"/><path d="M24 8a12 12 0 0 1 12 12H24z" fill="#FF8F6B"/><path d="M36 20a12 12 0 1 1-12-12v12z" fill="#ED6C47"/><path d="M24 20h12a12 12 0 0 1-12 12z" fill="#D35230"/><rect x="6" y="12.5" width="15" height="15" rx="2.2" fill="#C43E1C"/><path d="M11.2 24.4V15.6h3.3a2.8 2.8 0 0 1 0 5.6h-3.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>',
+	// Word: 흰 바탕, 파란 겹친 판, 앞쪽 진한 파랑 칸에 흰 W
+	word: '<rect width="40" height="40" rx="9" fill="#fff"/><rect x="14" y="8" width="20" height="24" rx="2" fill="#2B7CD3"/><rect x="14" y="8" width="20" height="8" rx="2" fill="#41A5EE"/><rect x="14" y="14" width="20" height="2" fill="#41A5EE"/><path d="M14 24h20v6a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2z" fill="#103F91"/><rect x="6" y="12.5" width="15" height="15" rx="2.2" fill="#185ABD"/><path d="m9.4 16 1.9 8 2.2-6 2.2 6 1.9-8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',
+	// Slack: 흰 바탕, 네 가지 색의 둥근 막대와 작은 칸
+	slack: '<rect width="40" height="40" rx="9" fill="#fff"/><g transform="translate(8 8) scale(.24)"><path d="M21 63a10.5 10.5 0 1 1-10.5-10.5H21zM26.3 63a10.5 10.5 0 0 1 21 0v26.3a10.5 10.5 0 0 1-21 0z" fill="#E01E5A"/><path d="M36.8 21a10.5 10.5 0 1 1 10.5-10.5V21zM36.8 26.3a10.5 10.5 0 0 1 0 21H10.5a10.5 10.5 0 0 1 0-21z" fill="#36C5F0"/><path d="M79 36.8a10.5 10.5 0 1 1 10.5 10.5H79zM73.7 36.8a10.5 10.5 0 0 1-21 0V10.5a10.5 10.5 0 0 1 21 0z" fill="#2EB67D"/><path d="M63.2 79a10.5 10.5 0 1 1-10.5 10.5V79zM63.2 73.7a10.5 10.5 0 0 1 0-21h26.3a10.5 10.5 0 0 1 0 21z" fill="#ECB22E"/></g>',
+	// 메모: 흰 바탕, 노란 윗부분과 점선, 회색 줄
+	notes: '<defs><linearGradient id="ntg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FDD94A"/><stop offset="1" stop-color="#F8C51C"/></linearGradient><clipPath id="ntc"><rect width="40" height="40" rx="9"/></clipPath></defs><g clip-path="url(#ntc)"><rect width="40" height="40" fill="#fff"/><rect width="40" height="12" fill="url(#ntg)"/><path d="M0 13.2h40" stroke="#bdbdc2" stroke-width=".9" stroke-dasharray="1 1.4"/><path d="M0 20.5h40M0 27h40M0 33.5h40" stroke="#d9d9de" stroke-width=".9"/></g>',
 };
 const SYS: Record<string, string> = {
-	play: '<path d="M14 10v20l17-10z" fill="currentColor"/>',
+	play: '<path d="M8 11v18l12-9z" fill="currentColor"/><rect x="23" y="11" width="3.6" height="18" rx="1" fill="currentColor"/><rect x="29.4" y="11" width="3.6" height="18" rx="1" fill="currentColor"/>',
 	mute: '<path d="M8 15h6l7-6v22l-7-6H8z" fill="currentColor"/><path d="m25 15 8 10m0-10-8 10" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
 	shot: '<path d="M8 14v-4h4M28 10h4v4M32 26v4h-4M12 30H8v-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="20" cy="20" r="5" fill="currentColor"/>',
 	lock: '<rect x="11" y="18" width="18" height="13" rx="3" fill="currentColor"/><path d="M14.5 18v-4a5.5 5.5 0 0 1 11 0v4" fill="none" stroke="currentColor" stroke-width="2.6"/>',
 };
 
 function heroDeck(): string {
-	const keys: { t: string; s: string; g?: string; sys?: string; lit?: boolean }[] = [
-		{ t: "카카오톡", s: "앱 열기", g: "kakao" },
-		{ t: "Safari", s: "새 탭 ⌘T", g: "safari" },
-		{ t: "Outlook", s: "새 메일", g: "outlook" },
-		{ t: "재생", s: "미디어", sys: "play", lit: true },
-		{ t: "Excel", s: "앱 열기", g: "excel" },
-		{ t: "PowerPoint", s: "슬라이드 쇼", g: "ppt" },
-		{ t: "Word", s: "앱 열기", g: "word" },
-		{ t: "음소거", s: "볼륨", sys: "mute" },
-		{ t: "Slack", s: "앱 열기", g: "slack" },
-		{ t: "메모", s: "앱 열기", g: "notes" },
-		{ t: "스크린샷", s: "시스템", sys: "shot" },
-		{ t: "화면 잠금", s: "시스템", sys: "lock" },
+	const keys: { t: string; g?: string; sys?: string; lit?: boolean }[] = [
+		{ t: "카카오톡", g: "kakao" },
+		{ t: "Safari", g: "safari" },
+		{ t: "Outlook", g: "outlook" },
+		{ t: "재생/일시정지", sys: "play", lit: true },
+		{ t: "Excel", g: "excel" },
+		{ t: "PowerPoint", g: "ppt" },
+		{ t: "Word", g: "word" },
+		{ t: "음소거", sys: "mute" },
+		{ t: "Slack", g: "slack" },
+		{ t: "메모", g: "notes" },
+		{ t: "스크린샷", sys: "shot" },
+		{ t: "화면 잠금", sys: "lock" },
 	];
 	const cell = (k: (typeof keys)[number]) => {
 		const art = k.g
 			? `<svg class="app" viewBox="0 0 40 40" aria-hidden="true">${GLYPH[k.g]}</svg>`
 			: `<svg class="sys" viewBox="0 0 40 40" aria-hidden="true">${SYS[k.sys!]}</svg>`;
-		return `<div class="dk${k.lit ? " lit" : ""}">${art}<b>${esc(k.t)}</b><span>${esc(k.s)}</span></div>`;
+		return `<div class="dk${k.lit ? " lit" : ""}">${art}<b>${esc(k.t)}</b></div>`;
 	};
 	return `<div class="hero-deck">
   <div class="deck-bg" role="img" aria-label="${esc(C.DECK_ALT)}">
