@@ -78,7 +78,7 @@ extension DeckConfig {
         return true
     }
 
-    private static func collectAppOpen(_ items: [DeckItem], into set: inout Set<String>) {
+    static func collectAppOpen(_ items: [DeckItem], into set: inout Set<String>) {
         for item in items {
             switch item {
             case .button(let b): if case .appOpen(let id) = b.action { set.insert(id) }

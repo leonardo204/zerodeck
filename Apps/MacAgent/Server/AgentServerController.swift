@@ -14,7 +14,9 @@ final class AgentServerController: @unchecked Sendable {
     lazy var status = StatusHub(assets: assets)
     private(set) var server: DeckServer?
     private let agentId: String
-    private var lastAppImport: Date?
+    private let dockLock = NSLock()
+    private let dockQueue = DispatchQueue(label: "zerodeck.dock")
+    private var dockTimer: DispatchSourceTimer?
     private let name: String
 
     // 메뉴 막대 창으로 보내는 알림(주 스레드에서 호출)
@@ -89,26 +91,51 @@ final class AgentServerController: @unchecked Sendable {
         Task { @MainActor in self.onDevicesChanged?() }
     }
 
-    /// 페어링할 때 맥에 설치된 앱을 기본 프로필의 "앱" 페이지에 추가합니다.
-    /// 예전에 자동으로 추가한 앱은 다시 추가하지 않습니다(사용자가 지운 버튼이 되살아나지 않도록).
-    func importInstalledApps() {
-        // 연결할 때마다 부르므로, 앱 폴더를 너무 자주 읽지 않도록 1분에 한 번으로 제한합니다.
-        let now = Date()
-        if let last = lastAppImport, now.timeIntervalSince(last) < 60 { return }
-        lastAppImport = now
-        let key = "autoImportedApps"
-        let skip = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
-        let apps = AppCatalog.installedApps().map { InstalledApp(name: $0.name, bundleId: $0.bundleId) }
+    /// 맥 Dock에 있는 앱만 "앱" 페이지에 바로가기로 둡니다(Dock에서 빼면 바로가기도 삭제).
+    /// 아이패드가 연결될 때와 연결된 동안 3초마다 Dock 목록을 확인합니다.
+    func syncDockApps() {
+        dockLock.lock()
+        defer { dockLock.unlock() }
+        let defaults = UserDefaults.standard
         guard var config = try? configStore.loadOrCreate() else { return }
         let base = config.version
-        let added = config.importApps(apps, skip: skip)
-        guard !added.isEmpty else { return }
+        var changed = false
+        // 1.0.2~1.0.4가 맥 설치 앱 전체를 넣은 버튼을 한 번 정리합니다.
+        if !defaults.bool(forKey: "migration.legacyAppsCleanup.v1") {
+            let legacy = Set(defaults.stringArray(forKey: "autoImportedApps") ?? [])
+            if config.removeLegacyImportedApps(legacy) > 0 { changed = true }
+        }
+        var state = (defaults.data(forKey: "dockSyncState")).flatMap { try? JSONDecoder().decode(DockSyncState.self, from: $0) }
+            ?? DockSyncState()
+        let before = state
+        if config.syncDockApps(DockReader.apps(), state: &state) { changed = true }
         do {
-            let version = try configStore.save(config, baseVersion: base)
-            UserDefaults.standard.set(Array(skip.union(added)).sorted(), forKey: key)
-            server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
+            if changed {
+                let version = try configStore.save(config, baseVersion: base)
+                server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
+            }
+            if state != before { defaults.set(try JSONEncoder().encode(state), forKey: "dockSyncState") }
+            if !defaults.bool(forKey: "migration.legacyAppsCleanup.v1") {
+                defaults.set(true, forKey: "migration.legacyAppsCleanup.v1")
+                defaults.removeObject(forKey: "autoImportedApps")
+            }
         } catch {
-            report("맥 앱을 앱 페이지에 추가하지 못했습니다: \(error)")
+            report("Dock 앱 바로가기를 맞추지 못했습니다: \(error)")
+        }
+    }
+
+    private func setDockWatch(active: Bool) {
+        dockQueue.async {
+            if active, self.dockTimer == nil {
+                let timer = DispatchSource.makeTimerSource(queue: self.dockQueue)
+                timer.schedule(deadline: .now() + 3, repeating: 3)
+                timer.setEventHandler { [weak self] in self?.syncDockApps() }
+                timer.resume()
+                self.dockTimer = timer
+            } else if !active, let timer = self.dockTimer {
+                timer.cancel()
+                self.dockTimer = nil
+            }
         }
     }
 
@@ -168,21 +195,22 @@ final class AgentServerController: @unchecked Sendable {
             Task { @MainActor in self?.onPairingCode?(code, expires) }
         }
         server.onSessionsChange = { [weak self] ids in
+            self?.setDockWatch(active: !ids.isEmpty)
             self?.status.setActive(!ids.isEmpty)
             self?.status.prune(connected: ids)
             Task { @MainActor in self?.onConnectedDevices?(ids) }
         }
         server.onDevicePaired = { [weak self] _ in
             // 인증 결과(authOk)를 보내기 전에 앱 버튼을 추가해, 아이패드가 새 설정 버전을 바로 받게 합니다.
-            self?.importInstalledApps()
+            self?.syncDockApps()
             Task { @MainActor in self?.onDevicesChanged?() }
         }
         let configStore = configStore
         let frontApp = frontApp
         let status = status
         server.authOkProvider = { [weak self] in
-            // 아이패드가 연결될 때 새로 설치된 맥 앱을 앱 페이지에 추가합니다(인증 결과의 설정 버전에 반영).
-            self?.importInstalledApps()
+            // 아이패드가 연결될 때 Dock 앱 바로가기를 맞춥니다(인증 결과의 설정 버전에 반영).
+            self?.syncDockApps()
             let toggles = status.currentToggles()
             return AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current,
                                  muted: toggles.muted, volume: toggles.volume)
@@ -288,5 +316,20 @@ final class AgentServerController: @unchecked Sendable {
     private func report(_ text: String) {
         NSLog("zerodeck: \(text)")
         Task { @MainActor in self.onServerState?(text) }
+    }
+}
+
+/// 맥 Dock에 고정된 앱 목록(com.apple.dock의 persistent-apps)
+enum DockReader {
+    static func apps() -> [InstalledApp] {
+        let domain = "com.apple.dock" as CFString
+        CFPreferencesAppSynchronize(domain)
+        guard let items = CFPreferencesCopyAppValue("persistent-apps" as CFString, domain) as? [[String: Any]] else { return [] }
+        return items.compactMap { item in
+            guard let tile = item["tile-data"] as? [String: Any],
+                  let id = tile["bundle-identifier"] as? String, !id.isEmpty else { return nil }
+            let name = (tile["file-label"] as? String) ?? id
+            return InstalledApp(name: name, bundleId: id)
+        }
     }
 }

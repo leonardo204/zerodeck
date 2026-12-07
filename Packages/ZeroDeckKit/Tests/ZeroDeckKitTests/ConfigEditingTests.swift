@@ -235,3 +235,71 @@ struct SystemPageFirstTests {
         #expect(c.profiles[0].pages.map(\.name) == ["시스템", "미디어", "앱", "AI"])
     }
 }
+
+@Suite("Dock 앱 바로가기 동기화")
+struct DockSyncTests {
+    let chrome = InstalledApp(name: "Google Chrome", bundleId: "com.google.Chrome")
+    let kakao = InstalledApp(name: "카카오톡", bundleId: "com.kakao.KakaoTalkMac")
+    let safari = InstalledApp(name: "Safari", bundleId: "com.apple.Safari")
+
+    func appTitles(_ c: DeckConfig) -> [String] {
+        c.profiles[0].pages.first { $0.name == "앱" }!.items.compactMap { if case .button(let b) = $0 { b.title } else { nil } }
+    }
+
+    @Test("Dock 앱 추가, 이미 있는 앱(Safari)은 중복하지 않음, Dock에서 빠지면 동기화 버튼만 삭제")
+    func addRemove() throws {
+        var c = DefaultConfig.make()
+        var st = DockSyncState()
+        let added = c.syncDockApps([safari, chrome, kakao], state: &st)
+        #expect(added)
+        #expect(appTitles(c).suffix(2) == ["Google Chrome", "카카오톡"])
+        #expect(appTitles(c).filter { $0 == "Safari" }.count == 1)
+        #expect(st.managed.count == 2)
+        let same = c.syncDockApps([safari, chrome, kakao], state: &st)
+        #expect(!same)
+        let removed = c.syncDockApps([safari, chrome], state: &st)
+        #expect(removed)
+        #expect(!appTitles(c).contains("카카오톡"))
+        #expect(appTitles(c).contains("Safari"))   // 기본 버튼은 Dock과 관계없이 유지
+        let safariGone = c.syncDockApps([chrome], state: &st)
+        #expect(!safariGone)
+        #expect(appTitles(c).contains("Safari"))
+        try c.validate()
+    }
+
+    @Test("사용자가 지운 동기화 버튼은 Dock에서 빠질 때까지 다시 만들지 않음")
+    func dismissed() {
+        var c = DefaultConfig.make()
+        var st = DockSyncState()
+        c.syncDockApps([chrome], state: &st)
+        let g = c.profiles[0].pages.firstIndex { $0.name == "앱" }!
+        c.profiles[0].pages[g].items.removeAll { if case .button(let b) = $0 { b.title == "Google Chrome" } else { false } }
+        let again = c.syncDockApps([chrome], state: &st)
+        #expect(!again)
+        #expect(st.dismissed == ["com.google.Chrome"])
+        c.syncDockApps([], state: &st)
+        #expect(st.dismissed.isEmpty)
+        c.syncDockApps([chrome], state: &st)
+        #expect(appTitles(c).contains("Google Chrome"))
+    }
+
+    @Test("예전에 전체 자동 추가한 버튼만 정리, 사용자가 바꾼 버튼과 기본 버튼은 보존")
+    func legacyCleanup() {
+        var c = DefaultConfig.make()
+        let imported = [InstalledApp(name: "계산기", bundleId: "com.apple.calculator"),
+                        InstalledApp(name: "Xcode", bundleId: "com.apple.dt.Xcode")]
+        _ = c.importApps(imported, skip: [])
+        // 사용자가 Xcode 버튼 색을 바꿈
+        let g = c.profiles[0].pages.firstIndex { $0.name == "앱" }!
+        c.profiles[0].pages[g].items = c.profiles[0].pages[g].items.map { item in
+            guard case .button(var b) = item, b.title == "Xcode" else { return item }
+            b.style.colorIndex = 4
+            return .button(b)
+        }
+        let n = c.removeLegacyImportedApps(["com.apple.calculator", "com.apple.dt.Xcode", "com.apple.Safari"])
+        #expect(n == 1)
+        #expect(!appTitles(c).contains("계산기"))
+        #expect(appTitles(c).contains("Xcode"))
+        #expect(appTitles(c).contains("Safari"))
+    }
+}
