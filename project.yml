@@ -13,7 +13,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0.1"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     SWIFT_STRICT_CONCURRENCY: complete
 packages:
@@ -50,6 +50,7 @@ targets:
           - _zerodeck._tcp
         NSPhotoLibraryUsageDescription: 사진으로 버튼 이미지를 고를 때만 사용합니다.
         NSCameraUsageDescription: 맥에 표시된 페어링 QR 코드를 읽을 때만 사용합니다.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: com.leonardo204.zerodeck.pair
             CFBundleURLSchemes:
