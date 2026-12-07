@@ -15,6 +15,14 @@ public enum KeyCodes {
         "f15": 0x71, "f16": 0x6A, "f17": 0x40, "f18": 0x4F, "f19": 0x50, "f20": 0x5A
     ]
 
+    /// 실제 키보드가 fn 표시(secondary function)를 붙여 보내는 키: F1~F20과 방향, 이동 키.
+    /// macOS 기본 단축키(예: 데스크톱 보기 F11)는 이 표시가 있어야 반응합니다.
+    public static func carriesFunctionFlag(_ key: String) -> Bool {
+        let k = key.lowercased()
+        if k.count >= 2, k.first == "f", let n = Int(k.dropFirst()), (1...20).contains(n) { return true }
+        return ["left", "right", "up", "down", "home", "end", "pageup", "pagedown", "forwarddelete"].contains(k)
+    }
+
     public static func code(for key: String) -> UInt16? {
         table[key.lowercased()]
     }

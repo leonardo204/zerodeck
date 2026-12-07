@@ -52,16 +52,15 @@ struct KeyInputE2ETests {
         return info.components(separatedBy: "\"").dropFirst(3).first ?? info
     }
 
-    static func pasteboard() -> String { shell(["/usr/bin/pbpaste"]) }
+    /// pbcopy, pbpaste는 시험 프로세스에 UTF-8 언어 설정이 없으면 한글을 비워 버리므로 NSPasteboard를 직접 씁니다.
+    static func pasteboard() -> String {
+        DispatchQueue.main.sync { NSPasteboard.general.string(forType: .string) ?? "" }
+    }
     static func setPasteboard(_ s: String) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/pbcopy")
-        let pipe = Pipe()
-        p.standardInput = pipe
-        try? p.run()
-        pipe.fileHandleForWriting.write(Data(s.utf8))
-        try? pipe.fileHandleForWriting.close()
-        p.waitUntilExit()
+        DispatchQueue.main.sync {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(s, forType: .string)
+        }
     }
 
     static func save(_ client: DeckClient) async throws {
@@ -73,9 +72,11 @@ struct KeyInputE2ETests {
         (try? String(contentsOf: url, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "<읽기 실패>"
     }
 
+    /// TextEdit 창의 X 좌표. 앱 이름은 언어 설정에 따라 바뀌므로 프로세스 번호로 찾습니다.
     static func textEditWindowX() -> Double? {
-        guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return nil }
-        for w in list where (w[kCGWindowOwnerName as String] as? String) == "TextEdit"
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: textEdit).first?.processIdentifier,
+              let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == pid
             && (w[kCGWindowLayer as String] as? Int) == 0 {
             if let b = w[kCGWindowBounds as String] as? [String: Double], let h = b["Height"], h > 100 { return b["X"] }
         }

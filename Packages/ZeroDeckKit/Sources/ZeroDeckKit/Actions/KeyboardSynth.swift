@@ -20,7 +20,9 @@ public enum KeyboardSynth {
 
     public static func sendHotkey(_ hotkey: Hotkey) async throws(ActionFailure) {
         guard let code = KeyCodes.code(for: hotkey.key) else { throw ActionFailure(.invalid, "알 수 없는 키") }
-        try await sendKey(code: CGKeyCode(code), flags: flags(for: hotkey.modifiers))
+        var f = flags(for: hotkey.modifiers)
+        if KeyCodes.carriesFunctionFlag(hotkey.key) { f.insert(.maskSecondaryFn) }
+        try await sendKey(code: CGKeyCode(code), flags: f)
     }
 
     public static func sendKey(code: CGKeyCode, flags: CGEventFlags) async throws(ActionFailure) {

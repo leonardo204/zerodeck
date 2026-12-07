@@ -89,3 +89,19 @@ struct ActionCodingTests {
         #expect(Hotkey(key: "left", modifiers: [.option]).displayString == "⌥←")
     }
 }
+
+@Suite("fn 표시가 필요한 키")
+struct FunctionFlagTests {
+    @Test("F1~F20, 방향, 이동 키만 fn 표시")
+    func keys() {
+        #expect(KeyCodes.carriesFunctionFlag("f11"))
+        #expect(KeyCodes.carriesFunctionFlag("F1"))
+        #expect(KeyCodes.carriesFunctionFlag("f20"))
+        #expect(KeyCodes.carriesFunctionFlag("left"))
+        #expect(KeyCodes.carriesFunctionFlag("pagedown"))
+        #expect(!KeyCodes.carriesFunctionFlag("f"))
+        #expect(!KeyCodes.carriesFunctionFlag("f21"))
+        #expect(!KeyCodes.carriesFunctionFlag("a"))
+        #expect(!KeyCodes.carriesFunctionFlag("escape"))
+    }
+}
