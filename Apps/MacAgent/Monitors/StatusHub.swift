@@ -13,7 +13,9 @@ final class StatusHub: @unchecked Sendable {
     private let sampler = SystemStatsSampler()
     private let queue = DispatchQueue(label: "zerodeck.status")
     private var _nowPlaying: NowPlayingPayload?
-    private var systemSubscribers = Set<String>()
+    /// 기기 ID → 맥 상태 측정 간격(초). 여러 기기가 구독하면 가장 짧은 간격으로 측정합니다.
+    private var systemSubscribers: [String: Int] = [:]
+    private var statsInterval = 0
     private var lastPermissions: PermissionsPayload?
     let assets: AssetStore
 
@@ -71,25 +73,31 @@ final class StatusHub: @unchecked Sendable {
 
     // MARK: 구독
 
-    func setSubscription(deviceId: String, system: Bool) {
+    func setSubscription(deviceId: String, system: Bool, intervalSec: Int = SubscribePayload.defaultSystemIntervalSec) {
         lock.withLock {
-            if system { systemSubscribers.insert(deviceId) } else { systemSubscribers.remove(deviceId) }
+            if system { systemSubscribers[deviceId] = intervalSec } else { systemSubscribers.removeValue(forKey: deviceId) }
         }
         updateStatsTimer()
     }
 
     /// 연결이 끊긴 기기의 구독 정리
     func prune(connected ids: [String]) {
-        lock.withLock { systemSubscribers.formIntersection(ids) }
+        lock.withLock { systemSubscribers = systemSubscribers.filter { ids.contains($0.key) } }
         updateStatsTimer()
     }
 
     private func updateStatsTimer() {
-        let want = lock.withLock { running && !systemSubscribers.isEmpty }
+        let (want, interval) = lock.withLock { (running && !systemSubscribers.isEmpty, systemSubscribers.values.min() ?? 0) }
         queue.async {
+            // 간격이 바뀌면 타이머를 다시 만듭니다.
+            if want, let timer = self.statsTimer, self.statsInterval != interval {
+                timer.cancel()
+                self.statsTimer = nil
+            }
             if want, self.statsTimer == nil {
                 let timer = DispatchSource.makeTimerSource(queue: self.queue)
-                timer.schedule(deadline: .now(), repeating: 2)
+                self.statsInterval = interval
+                timer.schedule(deadline: .now(), repeating: .seconds(interval))
                 timer.setEventHandler { [weak self] in
                     guard let self else { return }
                     self.broadcast?(.stateSystem, self.sampler.sample())

@@ -179,7 +179,7 @@ final class AgentServerController: @unchecked Sendable {
             Task.detached { request.reply(.shortcutsList, ShortcutsListPayload(names: await AppCatalog.shortcuts())) }
         case .subscribe:
             let sub = (try? request.decode(SubscribePayload.self)) ?? SubscribePayload(system: false, nowPlaying: true)
-            status.setSubscription(deviceId: request.deviceId, system: sub.system)
+            status.setSubscription(deviceId: request.deviceId, system: sub.system, intervalSec: sub.clampedSystemIntervalSec)
             request.reply(.subscribe, EmptyPayload())
             // 구독 직후 현재 상태를 한 번 보냅니다.
             request.reply(.stateToggles, status.currentToggles())

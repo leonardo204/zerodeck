@@ -3,9 +3,12 @@ import ZeroDeckKit
 
 struct DeckCell: View {
     @Environment(AppState.self) private var state
+    @Environment(\.deckStyle) private var deck
     let item: DeckItem
     let side: Double
     @State private var pressed = false
+    /// 편집 상태의 흔들림(회전만 반복). 위치 변화에는 반복 애니메이션을 걸지 않습니다.
+    @State private var jiggle = false
 
     var body: some View {
         switch item {
@@ -29,7 +32,7 @@ struct DeckCell: View {
                 .fill(LinearGradient(colors: [Color(rgb: rgb).opacity(1), Color(rgb: rgb).opacity(0.78)],
                                      startPoint: .top, endPoint: .bottom))
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(failed ? Color.red : (lit ? Color.deckLit : Color.white.opacity(0.10)),
+                .strokeBorder(failed ? Color.red : (lit ? deck.accent : deck.hairline),
                               lineWidth: failed ? 3 : (lit ? 2 : 1))
             VStack(spacing: side * 0.06) {
                 IconView(icon: icon, size: side * 0.36)
@@ -58,7 +61,7 @@ struct DeckCell: View {
             }
         }
         .frame(width: side, height: side)
-        .shadow(color: lit ? Color.deckLit.opacity(0.55) : .black.opacity(0.35),
+        .shadow(color: deck.reduceEffects ? .clear : (lit ? deck.accent.opacity(0.55) : .black.opacity(deck.isLight ? 0.15 : 0.35)),
                 radius: lit ? 12 : 6, y: lit ? 0 : 3)
         .scaleEffect(pressed ? 0.92 : 1)
         .opacity(!state.isConnected && !isLocal ? 0.55 : 1)
@@ -67,14 +70,22 @@ struct DeckCell: View {
                 Image(systemName: "pencil.circle.fill")
                     .font(.system(size: max(18, side * 0.18)))
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(.black, Color.deckLit)
+                    .foregroundStyle(.black, deck.accent)
                     .offset(x: -6, y: -6)
             }
         }
-        .rotationEffect(.degrees(state.isEditing ? 1.2 : 0))
-        .animation(state.isEditing ? .easeInOut(duration: 0.14).repeatForever() : .default, value: state.isEditing)
+        .rotationEffect(.degrees(state.isEditing && !deck.reduceEffects ? (jiggle ? 1.2 : -1.2) : 0))
+        .onChange(of: state.isEditing, initial: true) { _, editing in
+            if editing && !deck.reduceEffects {
+                withAnimation(.easeInOut(duration: 0.14).repeatForever()) { jiggle = true }
+            } else {
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { jiggle = false }
+            }
+        }
         .onTapGesture {
-            withAnimation(.easeOut(duration: 0.06)) { pressed = true }
+            if !deck.reduceEffects { withAnimation(.easeOut(duration: 0.06)) { pressed = true } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                 withAnimation(.easeOut(duration: 0.06)) { pressed = false }
             }
@@ -153,12 +164,13 @@ struct IconView: View {
 }
 
 struct AddSlot: View {
+    @Environment(\.deckStyle) private var deck
     let side: Double
     var action: () -> Void = {}
 
     var body: some View {
         RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-            .strokeBorder(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+            .strokeBorder(deck.hairline.opacity(2.5), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
             .overlay(Image(systemName: "plus").font(.system(size: side * 0.22)).foregroundStyle(.secondary))
             .frame(width: side, height: side)
             .contentShape(Rectangle())
@@ -170,6 +182,7 @@ struct AddSlot: View {
 
 struct NowPlayingBar: View {
     @Environment(AppState.self) private var state
+    @Environment(\.deckStyle) private var deck
     let compact: Bool
 
     var body: some View {
@@ -215,6 +228,6 @@ struct NowPlayingBar: View {
         }
         .padding(.horizontal, 16)
         .frame(height: compact ? 52 : 64)
-        .background(Color.deckPanel)
+        .background(deck.panel)
     }
 }

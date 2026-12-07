@@ -2,13 +2,14 @@ import SwiftUI
 import ZeroDeckKit
 
 struct DeckRootView: View {
+    @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
     @Environment(\.horizontalSizeClass) private var hSize
     @State private var showSidebar = true
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.deckBackground.ignoresSafeArea()
+            deck.backgroundView.ignoresSafeArea()
             VStack(spacing: 0) {
                 TopBar(showSidebar: $showSidebar)
                 PermissionBanner()
@@ -67,6 +68,7 @@ struct DeckRootView: View {
 }
 
 struct TopBar: View {
+    @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
     @Environment(\.horizontalSizeClass) private var hSize
     @Binding var showSidebar: Bool
@@ -124,7 +126,7 @@ struct TopBar: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
-        .tint(.deckLit)
+        .tint(deck.accent)
     }
 }
 
@@ -151,6 +153,7 @@ struct StatusDot: View {
 struct PageRef: Identifiable { let id: UUID }
 
 struct PageSidebar: View {
+    @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -164,9 +167,9 @@ struct PageSidebar: View {
                         Label(page.name, systemImage: page.symbol)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 12).padding(.vertical, 10)
-                            .background(selected ? Color.deckLit.opacity(0.16) : .clear,
+                            .background(selected ? deck.accent.opacity(0.16) : .clear,
                                         in: RoundedRectangle(cornerRadius: 10))
-                            .foregroundStyle(selected ? Color.deckLit : .primary)
+                            .foregroundStyle(selected ? deck.accent : .primary)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { PageMenu(page: page) }
@@ -180,7 +183,7 @@ struct PageSidebar: View {
                             .padding(.horizontal, 12).padding(.vertical, 10)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.deckLit)
+                    .foregroundStyle(deck.accent)
                     Text("페이지를 길게 누르면 이름, 배치, 순서를 바꿀 수 있습니다.")
                         .font(.caption2).foregroundStyle(.secondary)
                         .padding(.horizontal, 12)
@@ -188,12 +191,13 @@ struct PageSidebar: View {
             }
             .padding(8)
         }
-        .background(Color.deckPanel)
+        .background(deck.panel)
     }
 }
 
 /// 프로필 선택(자동 전환 중에도 직접 고를 수 있음)
 struct ProfileMenu: View {
+    @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -213,7 +217,7 @@ struct ProfileMenu: View {
                 Text(state.activeProfile?.name ?? "")
                 Image(systemName: "chevron.up.chevron.down")
                 if state.profileOverrideId == nil && state.config.autoSwitch {
-                    Image(systemName: "wand.and.stars").foregroundStyle(Color.deckLit)
+                    Image(systemName: "wand.and.stars").foregroundStyle(deck.accent)
                 }
             }
             .font(.caption.weight(.semibold))
@@ -253,6 +257,7 @@ struct PageMenu: View {
 }
 
 struct PageTabBar: View {
+    @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -269,7 +274,7 @@ struct PageTabBar: View {
                         Text(page.name).font(.caption2).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
-                    .foregroundStyle(selected ? Color.deckLit : .secondary)
+                    .foregroundStyle(selected ? deck.accent : .secondary)
                 }
                 .buttonStyle(.plain)
                 .contextMenu { PageMenu(page: page) }
@@ -294,7 +299,7 @@ struct PageTabBar: View {
                         Text("더 보기").font(.caption2)
                     }
                     .frame(maxWidth: .infinity)
-                    .foregroundStyle(selectedInOverflow ? Color.deckLit : .secondary)
+                    .foregroundStyle(selectedInOverflow ? deck.accent : .secondary)
                 }
             }
             if state.isEditing, let profile = state.activeProfile {
@@ -307,12 +312,12 @@ struct PageTabBar: View {
                         Text("페이지 추가").font(.caption2)
                     }
                     .frame(maxWidth: .infinity)
-                    .foregroundStyle(Color.deckLit)
+                    .foregroundStyle(deck.accent)
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(.vertical, 8)
-        .background(Color.deckPanel)
+        .background(deck.panel)
     }
 }

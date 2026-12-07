@@ -92,3 +92,16 @@ struct ProtocolTests {
         #expect(Pairing.shortFingerprint(Data([0x1F, 0xA2, 0x33])) == "1FA2")
     }
 }
+
+@Suite("구독 측정 간격")
+struct SubscribeIntervalTests {
+    @Test("간격이 없던 예전 메시지는 2초, 범위 밖 값은 1~60초로 맞춤")
+    func interval() throws {
+        let old = try JSONDecoder().decode(SubscribePayload.self, from: Data(#"{"system":true,"nowPlaying":true}"#.utf8))
+        #expect(old.systemIntervalSec == nil)
+        #expect(old.clampedSystemIntervalSec == 2)
+        #expect(SubscribePayload(system: true, nowPlaying: true, systemIntervalSec: 10).clampedSystemIntervalSec == 10)
+        #expect(SubscribePayload(system: true, nowPlaying: true, systemIntervalSec: 0).clampedSystemIntervalSec == 1)
+        #expect(SubscribePayload(system: true, nowPlaying: true, systemIntervalSec: 999).clampedSystemIntervalSec == 60)
+    }
+}

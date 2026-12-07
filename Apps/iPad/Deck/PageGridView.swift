@@ -97,6 +97,7 @@ extension ScreenGrid {
 }
 
 struct PageDots: View {
+    @Environment(\.deckStyle) private var deck
     let count: Int
     let index: Int
 
@@ -105,7 +106,7 @@ struct PageDots: View {
             if count > 1 {
                 ForEach(0..<count, id: \.self) { i in
                     Circle()
-                        .fill(i == index ? Color.deckLit : Color.white.opacity(0.25))
+                        .fill(i == index ? deck.accent : deck.hairline.opacity(2.5))
                         .frame(width: 6, height: 6)
                 }
             }

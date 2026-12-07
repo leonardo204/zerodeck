@@ -1,7 +1,7 @@
 import SwiftUI
 import ZeroDeckKit
 
-/// 설정(설계서 8절 화면 목록): 자동 잠금, 버튼 크기, 효과음, 연결된 맥, 앱 정보
+/// 설정(설계서 8절 화면 목록): 자동 잠금, 효과음, 버튼 배치 편집, 테마, 버튼 크기, 연결된 맥, 앱 정보
 struct SettingsView: View {
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +15,35 @@ struct SettingsView: View {
                     Toggle("버튼 누를 때 효과음", isOn: $state.tapSound)
                 } footer: {
                     Text("책상 옆에 세워 두고 쓸 때는 자동 잠금을 끄고 화면 밝기를 조금 낮추는 것을 권장합니다.")
+                }
+                Section {
+                    Button {
+                        state.beginLayoutEditing()
+                    } label: {
+                        Label("버튼 배치 편집", systemImage: "square.grid.3x3.square")
+                    }
+                    .disabled(!state.isConnected)
+                } header: {
+                    Text("버튼 배치")
+                } footer: {
+                    Text(state.isConnected
+                         ? "편집 상태로 들어갑니다. 버튼을 길게 눌러 원하는 칸으로 끌어 놓고, 위쪽 \"완료\"를 누르면 맥에 저장합니다. \"취소\"를 누르면 바꾸기 전으로 되돌립니다."
+                         : "맥에 연결된 상태에서만 버튼 배치를 바꿀 수 있습니다.")
+                }
+                Section {
+                    Picker(selection: $state.theme) {
+                        ForEach(DeckTheme.allCases) { theme in
+                            Label(theme.title, systemImage: theme.symbol).tag(theme)
+                        }
+                    } label: {
+                        Label("테마", systemImage: "paintbrush")
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("테마")
+                } footer: {
+                    Text(state.theme.detail ?? "보라, 청록, 남색 테마는 앱 아이콘의 색을 바탕으로 만들었습니다.")
                 }
                 Section {
                     VStack(alignment: .leading) {

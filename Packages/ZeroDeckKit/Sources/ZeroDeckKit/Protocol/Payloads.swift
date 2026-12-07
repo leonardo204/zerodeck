@@ -180,11 +180,20 @@ public struct SystemStatsPayload: Codable, Equatable, Sendable {
 }
 
 public struct SubscribePayload: Codable, Equatable, Sendable {
+    public static let defaultSystemIntervalSec = 2
     public var system: Bool
     public var nowPlaying: Bool
-    public init(system: Bool, nowPlaying: Bool) {
+    /// 맥 상태(CPU, 메모리, 네트워크) 측정 간격(초). 없으면 2초. 저전력 테마는 10초를 보냅니다.
+    public var systemIntervalSec: Int?
+    public init(system: Bool, nowPlaying: Bool, systemIntervalSec: Int? = nil) {
         self.system = system
         self.nowPlaying = nowPlaying
+        self.systemIntervalSec = systemIntervalSec
+    }
+
+    /// 1~60초 범위로 맞춘 측정 간격
+    public var clampedSystemIntervalSec: Int {
+        min(max(systemIntervalSec ?? Self.defaultSystemIntervalSec, 1), 60)
     }
 }
 

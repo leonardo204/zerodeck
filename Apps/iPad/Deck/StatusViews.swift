@@ -1,8 +1,9 @@
 import SwiftUI
 import ZeroDeckKit
 
-/// 맥 상태(CPU, 메모리, 네트워크). 보이는 동안만 맥에 2초 간격 수집을 요청합니다.
+/// 맥 상태(CPU, 메모리, 네트워크). 보이는 동안만 맥에 수집을 요청합니다(기본 2초, 저전력 테마 10초).
 struct StatsStrip: View {
+    @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -18,7 +19,7 @@ struct StatsStrip: View {
             StatCard(title: "보내기", value: s.map { Self.rate($0.netOut) } ?? "-", fraction: nil, symbol: "arrow.up.circle")
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(Color.deckPanel)
+        .background(deck.panel)
     }
 
     static func gb(_ bytes: UInt64) -> String {
@@ -34,6 +35,7 @@ struct StatsStrip: View {
 }
 
 struct StatCard: View {
+    @Environment(\.deckStyle) private var deck
     let title: String
     let value: String
     let fraction: Double?
@@ -45,12 +47,12 @@ struct StatCard: View {
             Text(value).font(.system(.callout, design: .rounded).weight(.semibold).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.7)
             if let fraction {
-                ProgressView(value: min(max(fraction, 0), 1)).tint(fraction > 0.85 ? .orange : .deckLit)
+                ProgressView(value: min(max(fraction, 0), 1)).tint(fraction > 0.85 ? .orange : deck.accent)
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+        .background(deck.hairline.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

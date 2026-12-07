@@ -33,6 +33,14 @@ final class AppState {
     var tapSound = UserDefaults.standard.bool(forKey: "tapSound") {
         didSet { UserDefaults.standard.set(tapSound, forKey: "tapSound") }
     }
+    /// 화면 테마(기기에 저장)
+    var theme: DeckTheme = DeckTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark {
+        didSet {
+            UserDefaults.standard.set(theme.rawValue, forKey: "theme")
+            // 저전력 테마는 맥 상태를 받는 간격이 다르므로 구독을 다시 보냅니다.
+            if theme.systemIntervalSec != oldValue.systemIntervalSec { sendSubscription() }
+        }
+    }
     var showSettings = false
     /// 사용자가 직접 고른 프로필(앞에 있는 앱이 바뀌면 해제)
     var profileOverrideId: UUID?
@@ -130,6 +138,14 @@ final class AppState {
         case "settings":
             cancelEditing()
             showSettings = true
+        case "layout":
+            // 설정 화면의 "버튼 배치 편집"을 누른 것과 같은 처리
+            cancelEditing()
+            showSettings = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                self.beginLayoutEditing()
+            }
         case "apps":
             cancelEditing()
             if let page = activeProfile?.pages.dropFirst().first { select(page: page) }
@@ -161,7 +177,7 @@ final class AppState {
 
     func sendSubscription() {
         guard isConnected else { return }
-        let payload = SubscribePayload(system: showStats, nowPlaying: true)
+        let payload = SubscribePayload(system: showStats, nowPlaying: true, systemIntervalSec: theme.systemIntervalSec)
         Task { _ = try? await connection.request(.subscribe, payload, expecting: EmptyPayload.self) }
     }
 
@@ -406,6 +422,22 @@ final class AppState {
     }
 
     // MARK: 편집
+
+    /// 설정 화면의 "버튼 배치 편집": 설정을 닫고 편집 상태로 들어갑니다.
+    func beginLayoutEditing() {
+        guard isConnected else {
+            showToast("맥에 연결된 상태에서만 버튼 배치를 바꿀 수 있습니다.")
+            return
+        }
+        showSettings = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            self.beginEditing()
+            if self.isEditing {
+                self.showToast("버튼을 길게 눌러 원하는 칸으로 끌어 놓은 뒤 위쪽 \"완료\"를 누르면 맥에 저장합니다.")
+            }
+        }
+    }
 
     func beginEditing() {
         // 이미 편집 중이거나 저장 중이면 다시 시작하지 않습니다(저장 중 스냅샷이 섞이는 것 방지).
