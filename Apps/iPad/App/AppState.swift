@@ -18,6 +18,18 @@ final class AppState {
     var failedButtonId: UUID?
     var keepAwake = true
     var preferredButtonSide: Double = 120
+    /// 사용자가 직접 고른 프로필(앞에 있는 앱이 바뀌면 해제)
+    var profileOverrideId: UUID?
+
+    // 편집 상태
+    var editorTarget: EditorTarget?
+    var showProfiles = false
+    var pageSettingsId: UUID?
+    var isSaving = false
+    private(set) var hasUnsavedChanges = false
+    private var editSnapshot: DeckConfig?
+    var catalogApps: [AppInfo] = []
+    var catalogShortcuts: [String] = []
 
     init(config: DeckConfig = ConfigCache.load() ?? DefaultConfig.make()) {
         self.config = config
@@ -32,9 +44,52 @@ final class AppState {
     func connected(_ ok: AuthOkPayload) {
         frontApp = ok.frontApp
         if ok.configVersion != config.version || ConfigCache.load() == nil {
-            Task { await refreshConfig() }
+            Task {
+                await refreshConfig()
+                #if DEBUG
+                await runTestDemo()
+                #endif
+            }
+        } else {
+            #if DEBUG
+            Task { await runTestDemo() }
+            #endif
         }
     }
+
+    #if DEBUG
+    /// 자동 확인용 시연(디버그 빌드에서만). ZD_TEST_DEMO=edit | editor | profiles | save
+    private static var demoStarted = false
+
+    private func runTestDemo() async {
+        guard let demo = ProcessInfo.processInfo.environment["ZD_TEST_DEMO"], !Self.demoStarted else { return }
+        Self.demoStarted = true
+        try? await Task.sleep(for: .milliseconds(500))
+        beginEditing()
+        try? await Task.sleep(for: .seconds(1))
+        switch demo {
+        case "editor":
+            if let c = currentContainer { editorTarget = .new(slot: visibleItems.count, c) }
+        case "profiles":
+            showProfiles = true
+        case "save":
+            guard let profile = activeProfile else { return }
+            edit { config in
+                if let pageId = config.addPage(to: profile.id, name: "시험 페이지") {
+                    let c = ItemContainer(profileId: profile.id, pageId: pageId)
+                    config.place(.button(DeckButton(title: "시험 셸", icon: .symbol("terminal"),
+                                                    style: ButtonStyle(colorIndex: 9),
+                                                    action: .shell(command: "true", timeoutSec: 5))),
+                                 atSlot: 2, in: c)
+                }
+            }
+            await finishEditing()
+            if let page = activeProfile?.pages.last { select(page: page) }
+        default:
+            break
+        }
+    }
+    #endif
 
     func connectionLost() {
         nowPlaying = nil
@@ -64,12 +119,18 @@ final class AppState {
             if let app = try? MessageCoder.decode(FrontApp.self, from: data).payload {
                 let before = activeProfile?.id
                 frontApp = app
+                // 편집 중에는 화면이 바뀌지 않게 프로필 자동 전환을 멈춥니다.
+                if isEditing { return }
+                if config.autoSwitch, config.profiles.contains(where: { $0.bundleIds.contains(app.bundleId) }) {
+                    profileOverrideId = nil
+                }
                 if activeProfile?.id != before {
                     selectedPageId = activeProfile?.pages.first?.id
                     openFolderId = nil
                 }
             }
         case .configChanged:
+            if isEditing { return }
             if let v = try? MessageCoder.decode(ConfigVersionPayload.self, from: data).payload, v.version != config.version {
                 Task { await refreshConfig() }
             }
@@ -81,7 +142,20 @@ final class AppState {
     }
 
     var activeProfile: Profile? {
-        config.profile(forFrontApp: frontApp?.bundleId)
+        if let id = profileOverrideId, let p = config.profiles.first(where: { $0.id == id }) { return p }
+        return config.profile(forFrontApp: frontApp?.bundleId)
+    }
+
+    /// 지금 화면에 보이는 항목 목록의 위치
+    var currentContainer: ItemContainer? {
+        guard let profile = activeProfile, let page = selectedPage else { return nil }
+        return ItemContainer(profileId: profile.id, pageId: page.id, folderId: openFolderId)
+    }
+
+    func selectProfile(_ id: UUID?) {
+        profileOverrideId = id
+        selectedPageId = activeProfile?.pages.first?.id
+        openFolderId = nil
     }
 
     var selectedPage: Page? {
@@ -108,6 +182,17 @@ final class AppState {
     }
 
     func tap(_ item: DeckItem) {
+        if isEditing, let container = currentContainer {
+            switch item {
+            case .folder(let f) where container.folderId == nil:
+                openFolderId = f.id
+            case .button, .folder:
+                editorTarget = .edit(item, container)
+            case .spacer:
+                break
+            }
+            return
+        }
         switch item {
         case .folder(let f):
             openFolderId = f.id
@@ -148,6 +233,100 @@ final class AppState {
         }
     }
 
+    // MARK: 편집
+
+    func beginEditing() {
+        // 이미 편집 중이거나 저장 중이면 다시 시작하지 않습니다(저장 중 스냅샷이 섞이는 것 방지).
+        guard !isEditing, !isSaving else { return }
+        guard isConnected else {
+            showToast("맥에 연결된 상태에서만 편집할 수 있습니다.")
+            return
+        }
+        editSnapshot = config
+        hasUnsavedChanges = false
+        isEditing = true
+        Task { await loadCatalog() }
+    }
+
+    func edit(_ change: (inout DeckConfig) -> Void) {
+        change(&config)
+        hasUnsavedChanges = true
+    }
+
+    func cancelEditing() {
+        if let editSnapshot { config = editSnapshot }
+        editSnapshot = nil
+        hasUnsavedChanges = false
+        isEditing = false
+        editorTarget = nil
+        fixSelection()
+    }
+
+    /// 편집 완료: 맥에 저장합니다(baseVersion 충돌 검사).
+    func finishEditing() async {
+        guard hasUnsavedChanges, let base = editSnapshot?.version else {
+            isEditing = false
+            editSnapshot = nil
+            return
+        }
+        do {
+            try config.validate()
+        } catch {
+            showToast("설정이 올바르지 않습니다: \(error)")
+            return
+        }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let reply = try await connection.request(.configSave, ConfigSavePayload(baseVersion: base, config: config),
+                                                     expecting: ConfigVersionPayload.self)
+            config.version = reply.payload.version
+            ConfigCache.save(config)
+            hasUnsavedChanges = false
+            editSnapshot = nil
+            isEditing = false
+            showToast("맥에 저장했습니다.")
+        } catch ClientError.server(.conflict, _) {
+            showToast(ErrorCode.conflict.userMessage)
+            hasUnsavedChanges = false
+            editSnapshot = nil
+            isEditing = false
+            await refreshConfig()
+        } catch ClientError.server(let code, let message) {
+            showToast(message ?? code.userMessage)
+        } catch {
+            showToast("맥에 저장하지 못했습니다. 연결을 확인해 주세요.")
+        }
+    }
+
+    func loadCatalog() async {
+        if let apps = try? await connection.request(.appsList, EmptyPayload(), expecting: AppsListPayload.self) {
+            catalogApps = apps.payload.apps
+        }
+        if let list = try? await connection.request(.shortcutsList, EmptyPayload(), expecting: ShortcutsListPayload.self) {
+            catalogShortcuts = list.payload.names
+        }
+    }
+
+    func appName(_ bundleId: String) -> String {
+        catalogApps.first { $0.bundleId == bundleId }?.name ?? bundleId
+    }
+
+    /// 프로필이나 페이지가 지워졌을 때 선택을 바로잡습니다.
+    func fixSelection() {
+        if let id = profileOverrideId, !config.profiles.contains(where: { $0.id == id }) { profileOverrideId = nil }
+        if !(activeProfile?.pages.contains { $0.id == selectedPageId } ?? false) {
+            selectedPageId = activeProfile?.pages.first?.id
+            openFolderId = nil
+        }
+        if openFolderId != nil, openFolder == nil { openFolderId = nil }
+    }
+
+    /// 저장하지 않고 동작만 시험 실행
+    func testRun(_ action: Action) {
+        run(DeckButton(title: "", action: action))
+    }
+
     func markFailed(_ id: UUID, _ message: String) {
         failedButtonId = id
         showToast(message)
@@ -162,6 +341,25 @@ final class AppState {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             if toast == message { toast = nil }
+        }
+    }
+}
+
+/// 버튼 설정 시트 대상
+enum EditorTarget: Identifiable {
+    case new(slot: Int, ItemContainer)
+    case edit(DeckItem, ItemContainer)
+
+    var id: String {
+        switch self {
+        case .new(let slot, let c): "new-\(slot)-\(c.folderId?.uuidString ?? c.pageId.uuidString)"
+        case .edit(let item, _): item.id.uuidString
+        }
+    }
+
+    var container: ItemContainer {
+        switch self {
+        case .new(_, let c), .edit(_, let c): c
         }
     }
 }

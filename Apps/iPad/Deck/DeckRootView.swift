@@ -39,6 +39,19 @@ struct DeckRootView: View {
             ConnectView()
                 .environment(state)
         }
+        .sheet(item: Bindable(state).editorTarget) { target in
+            ButtonEditorSheet(target: target)
+                .environment(state)
+        }
+        .sheet(isPresented: Bindable(state).showProfiles) {
+            ProfilesView()
+                .environment(state)
+        }
+        .sheet(item: Binding(get: { state.pageSettingsId.map(PageRef.init) },
+                             set: { state.pageSettingsId = $0?.id })) { ref in
+            PageSettingsView(pageId: ref.id)
+                .environment(state)
+        }
         .animation(.easeInOut(duration: 0.25), value: showSidebar)
     }
 }
@@ -75,10 +88,19 @@ struct TopBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("연결 설정")
-            Button(state.isEditing ? "완료" : "편집") {
-                state.isEditing.toggle()
+            if state.isEditing {
+                Button("프로필") { state.showProfiles = true }
+                Button("취소") { state.cancelEditing() }
+                if state.isSaving {
+                    ProgressView()
+                } else {
+                    Button("완료") { Task { await state.finishEditing() } }
+                        .fontWeight(.semibold)
+                }
+            } else {
+                Button("편집") { state.beginEditing() }
+                    .fontWeight(.semibold)
             }
-            .fontWeight(.semibold)
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
@@ -106,15 +128,15 @@ struct StatusDot: View {
     }
 }
 
+struct PageRef: Identifiable { let id: UUID }
+
 struct PageSidebar: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                Text(state.activeProfile?.name ?? "")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                ProfileMenu()
                     .padding(.horizontal, 12).padding(.top, 8)
                 ForEach(state.activeProfile?.pages ?? []) { page in
                     let selected = page.id == state.selectedPage?.id
@@ -127,6 +149,21 @@ struct PageSidebar: View {
                             .foregroundStyle(selected ? Color.deckLit : .primary)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { PageMenu(page: page) }
+                }
+                if state.isEditing, let profile = state.activeProfile {
+                    Button {
+                        let count = profile.pages.count + 1
+                        state.edit { _ = $0.addPage(to: profile.id, name: "페이지 \(count)") }
+                    } label: {
+                        Label("페이지 추가", systemImage: "plus")
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.deckLit)
+                    Text("페이지를 길게 누르면 이름, 배치, 순서를 바꿀 수 있습니다.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
                 }
             }
             .padding(8)
@@ -135,22 +172,102 @@ struct PageSidebar: View {
     }
 }
 
+/// 프로필 선택(자동 전환 중에도 직접 고를 수 있음)
+struct ProfileMenu: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Menu {
+            Button("앞에 있는 앱에 맞춰 자동 선택", systemImage: "wand.and.stars") { state.selectProfile(nil) }
+            Divider()
+            ForEach(state.config.profiles) { profile in
+                Button(profile.name) { state.selectProfile(profile.id) }
+            }
+            Divider()
+            Button("프로필 관리", systemImage: "person.2.badge.gearshape") {
+                if !state.isEditing { state.beginEditing() }
+                if state.isEditing { state.showProfiles = true }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(state.activeProfile?.name ?? "")
+                Image(systemName: "chevron.up.chevron.down")
+                if state.profileOverrideId == nil && state.config.autoSwitch {
+                    Image(systemName: "wand.and.stars").foregroundStyle(Color.deckLit)
+                }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// 페이지 길게 누르기 메뉴(편집 상태에서만)
+struct PageMenu: View {
+    @Environment(AppState.self) private var state
+    let page: Page
+
+    var body: some View {
+        if state.isEditing, let profile = state.activeProfile {
+            let pages = profile.pages
+            let index = pages.firstIndex { $0.id == page.id } ?? 0
+            Button("이름, 배치 설정", systemImage: "slider.horizontal.3") { state.pageSettingsId = page.id }
+            if index > 0 {
+                Button("앞으로 이동", systemImage: "arrow.up") {
+                    state.edit { $0.movePages(in: profile.id, from: IndexSet(integer: index), to: index - 1) }
+                }
+            }
+            if index < pages.count - 1 {
+                Button("뒤로 이동", systemImage: "arrow.down") {
+                    state.edit { $0.movePages(in: profile.id, from: IndexSet(integer: index), to: index + 2) }
+                }
+            }
+            if pages.count > 1 {
+                Button("페이지 삭제", systemImage: "trash", role: .destructive) {
+                    state.edit { $0.removePage(page.id, from: profile.id) }
+                    state.fixSelection()
+                }
+            }
+        }
+    }
+}
+
 struct PageTabBar: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
+        let pages = state.activeProfile?.pages ?? []
+        // 페이지가 5개를 넘으면 4개만 보이고 나머지는 "더 보기"에 둡니다.
+        let visible = pages.count > 5 ? Array(pages.prefix(4)) : pages
+        let overflow = pages.count > 5 ? Array(pages.dropFirst(4)) : []
         HStack {
-            ForEach((state.activeProfile?.pages ?? []).prefix(5)) { page in
+            ForEach(visible) { page in
                 let selected = page.id == state.selectedPage?.id
                 Button { state.select(page: page) } label: {
                     VStack(spacing: 2) {
                         Image(systemName: page.symbol)
-                        Text(page.name).font(.caption2)
+                        Text(page.name).font(.caption2).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(selected ? Color.deckLit : .secondary)
                 }
                 .buttonStyle(.plain)
+                .contextMenu { PageMenu(page: page) }
+            }
+            if !overflow.isEmpty {
+                let selectedInOverflow = overflow.contains { $0.id == state.selectedPage?.id }
+                Menu {
+                    ForEach(overflow) { page in
+                        Button(page.name, systemImage: page.symbol) { state.select(page: page) }
+                    }
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: "ellipsis.circle")
+                        Text("더 보기").font(.caption2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(selectedInOverflow ? Color.deckLit : .secondary)
+                }
             }
         }
         .padding(.vertical, 8)

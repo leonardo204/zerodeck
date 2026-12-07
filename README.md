@@ -50,6 +50,7 @@ cd Packages/ZeroDeckKit && swift test
 | `ZD_TEST_PAIRING_CODE` | 맥 에이전트, 아이패드 앱 | 맥은 이 번호를 발급하고, 아이패드는 이 번호로 자동 페어링 |
 | `ZD_TEST_AUTOCONNECT` | 아이패드 앱 | `호스트:포트` 또는 `bonjour`(처음 찾은 맥) |
 | `ZD_TEST_RESET` | 아이패드 앱 | 저장된 페어링 정보 삭제 후 시작 |
+| `ZD_TEST_DEMO` | 아이패드 앱 | 연결 후 시연: `edit`(편집 상태), `editor`(새 버튼 시트), `profiles`(프로필 관리), `save`(페이지와 버튼 추가 후 맥에 저장) |
 
 시뮬레이터에서는 `SIMCTL_CHILD_` 접두어를 붙여 `xcrun simctl launch`로 넘깁니다.
 
@@ -73,6 +74,6 @@ cd Packages/ZeroDeckKit && ZD_E2E_PORT=52520 ZD_E2E_CODE=424242 swift test --fil
 | M0 프로젝트 준비 | 완료(골격, 공용 패키지, 아이콘) |
 | M1 연결 | 완료(TLS WebSocket 서버와 클라이언트, Bonjour, 페어링, 인증, 재연결) |
 | M2 동작 실행 | 완료(단축키, 글자 입력, 앱, 열기, 미디어, 볼륨, 단축어, AppleScript, 셸, 시스템, 연속 동작) |
-| M3 버튼 패널과 편집 | 예정 |
+| M3 버튼 패널과 편집 | 완료(편집 상태, 버튼 설정, 동작 편집, 페이지와 프로필 관리, 맥 저장) |
 | M4 상태 표시와 디자인 | 예정 |
 | M5 마무리 | 예정 |

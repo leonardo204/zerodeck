@@ -1,0 +1,125 @@
+import Foundation
+import Testing
+@testable import ZeroDeckKit
+
+@Suite("설정 편집")
+struct ConfigEditingTests {
+    func setup() -> (DeckConfig, ItemContainer, Folder) {
+        var config = DefaultConfig.make()
+        let profile = config.profiles[0]
+        let system = profile.pages[2]
+        var folder: Folder!
+        for item in system.items { if case .folder(let f) = item { folder = f } }
+        _ = config
+        return (config, ItemContainer(profileId: profile.id, pageId: system.id), folder)
+    }
+
+    func button(_ t: String) -> DeckItem { .button(DeckButton(title: t, action: .media(.next))) }
+
+    @Test("페이지와 폴더 안 항목 읽기, 쓰기")
+    func readWrite() throws {
+        var (config, page, folder) = setup()
+        let inFolder = ItemContainer(profileId: page.profileId, pageId: page.pageId, folderId: folder.id)
+        #expect(config.items(in: inFolder)?.count == 3)
+        config.place(button("새 버튼"), atSlot: 5, in: inFolder)
+        let after = try #require(config.items(in: inFolder))
+        #expect(after.count == 6)
+        #expect(after[3].isSpacer && after[4].isSpacer)
+        try config.validate()
+    }
+
+    @Test("폴더 안에 폴더는 넣지 않음")
+    func noNestedFolder() {
+        var (config, page, folder) = setup()
+        let inFolder = ItemContainer(profileId: page.profileId, pageId: page.pageId, folderId: folder.id)
+        let placed = config.place(.folder(Folder(title: "x", items: [])), atSlot: 0, in: inFolder)
+        #expect(!placed)
+        #expect(config.items(in: inFolder)?.count == 3)
+    }
+
+    @Test("이동, 교체, 삭제")
+    func moveReplaceRemove() throws {
+        var (config, page, _) = setup()
+        let items = try #require(config.items(in: page))
+        let first = items[0].id
+        config.moveItem(id: first, toSlot: 2, in: page)
+        #expect(config.items(in: page)?[2].id == first)
+
+        guard case .button(var b) = config.items(in: page)![2] else { Issue.record("버튼 아님"); return }
+        b.title = "바뀐 이름"
+        config.replaceItem(.button(b), in: page)
+        if case .button(let changed) = config.items(in: page)![2] { #expect(changed.title == "바뀐 이름") }
+
+        config.removeItem(id: first, in: page)
+        #expect(config.items(in: page)?[2].isSpacer == true)
+    }
+
+    @Test("폴더 설정을 바꿔도 안의 항목 유지")
+    func replaceFolderKeepsChildren() throws {
+        var (config, page, folder) = setup()
+        var renamed = folder
+        renamed.title = "창"
+        renamed.items = []
+        config.replaceItem(.folder(renamed), in: page)
+        let found = config.items(in: page)!.compactMap { item -> Folder? in
+            if case .folder(let f) = item { return f } else { return nil }
+        }.first
+        #expect(found?.title == "창")
+        #expect(found?.items.count == 3)
+    }
+
+    @Test("페이지 추가, 순서 변경, 삭제(마지막 페이지는 유지)")
+    func pages() {
+        var config = DefaultConfig.make()
+        let pid = config.profiles[0].id
+        let newId = config.addPage(to: pid, name: "편집")
+        #expect(config.profiles[0].pages.count == 4)
+        config.movePages(in: pid, from: IndexSet(integer: 3), to: 0)
+        #expect(config.profiles[0].pages.first?.id == newId)
+        for page in config.profiles[0].pages { config.removePage(page.id, from: pid) }
+        #expect(config.profiles[0].pages.count == 1)
+    }
+
+    @Test("프로필 추가, 앱 연결은 한 프로필에만, 기본 프로필은 삭제 안 됨")
+    func profiles() {
+        var config = DefaultConfig.make()
+        let a = config.addProfile(name: "편집 앱")
+        let b = config.addProfile(name: "영상")
+        config.updateProfile(a) { $0.bundleIds = ["com.apple.FinalCut"] }
+        config.updateProfile(b) { $0.bundleIds = ["com.apple.FinalCut", "com.apple.iMovieApp"] }
+        #expect(config.profiles.first { $0.id == a }?.bundleIds.isEmpty == true)
+        #expect(config.profile(forFrontApp: "com.apple.FinalCut")?.id == b)
+        config.removeProfile(config.defaultProfileId)
+        #expect(config.profiles.count == 3)
+        config.removeProfile(a)
+        #expect(config.profiles.count == 2)
+    }
+}
+
+@Suite("실행 큐 경합")
+struct ExecutorRaceTests {
+    @Test("같은 기기 요청이 동시에 들어와도 겹쳐 실행되지 않음")
+    func noOverlap() async {
+        let probe = OverlapProbe()
+        let executor = ActionExecutor(performer: probe)
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<20 {
+                group.addTask { _ = await executor.run(.media(.next), deviceId: "same") }
+            }
+        }
+        #expect(probe.maxConcurrent == 1)
+        #expect(probe.count == 20)
+    }
+}
+
+final class OverlapProbe: ActionPerforming, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = 0
+    private(set) var maxConcurrent = 0
+    private(set) var count = 0
+    func perform(_ action: Action) async throws(ActionFailure) {
+        lock.withLock { current += 1; maxConcurrent = max(maxConcurrent, current); count += 1 }
+        try? await Task.sleep(for: .milliseconds(5))
+        lock.withLock { current -= 1 }
+    }
+}

@@ -243,3 +243,23 @@ public enum ErrorCode: String, Codable, CaseIterable, Sendable {
         }
     }
 }
+
+public struct AppInfo: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public var name: String
+    public var bundleId: String
+    public var id: String { bundleId }
+    public init(name: String, bundleId: String) {
+        self.name = name
+        self.bundleId = bundleId
+    }
+}
+
+public struct AppsListPayload: Codable, Equatable, Sendable {
+    public var apps: [AppInfo]
+    public init(apps: [AppInfo]) { self.apps = apps }
+}
+
+public struct ShortcutsListPayload: Codable, Equatable, Sendable {
+    public var names: [String]
+    public init(names: [String]) { self.names = names }
+}

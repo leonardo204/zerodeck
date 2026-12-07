@@ -56,10 +56,11 @@ public final class ActionExecutor: Sendable {
 
     public func run(_ action: Action, deviceId: String) async -> ActionResultPayload {
         let start = Date()
-        guard let previous = await state.enqueue(deviceId: deviceId, limit: maxQueued) else {
+        // 대기열 검사, 앞 작업 조회, 새 표 발급을 액터 메서드 하나에서 처리합니다.
+        // 두 번에 나눠 await하면 그 사이에 같은 기기의 다른 요청이 끼어들어 순서가 깨질 수 있습니다.
+        guard let (previous, ticket) = await state.enqueue(deviceId: deviceId, limit: maxQueued) else {
             return ActionResultPayload(ok: false, errorCode: .busy, message: nil, elapsedMs: 0)
         }
-        let ticket = await state.makeTicket(deviceId: deviceId)
         await previous?.wait()
         let result: ActionResultPayload
         do {
@@ -140,18 +141,15 @@ private actor QueueState {
     private var counts: [String: Int] = [:]
     private var tails: [String: Ticket] = [:]
 
-    /// 대기열에 넣을 수 있으면 앞 작업의 표(없으면 nil을 담은 Optional), 넘치면 nil
-    func enqueue(deviceId: String, limit: Int) -> Ticket?? {
+    /// 대기열에 넣을 수 있으면 (앞 작업의 표, 이 작업의 표), 넘치면 nil
+    func enqueue(deviceId: String, limit: Int) -> (Ticket?, Ticket)? {
         let count = counts[deviceId, default: 0]
         guard count < limit else { return nil }
         counts[deviceId] = count + 1
-        return .some(tails[deviceId])
-    }
-
-    func makeTicket(deviceId: String) -> Ticket {
+        let previous = tails[deviceId]
         let ticket = Ticket()
         tails[deviceId] = ticket
-        return ticket
+        return (previous, ticket)
     }
 
     func dequeue(deviceId: String) {

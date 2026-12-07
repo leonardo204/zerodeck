@@ -122,6 +122,39 @@ struct AgentE2ETests {
         #expect(SystemAudio.volume() == original)
     }
 
+    @Test("편집용 목록과 설정 저장 충돌 검사")
+    func catalogAndSave() async throws {
+        let (client, _) = try await Self.connect()
+        defer { client.stop() }
+        let apps = try await client.request(.appsList, EmptyPayload(), expecting: AppsListPayload.self, timeout: 20)
+        print("E2E apps.list", apps.payload.apps.count)
+        #expect(apps.payload.apps.contains { $0.bundleId == "com.apple.Safari" })
+        let shortcuts = try await client.request(.shortcutsList, EmptyPayload(), expecting: ShortcutsListPayload.self, timeout: 20)
+        print("E2E shortcuts.list", shortcuts.payload.names.count)
+
+        let current = try await client.request(.configGet, EmptyPayload(), expecting: DeckConfig.self).payload
+        // 오래된 버전으로 저장하면 거절
+        await #expect(throws: ClientError.server(.conflict, nil)) {
+            _ = try await client.request(.configSave, ConfigSavePayload(baseVersion: current.version - 1, config: current),
+                                         expecting: ConfigVersionPayload.self)
+        }
+        // 없는 이미지 해시를 쓰면 거절
+        var bad = current
+        bad.profiles[0].pages[0].items.append(.button(DeckButton(title: "x", icon: .image(sha256: String(repeating: "0", count: 64)),
+                                                                 action: .media(.next))))
+        do {
+            _ = try await client.request(.configSave, ConfigSavePayload(baseVersion: current.version, config: bad),
+                                         expecting: ConfigVersionPayload.self)
+            Issue.record("없는 이미지가 저장됨")
+        } catch ClientError.server(let code, _) {
+            #expect(code == .invalid)
+        }
+        // 같은 설정을 현재 버전으로 저장하면 버전 1 증가
+        let saved = try await client.request(.configSave, ConfigSavePayload(baseVersion: current.version, config: current),
+                                             expecting: ConfigVersionPayload.self)
+        #expect(saved.payload.version == current.version + 1)
+    }
+
     @Test("손쉬운 사용 권한 상태에 따른 키 입력 결과")
     func keyInputPermission() async throws {
         let (client, _) = try await Self.connect()

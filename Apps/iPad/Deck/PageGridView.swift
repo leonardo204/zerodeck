@@ -25,6 +25,7 @@ struct PageGridView: View {
                     ForEach(0..<screens, id: \.self) { screen in
                         ScreenGrid(slots: Array(slots.dropFirst(screen * metrics.slotsPerScreen)
                                                     .prefix(metrics.slotsPerScreen)),
+                                   baseIndex: screen * metrics.slotsPerScreen,
                                    metrics: metrics)
                             .tag(screen)
                     }
@@ -48,22 +49,45 @@ struct PageGridView: View {
 }
 
 struct ScreenGrid: View {
+    @Environment(AppState.self) private var state
     let slots: [DeckItem?]
+    let baseIndex: Int
     let metrics: GridMetrics
 
     var body: some View {
         let columns = Array(repeating: GridItem(.fixed(metrics.side), spacing: metrics.gap),
                             count: metrics.columns)
         LazyVGrid(columns: columns, spacing: metrics.gap) {
-            ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
-                if let item = slot {
-                    DeckCell(item: item, side: metrics.side)
-                } else {
-                    AddSlot(side: metrics.side)
+            ForEach(Array(slots.enumerated()), id: \.offset) { offset, slot in
+                let index = baseIndex + offset
+                Group {
+                    if let item = slot {
+                        if item.isSpacer && state.isEditing {
+                            AddSlot(side: metrics.side) { addItem(at: index) }
+                        } else {
+                            DeckCell(item: item, side: metrics.side)
+                                .draggable(item.id.uuidString)
+                        }
+                    } else {
+                        AddSlot(side: metrics.side) { addItem(at: index) }
+                    }
+                }
+                .dropDestination(for: String.self) { ids, _ in
+                    guard state.isEditing, let raw = ids.first, let id = UUID(uuidString: raw),
+                          let container = state.currentContainer else { return false }
+                    state.edit { $0.moveItem(id: id, toSlot: index, in: container) }
+                    return true
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+}
+
+extension ScreenGrid {
+    private func addItem(at index: Int) {
+        guard let container = state.currentContainer else { return }
+        state.editorTarget = .new(slot: index, container)
     }
 }
 

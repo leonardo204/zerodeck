@@ -62,6 +62,15 @@ struct DeckCell: View {
                 radius: lit ? 12 : 6, y: lit ? 0 : 3)
         .scaleEffect(pressed ? 0.92 : 1)
         .opacity(!state.isConnected && !isLocal ? 0.55 : 1)
+        .overlay(alignment: .topLeading) {
+            if state.isEditing {
+                Image(systemName: "pencil.circle.fill")
+                    .font(.system(size: max(18, side * 0.18)))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.black, Color.deckLit)
+                    .offset(x: -6, y: -6)
+            }
+        }
         .rotationEffect(.degrees(state.isEditing ? 1.2 : 0))
         .animation(state.isEditing ? .easeInOut(duration: 0.14).repeatForever() : .default, value: state.isEditing)
         .onTapGesture {
@@ -69,7 +78,18 @@ struct DeckCell: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                 withAnimation(.easeOut(duration: 0.06)) { pressed = false }
             }
-            if !state.isEditing { state.tap(item) }
+            state.tap(item)
+        }
+        .onLongPressGesture(minimumDuration: 0.6) {
+            if !state.isEditing { state.beginEditing() }
+        }
+        .contextMenu {
+            if state.isEditing, let container = state.currentContainer {
+                Button("설정", systemImage: "slider.horizontal.3") { state.editorTarget = .edit(item, container) }
+                Button("삭제", systemImage: "trash", role: .destructive) {
+                    state.edit { $0.removeItem(id: item.id, in: container) }
+                }
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -123,12 +143,17 @@ struct IconView: View {
 
 struct AddSlot: View {
     let side: Double
+    var action: () -> Void = {}
 
     var body: some View {
         RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
             .strokeBorder(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
             .overlay(Image(systemName: "plus").font(.system(size: side * 0.22)).foregroundStyle(.secondary))
             .frame(width: side, height: side)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityLabel("버튼 추가")
+            .accessibilityAddTraits(.isButton)
     }
 }
 

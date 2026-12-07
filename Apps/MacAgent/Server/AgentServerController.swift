@@ -145,6 +145,10 @@ final class AgentServerController: @unchecked Sendable {
                     NSLog("zerodeck: 손쉬운 사용 권한이 없어 동작을 거절했습니다.")
                 }
             }
+        case .appsList:
+            Task.detached { request.reply(.appsList, AppsListPayload(apps: AppCatalog.installedApps())) }
+        case .shortcutsList:
+            Task.detached { request.reply(.shortcutsList, ShortcutsListPayload(names: await AppCatalog.shortcuts())) }
         case .subscribe:
             request.reply(.subscribe, EmptyPayload())
         default:
