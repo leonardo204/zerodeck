@@ -68,34 +68,20 @@ function appStoreNote(): string {
 	return APP_STORE_URL ? "" : `<p class="soon-note">${esc(C.SOON_NOTE)}</p>`;
 }
 
-/** 히어로 오른쪽의 아이패드 화면 예시. 기본 설정의 "미디어" 페이지를 그대로 옮겼습니다. */
-function ipadMock(): string {
-	const keys: { t: string; ic: string; bg: string; lit?: boolean }[] = [
-		{ t: "재생/일시정지", ic: "play", bg: "#14B8A6", lit: true },
-		{ t: "이전 곡", ic: "prev", bg: "#27306B" },
-		{ t: "다음 곡", ic: "next", bg: "#27306B" },
-		{ t: "음소거", ic: "mute", bg: "#E5484D" },
-		{ t: "볼륨 낮추기", ic: "volDown", bg: "#2C2C34" },
-		{ t: "볼륨 높이기", ic: "volUp", bg: "#2C2C34" },
-		{ t: "Music", ic: "music", bg: "#D6409F" },
-		{ t: "Spotify", ic: "wave", bg: "#22A35A" },
+/** 히어로 오른쪽. 실제 앱 아이콘(시안 B, 기울어진 패널)과 화면 모드별 아이콘 3종을 보여 줍니다. */
+function heroIcon(): string {
+	const v = [
+		["light", "밝은 화면"],
+		["dark", "어두운 화면"],
+		["tinted", "색조"],
 	];
-	return `<div class="ipad" role="img" aria-label="${esc(C.MOCK_ALT)}">
-  <div class="scr">
-    <div class="scr-top"><span class="dot"></span><span class="mac">MacBook Pro</span><span>앞에 있는 앱: Music</span><span class="sp"></span><span class="pill">편집</span></div>
-    <div class="scr-body">
-      <div class="scr-side">
-        <div class="prof">기본 프로필</div>
-        <div class="pg on">미디어</div><div class="pg">앱</div><div class="pg">시스템</div>
-      </div>
-      <div class="scr-grid">
-        ${keys.map((k) => `<div class="key${k.lit ? " lit" : ""}" style="background:${k.bg}">${icon(k.ic)}<span>${esc(k.t)}</span></div>`).join("")}
-      </div>
-    </div>
-    <div class="scr-now"><span class="art"></span><span><span class="tt">재생 중인 곡</span> · Music</span><span class="bar"><i></i></span><span>볼륨 40</span></div>
+	return `<div class="hero-icon">
+  <img class="main" src="/assets/icon-b-light.jpg" width="440" height="440" alt="${esc(C.ICON_ALT)}" fetchpriority="high">
+  <div class="variants">
+    ${v.map(([k, t]) => `<figure><img src="/assets/icon-b-${k}-sm.jpg" width="72" height="72" alt="zerodeck 앱 아이콘(${t})" loading="lazy"><figcaption>${t}</figcaption></figure>`).join("")}
   </div>
-</div>
-<p class="mock-cap">${esc(C.MOCK_CAP)}</p>`;
+  <p class="mock-cap">${esc(C.ICON_CAP)}</p>
+</div>`;
 }
 
 function sizeCard(cols: number, width: number, name: string, desc: string): string {
@@ -218,7 +204,7 @@ export function renderLanding(): string {
       ${appStoreNote()}
       <div class="hero-meta">${esc(C.HERO_META)}</div>
     </div>
-    <div>${ipadMock()}</div>
+    <div>${heroIcon()}</div>
   </div>
 </header>
 

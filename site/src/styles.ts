@@ -76,30 +76,14 @@ code,kbd{font-family:var(--mono);font-size:.9em}
 .soon-note{font-size:13px;color:var(--mid);margin-top:10px}
 .hero-meta{margin-top:18px;font-size:13.5px;color:var(--light)}
 
-/* 아이패드 화면 예시(HTML로 그린 목업) */
-.ipad{background:#0b0c10;border-radius:30px;padding:14px;box-shadow:var(--shadow-lg);
-  border:1px solid #2a2c36;transform:perspective(1600px) rotateY(-6deg) rotateX(2deg)}
-.scr{background:#0E0F14;border-radius:18px;overflow:hidden;color:#e8e9f0;aspect-ratio:4/3;display:flex;flex-direction:column}
-.scr-top{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:12px;color:#a7abbe;border-bottom:1px solid #1c1e28}
-.scr-top .dot{width:8px;height:8px;border-radius:50%;background:#34d399}
-.scr-top .mac{color:#e8e9f0;font-weight:700}
-.scr-top .sp{flex:1}
-.scr-top .pill{border:1px solid #2a2d3a;border-radius:999px;padding:2px 9px;font-size:12px}
-.scr-body{flex:1;display:flex;min-height:0}
-.scr-side{width:23%;padding:12px 8px;border-right:1px solid #1c1e28;display:flex;flex-direction:column;gap:4px;font-size:12px}
-.scr-side .prof{font-size:12px;color:#8b90a5;padding:0 8px 6px;white-space:nowrap}
-.scr-side .pg{padding:7px 9px;border-radius:8px;color:#b8bccd}
-.scr-side .pg.on{background:#1d2030;color:#fff;font-weight:700}
-.scr-grid{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,1fr);gap:9px;padding:12px}
-.key{border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-  font-size:12px;font-weight:600;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.12);min-height:0;text-align:center;line-height:1.2;padding:4px}
-.key svg{width:24px;height:24px}
-.key.lit{outline:2px solid var(--teal-lit);box-shadow:0 0 18px rgba(46,230,197,.45)}
-.scr-now{display:flex;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid #1c1e28;font-size:12px;color:#a7abbe}
-.scr-now .art{width:30px;height:30px;border-radius:6px;background:linear-gradient(135deg,#7C5CFF,#14B8A6)}
-.scr-now .tt{color:#fff;font-weight:700}
-.scr-now .bar{flex:1;height:4px;border-radius:2px;background:#262938;position:relative}
-.scr-now .bar i{position:absolute;left:0;top:0;bottom:0;width:38%;background:#e8e9f0;border-radius:2px}
+/* 히어로 앱 아이콘(시안 B) */
+.hero-icon{display:flex;flex-direction:column;align-items:center}
+.hero-icon .main{width:min(440px,78vw);height:auto;border-radius:22.5%;
+  box-shadow:0 30px 70px rgba(27,31,75,.30),0 8px 22px rgba(91,63,217,.22)}
+.variants{display:flex;gap:22px;margin-top:30px}
+.variants figure{text-align:center}
+.variants img{width:72px;height:72px;border-radius:22.5%;box-shadow:var(--shadow)}
+.variants figcaption{font-size:12.5px;color:var(--mid);margin-top:8px}
 .mock-cap{text-align:center;font-size:12.5px;color:var(--light);margin-top:16px}
 
 /* 문제와 해결 */
@@ -226,7 +210,6 @@ footer .sib .lb{font-weight:700;opacity:.7}
 
 @media(max-width:960px){
   .hero-grid{grid-template-columns:1fr}
-  .ipad{transform:none}
   .features-grid{grid-template-columns:1fr 1fr}
   .actions{grid-template-columns:repeat(3,1fr)}
   .compare,.sec-grid{grid-template-columns:1fr}
@@ -241,8 +224,6 @@ footer .sib .lb{font-weight:700;opacity:.7}
   .actions{grid-template-columns:1fr 1fr}
   .sizes{grid-template-columns:1fr}
   .step{grid-template-columns:1fr;padding:22px}
-  .scr-side{display:none}
-  .key{font-size:12px}
   .tbl{overflow-x:auto}
 }
 @media(prefers-reduced-motion:reduce){
