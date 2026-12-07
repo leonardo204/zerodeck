@@ -14,6 +14,7 @@ final class AgentServerController: @unchecked Sendable {
     lazy var status = StatusHub(assets: assets)
     private(set) var server: DeckServer?
     private let agentId: String
+    private var lastAppImport: Date?
     private let name: String
 
     // 메뉴 막대 창으로 보내는 알림(주 스레드에서 호출)
@@ -56,6 +57,7 @@ final class AgentServerController: @unchecked Sendable {
     func start() {
         migrateVolumeButtonsOnce()
         upgradeDefaultsOnce()
+        moveSystemPageFirstOnce()
         do {
             let identity = try ServerIdentityStore.loadOrCreate(directory: Self.identityDirectory,
                                                                 commonName: "zerodeck-agent-\(agentId.prefix(8))")
@@ -90,6 +92,10 @@ final class AgentServerController: @unchecked Sendable {
     /// 페어링할 때 맥에 설치된 앱을 기본 프로필의 "앱" 페이지에 추가합니다.
     /// 예전에 자동으로 추가한 앱은 다시 추가하지 않습니다(사용자가 지운 버튼이 되살아나지 않도록).
     func importInstalledApps() {
+        // 연결할 때마다 부르므로, 앱 폴더를 너무 자주 읽지 않도록 1분에 한 번으로 제한합니다.
+        let now = Date()
+        if let last = lastAppImport, now.timeIntervalSince(last) < 60 { return }
+        lastAppImport = now
         let key = "autoImportedApps"
         let skip = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
         let apps = AppCatalog.installedApps().map { InstalledApp(name: $0.name, bundleId: $0.bundleId) }
@@ -114,6 +120,15 @@ final class AgentServerController: @unchecked Sendable {
         if config.upgradeDefaults() {
             _ = try? configStore.save(config, baseVersion: base)
         }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    /// 기본 프로필에서 처음 보이는 페이지를 "시스템"으로 한 번만 바꿉니다.
+    func moveSystemPageFirstOnce() {
+        let key = "migration.systemPageFirst.v1"
+        guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
+        let base = config.version
+        if config.moveSystemPageFirst() { _ = try? configStore.save(config, baseVersion: base) }
         UserDefaults.standard.set(true, forKey: key)
     }
 
@@ -165,7 +180,9 @@ final class AgentServerController: @unchecked Sendable {
         let configStore = configStore
         let frontApp = frontApp
         let status = status
-        server.authOkProvider = {
+        server.authOkProvider = { [weak self] in
+            // 아이패드가 연결될 때 새로 설치된 맥 앱을 앱 페이지에 추가합니다(인증 결과의 설정 버전에 반영).
+            self?.importInstalledApps()
             let toggles = status.currentToggles()
             return AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current,
                                  muted: toggles.muted, volume: toggles.volume)

@@ -67,6 +67,17 @@ extension DeckConfig {
         return moved
     }
 
+    /// 기본 프로필에서 "시스템" 페이지를 맨 앞(처음 보이는 페이지)으로 옮깁니다.
+    /// - Returns: 옮겼으면 true
+    @discardableResult
+    public mutating func moveSystemPageFirst() -> Bool {
+        guard let d = profiles.firstIndex(where: { $0.id == defaultProfileId }),
+              let i = profiles[d].pages.firstIndex(where: { $0.name == "시스템" }), i > 0 else { return false }
+        let page = profiles[d].pages.remove(at: i)
+        profiles[d].pages.insert(page, at: 0)
+        return true
+    }
+
     private static func collectAppOpen(_ items: [DeckItem], into set: inout Set<String>) {
         for item in items {
             switch item {
@@ -82,7 +93,7 @@ extension DeckConfig {
     /// 예전 기본 설정을 새 기본 구성에 맞춥니다(맥 에이전트가 한 번만 실행).
     /// - 없는 예시 프로필(브라우저, 개발, 오피스, 메신저)을 추가합니다. 다른 프로필이 이미 쓰는 앱은 빼고 연결합니다.
     /// - 브라우저 프로필에 새로 지원하는 브라우저를 추가합니다.
-    /// - 기본 프로필에 "AI" 페이지가 없으면 "시스템" 페이지 앞에 넣습니다.
+    /// - 기본 프로필에 "AI" 페이지가 없으면 "앱" 페이지 다음에 넣습니다.
     /// - Safari로 고정된 기본 "새 탭" 버튼을 기본 브라우저로 바꿉니다.
     /// - Returns: 바뀐 것이 있으면 true
     @discardableResult
@@ -108,7 +119,7 @@ extension DeckConfig {
         }
         if let d = profiles.firstIndex(where: { $0.id == defaultProfileId }),
            !profiles[d].pages.contains(where: { $0.name == "AI" }) {
-            let at = profiles[d].pages.firstIndex { $0.name == "시스템" } ?? profiles[d].pages.count
+            let at = profiles[d].pages.firstIndex { $0.name == DeckConfig.appsPageName }.map { $0 + 1 } ?? profiles[d].pages.count
             profiles[d].pages.insert(DefaultConfig.aiPage(), at: at)
             changed = true
         }

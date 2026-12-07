@@ -64,7 +64,7 @@ public enum DefaultConfig {
                                    action: .hotkey(Hotkey(key: "m", modifiers: [.cmd]))))
             ]))
         ])
-        let profile = Profile(name: "기본", pages: [media, apps, aiPage(), system])
+        let profile = Profile(name: "기본", pages: [system, media, apps, aiPage()])
         return DeckConfig(profiles: [profile] + exampleProfiles(), defaultProfileId: profile.id)
     }
 

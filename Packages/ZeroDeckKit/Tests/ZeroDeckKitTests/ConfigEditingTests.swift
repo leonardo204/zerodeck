@@ -197,12 +197,12 @@ struct UpgradeDefaultsTests {
         #expect(first)
         #expect(Set(c.profiles.map(\.name)) == ["기본", "브라우저", "개발", "오피스", "메신저"])
         let names = c.profiles[0].pages.map(\.name)
-        #expect(names == ["미디어", "앱", "AI", "시스템"])
+        #expect(names == ["시스템", "미디어", "앱", "AI"])
         #expect(c.profile(forFrontApp: "com.google.Chrome")?.name == "브라우저")
         #expect(c.profile(forFrontApp: "com.kakao.KakaoTalkMac")?.name == "메신저")
         #expect(c.profile(forFrontApp: "com.microsoft.Excel")?.name == "오피스")
         #expect(c.profile(forFrontApp: "com.example.none")?.name == "기본")
-        let newTab = c.profiles[0].pages[1].items.compactMap { if case .button(let b) = $0, b.title == "새 탭" { b } else { nil } }.first
+        let newTab = c.profiles[0].pages.first { $0.name == "앱" }!.items.compactMap { if case .button(let b) = $0, b.title == "새 탭" { b } else { nil } }.first
         if case .hotkey(let h)? = newTab?.action { #expect(h.target?.bundleId == ActionTarget.defaultBrowser) } else { Issue.record("새 탭 없음") }
         try c.validate()
         let second = c.upgradeDefaults()
@@ -217,5 +217,21 @@ struct UpgradeDefaultsTests {
         let browser = c.profiles.first { $0.name == "브라우저" }!
         #expect(!browser.bundleIds.contains("com.google.Chrome"))
         #expect(c.profile(forFrontApp: "com.google.Chrome")?.name == "내 크롬")
+    }
+}
+
+@Suite("처음 보이는 페이지")
+struct SystemPageFirstTests {
+    @Test("기본 설정은 시스템 페이지가 맨 앞, 예전 설정은 한 번 옮김")
+    func systemFirst() {
+        var c = DefaultConfig.make()
+        #expect(c.profiles[0].pages.first?.name == "시스템")
+        let first = c.moveSystemPageFirst()
+        #expect(!first)
+        let sys = c.profiles[0].pages.removeFirst()
+        c.profiles[0].pages.append(sys)
+        let moved = c.moveSystemPageFirst()
+        #expect(moved)
+        #expect(c.profiles[0].pages.map(\.name) == ["시스템", "미디어", "앱", "AI"])
     }
 }
