@@ -44,6 +44,15 @@ final class AgentServerController: @unchecked Sendable {
 
     var fingerprint: Data? { server?.certificateFingerprint }
 
+    /// 페어링 QR 코드에 담을 연결 정보. 서버가 떠 있지 않거나 주소가 없으면 nil입니다.
+    func pairingLink(code: String) -> PairingLink? {
+        guard let fingerprint else { return nil }
+        let hosts = LocalAddresses.ipv4()
+        guard !hosts.isEmpty else { return nil }
+        return PairingLink(name: name, hosts: hosts, port: server?.port ?? ZeroDeckProtocol.defaultPort,
+                           code: code, fingerprint: fingerprint)
+    }
+
     func start() {
         do {
             let identity = try ServerIdentityStore.loadOrCreate(directory: Self.identityDirectory,

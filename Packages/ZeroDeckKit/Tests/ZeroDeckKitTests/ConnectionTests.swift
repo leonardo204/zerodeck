@@ -55,9 +55,11 @@ struct TestServer {
         return TestServer(server: server, identityDir: dir, port: try #require(bound))
     }
 
-    func client(_ probe: EventProbe, credentials: ClientCredentials? = nil, deviceId: String = "ipad-1") -> DeckClient {
+    func client(_ probe: EventProbe, credentials: ClientCredentials? = nil, deviceId: String = "ipad-1",
+                expectedFingerprint: Data? = nil) -> DeckClient {
         DeckClient(endpoint: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!),
                    deviceId: deviceId, deviceName: "테스트 아이패드", credentials: credentials,
+                   expectedFingerprint: expectedFingerprint,
                    options: .init(pingInterval: 0.5, pingTimeout: 3, requestTimeout: 3)) { probe.record($0) }
     }
 }
@@ -216,6 +218,42 @@ struct ConnectionTests {
         client.start()
         let failed = await probe.wait { if case .authFailed(.unknownDevice) = $0 { true } else { false } }
         #expect(failed != nil)
+    }
+
+    @Test("QR 페어링: 링크의 지문과 같은 인증서면 번호로 바로 페어링")
+    func qrPairing() async throws {
+        let ts = try await TestServer.start()
+        defer { ts.server.stop() }
+        let code = ts.server.issuePairingCode()
+        let link = PairingLink(name: "테스트 맥", hosts: ["127.0.0.1"], port: ts.port, code: code,
+                               fingerprint: try #require(ts.server.certificateFingerprint))
+        let parsed = try PairingLink.parse(link.url.absoluteString)
+        let probe = EventProbe()
+        let client = ts.client(probe, expectedFingerprint: parsed.fingerprint)
+        client.start()
+        guard case .pairingRequired? = await probe.wait({ if case .pairingRequired = $0 { true } else { false } }) else {
+            Issue.record("hello 없음"); return
+        }
+        client.pair(code: parsed.code)
+        let authed = await probe.wait { if case .authenticated = $0 { true } else { false } }
+        #expect(authed != nil)
+        client.stop()
+    }
+
+    @Test("QR 페어링: 링크의 지문과 다른 인증서면 번호를 보내기 전에 거절")
+    func qrPairingWrongFingerprint() async throws {
+        let ts = try await TestServer.start()
+        defer { ts.server.stop() }
+        _ = ts.server.issuePairingCode()
+        let probe = EventProbe()
+        let client = ts.client(probe, expectedFingerprint: Data(repeating: 0xAB, count: 32))
+        client.start()
+        let r = await probe.wait { if case .disconnected = $0 { true } else { false } }
+        guard case .disconnected(let reason)? = r else { Issue.record("끊김 없음"); return }
+        #expect(reason == .certificateMismatch)
+        let hello = await probe.wait(timeout: 0.3) { if case .pairingRequired = $0 { true } else { false } }
+        #expect(hello == nil)
+        #expect(ts.server.trustStore.devices.isEmpty)
     }
 
     @Test("인증서가 바뀌면 연결 거절(certificateMismatch), 재연결 대상 아님")

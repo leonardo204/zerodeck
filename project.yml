@@ -47,6 +47,11 @@ targets:
         NSBonjourServices:
           - _zerodeck._tcp
         NSPhotoLibraryUsageDescription: 사진으로 버튼 이미지를 고를 때만 사용합니다.
+        NSCameraUsageDescription: 맥에 표시된 페어링 QR 코드를 읽을 때만 사용합니다.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.leonardo204.zerodeck.pair
+            CFBundleURLSchemes:
+              - zerodeck
         UIStatusBarStyle: UIStatusBarStyleLightContent
     settings:
       base:

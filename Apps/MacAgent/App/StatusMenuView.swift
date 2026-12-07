@@ -46,23 +46,47 @@ struct StatusMenuView: View {
                 if let code = model.pairingCode, let expires = model.pairingExpiresAt {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         let remaining = max(0, Int(expires.timeIntervalSince(context.date)))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(code.chunked())
-                                .font(.system(size: 30, weight: .bold, design: .monospaced))
+                        VStack(alignment: .center, spacing: 8) {
+                            if remaining > 0, let link = model.pairingLink, let qr = QRCode.image(link.url.absoluteString) {
+                                Image(nsImage: qr)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 210, height: 210)
+                                    .padding(10)
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                                    .accessibilityLabel("페어링 QR 코드")
+                                Text("아이패드의 zerodeck 앱에서 \"QR 코드로 페어링\"을 누르고 이 코드를 비춰 주세요.")
+                                    .font(.caption).multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else if remaining > 0 {
+                                Text("이 맥의 네트워크 주소를 찾지 못해 QR 코드를 만들지 못했습니다. 와이파이 연결을 확인해 주세요.")
+                                    .font(.caption).foregroundStyle(.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             Text(remaining > 0
-                                 ? "아이패드에서 이 번호를 입력하세요. \(remaining / 60)분 \(remaining % 60)초 남았습니다."
-                                 : "번호가 만료되었습니다.")
+                                 ? "\(remaining / 60)분 \(remaining % 60)초 남았습니다."
+                                 : "QR 코드와 번호가 만료되었습니다. \"새 QR 코드\"를 눌러 주세요.")
                                 .font(.caption).foregroundStyle(.secondary)
-                            Text("아이패드 화면의 인증서 확인 값이 \(model.shortFingerprint)인지 확인하세요.")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Divider()
+                            Text("카메라를 쓸 수 없으면 \"번호로 연결\"에 아래 번호를 입력합니다.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(code.chunked())
+                                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                            Text("번호로 연결할 때는 아이패드 화면의 인증서 확인 값이 \(model.shortFingerprint)인지 확인하세요.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .frame(maxWidth: .infinity)
                     }
                     HStack {
-                        Button("새 번호") { model.showPairingCode() }
+                        Button("새 QR 코드") { model.showPairingCode() }
                         Button("취소") { model.cancelPairingCode() }
                     }
                 } else {
                     Button("새 아이패드 연결") { model.showPairingCode() }
+                        .buttonStyle(.borderedProminent)
                 }
                 if model.devices.isEmpty {
                     Text("페어링된 기기가 없습니다.").font(.caption).foregroundStyle(.secondary)

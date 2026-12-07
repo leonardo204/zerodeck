@@ -76,6 +76,8 @@ public final class DeckClient: @unchecked Sendable {
     public let options: Options
     private let queue = DispatchQueue(label: "zerodeck.client")
     private var credentials: ClientCredentials?
+    /// QR 페어링: 페어링 정보가 없어도 이 지문과 같은 인증서에만 연결합니다.
+    private let expectedFingerprint: Data?
     private var connection: NWConnection?
     private var hello: HelloPayload?
     private var seenFingerprint: Data?
@@ -87,8 +89,9 @@ public final class DeckClient: @unchecked Sendable {
     private let eventHandler: @Sendable (ClientEvent) -> Void
 
     public init(endpoint: NWEndpoint, deviceId: String, deviceName: String,
-                credentials: ClientCredentials?, options: Options = Options(),
+                credentials: ClientCredentials?, expectedFingerprint: Data? = nil, options: Options = Options(),
                 eventHandler: @escaping @Sendable (ClientEvent) -> Void) {
+        self.expectedFingerprint = expectedFingerprint
         self.endpoint = endpoint
         self.deviceId = deviceId
         self.deviceName = deviceName
@@ -123,7 +126,7 @@ public final class DeckClient: @unchecked Sendable {
 
     private func connect(to target: NWEndpoint) {
         let tls = Transport.tlsOptions()
-        let pinned = credentials?.fingerprint
+        let pinned = credentials?.fingerprint ?? expectedFingerprint
         sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { [weak self] metadata, _, complete in
             guard let self, let der = leafCertificateDER(from: metadata) else {
                 complete(false)

@@ -9,6 +9,8 @@ struct ConnectView: View {
     @State private var port = String(ZeroDeckProtocol.defaultPort)
     @State private var code = ""
     @FocusState private var codeFocused: Bool
+    @State private var showScanner = false
+    @State private var showManual = false
 
     private var connection: ConnectionManager { state.connection }
 
@@ -16,12 +18,23 @@ struct ConnectView: View {
         NavigationStack {
             Form {
                 statusSection
-                if case .pairing(let mac, let fp) = connection.phase {
+                if let link = connection.qrLink {
+                    qrProgressSection(link)
+                } else if case .pairing(let mac, let fp) = connection.phase {
                     pairingSection(mac: mac, fingerprint: fp)
                 }
-                if !connection.isConnected {
-                    discoverySection
-                    manualSection
+                if !connection.isConnected, connection.qrLink == nil {
+                    qrSection
+                    Section {
+                        DisclosureGroup("번호로 연결", isExpanded: $showManual) {
+                            Text("카메라를 쓸 수 없을 때 맥을 직접 고르고, 맥 메뉴 막대 창에 표시된 6자리 번호를 입력합니다.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    if showManual {
+                        discoverySection
+                        manualSection
+                    }
                 }
                 if connection.credentials != nil {
                     Section {
@@ -41,7 +54,10 @@ struct ConnectView: View {
         }
         .tint(.deckLit)
         .onChange(of: connection.phase) { _, phase in
-            if case .pairing = phase { code = ""; codeFocused = true }
+            if case .pairing = phase, connection.qrLink == nil { code = ""; codeFocused = true }
+        }
+        .sheet(isPresented: $showScanner) {
+            QRScannerSheet { text in connection.pair(withLinkString: text) }
         }
     }
 
@@ -67,6 +83,35 @@ struct ConnectView: View {
             if let error = connection.lastError {
                 Text(error).font(.footnote).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private var qrSection: some View {
+        Section {
+            Button {
+                showScanner = true
+            } label: {
+                Label("QR 코드로 페어링", systemImage: "qrcode.viewfinder")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+        } header: {
+            Text("맥과 페어링")
+        } footer: {
+            Text("1. 맥 메뉴 막대의 zerodeck 아이콘을 누르고 \"새 아이패드 연결\"을 누릅니다.\n2. \"QR 코드로 페어링\"을 누르고 맥에 나타난 QR 코드를 비춥니다.\n아이패드의 카메라 앱으로 QR 코드를 비춰도 됩니다.")
+        }
+    }
+
+    private func qrProgressSection(_ link: PairingLink) -> some View {
+        Section {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text("\(link.name)와 페어링하는 중입니다.")
+            }
+        } footer: {
+            Text("QR 코드에 담긴 인증서와 맥의 인증서가 같은지 확인한 뒤 연결합니다.")
         }
     }
 

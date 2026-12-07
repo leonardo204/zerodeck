@@ -18,12 +18,25 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.leonardo204.zerodeck.pair</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>zerodeck</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_zerodeck._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>맥에 표시된 페어링 QR 코드를 읽을 때만 사용합니다.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>같은 네트워크의 맥을 찾고 연결하기 위해 필요합니다.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

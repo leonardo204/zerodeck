@@ -17,6 +17,8 @@ final class AgentModel {
     var devices: [DeviceRow] = []
     var pairingCode: String?
     var pairingExpiresAt: Date?
+    /// 페어링 QR 코드 내용(번호가 바뀔 때마다 새로 만듭니다)
+    var pairingLink: PairingLink?
     var serverStatus = "시작 중"
     var accessibilityGranted = PermissionMonitor.isAccessibilityTrusted
     var allowScripts: Bool {
@@ -34,8 +36,16 @@ final class AgentModel {
         allowScripts = UserDefaults.standard.object(forKey: "allowScripts") as? Bool ?? true
         controller = AgentServerController(configStore: configStore)
         controller.onPairingCode = { [weak self] code, expires in
-            self?.pairingCode = code
-            self?.pairingExpiresAt = expires
+            guard let self else { return }
+            self.pairingCode = code
+            self.pairingExpiresAt = expires
+            self.pairingLink = code.flatMap { self.controller.pairingLink(code: $0) }
+            #if DEBUG
+            // 자동 종단 간 확인용: QR 내용을 파일로 남깁니다(디버그 빌드에서만).
+            if let path = ProcessInfo.processInfo.environment["ZD_TEST_LINK_FILE"], let link = self.pairingLink {
+                try? link.url.absoluteString.write(toFile: path, atomically: true, encoding: .utf8)
+            }
+            #endif
         }
         controller.onConnectedDevices = { [weak self] ids in
             self?.connectedIds = ids
