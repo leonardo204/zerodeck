@@ -9,7 +9,7 @@
  *   /llms.txt      AI 에이전트용 요약
  *   그 외          정적 파일(/assets/*)
  */
-import { renderLanding, renderPrivacy, SITE, APP_STORE_URL, REPO_URL, APP_NAME, APP_VERSION, CONTACT_EMAIL } from "./render";
+import { renderLanding, renderPrivacy, SITE, APP_STORE_URL, REPO_URL, APP_NAME, APP_VERSION, CONTACT_EMAIL, BREW_CMD, RELEASE_ZIP } from "./render";
 import { sendHit } from "./hit";
 
 interface Env {
@@ -94,9 +94,9 @@ function llms(): string {
 
 ## 설치
 1. 아이패드 앱 설치
-2. 맥 에이전트: brew install xcodegen, git clone ${REPO_URL}.git, scripts/install-agent.sh
-3. 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 zerodeck Agent 허용
-4. 맥 메뉴 막대 "새 아이패드 연결"의 6자리 번호를 아이패드 "맥 연결" 화면에 입력
+2. 맥 에이전트: ${BREW_CMD} (또는 ${RELEASE_ZIP})
+3. 맥 메뉴 막대 아이콘 > "새 아이패드 연결"의 QR 코드를 아이패드 앱 "QR 코드로 페어링"으로 스캔
+4. 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 zerodeck Agent 허용
 `;
 }
 

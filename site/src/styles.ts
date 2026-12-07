@@ -22,7 +22,7 @@ body{font-family:var(--font);color:var(--text);background:var(--white);line-heig
 img{max-width:100%;height:auto;display:block}
 a{color:var(--acc-dark);text-decoration:none}
 a:hover{text-decoration:underline}
-code,kbd{font-family:var(--mono);font-size:.9em}
+code,kbd{font-family:var(--mono);font-size:.9em;white-space:nowrap}
 .nw{white-space:nowrap}
 
 /* 상단 바 */
@@ -150,6 +150,15 @@ pre .c{color:#7d849b}
 .code6{font-family:var(--mono);font-size:26px;font-weight:700;letter-spacing:6px;color:var(--dark)}
 .fp{font-family:var(--mono);font-size:15px;color:var(--acc-dark);font-weight:700}
 
+/* QR 페어링 순서 */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 4px}
+.fstep{position:relative;border:1px solid var(--border);border-radius:12px;padding:16px;background:var(--surface)}
+.fstep .fn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--acc);color:#fff;
+  font-family:var(--mono);font-size:13px;font-weight:700;margin-right:8px}
+.fstep b{font-size:15px;color:var(--dark)}
+.fstep p{font-size:14px;color:var(--mid);margin-top:8px}
+.fstep .qr{width:120px;height:120px;margin-top:12px;image-rendering:pixelated;border:8px solid #fff;border-radius:8px;box-shadow:var(--shadow)}
+
 /* 표 */
 .tbl{margin-top:40px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
 .tbl table{width:100%;border-collapse:collapse;font-size:14.5px}
@@ -212,7 +221,7 @@ footer .sib .lb{font-weight:700;opacity:.7}
   .hero-grid{grid-template-columns:1fr}
   .features-grid{grid-template-columns:1fr 1fr}
   .actions{grid-template-columns:repeat(3,1fr)}
-  .compare,.sec-grid{grid-template-columns:1fr}
+  .compare,.sec-grid,.flow{grid-template-columns:1fr}
   .arch{grid-template-columns:1fr}
   .link .ln{display:none}
 }

@@ -100,7 +100,7 @@ export const HOW_SUB =
 	"아이패드 앱은 버튼을 보여 주고, 맥 에이전트가 실제 동작을 실행합니다. 두 기기는 외부 서버 없이 같은 네트워크 안에서 직접 연결합니다.";
 export const NODE_IPAD = [
 	"버튼 패널 표시와 편집",
-	"맥 자동 검색(Bonjour), IP 주소 직접 입력",
+	"QR 코드 페어링, 맥 자동 검색(Bonjour), IP 주소 직접 입력",
 	"연결이 끊기면 자동 재연결",
 ];
 export const NODE_MAC = [
@@ -110,12 +110,13 @@ export const NODE_MAC = [
 ];
 
 export const INSTALL_SUB =
-	"아이패드 앱 설치, 맥 에이전트 설치, 손쉬운 사용 권한 허용, 페어링 순서로 진행합니다. 처음 한 번만 하면 됩니다.";
+	"아이패드 앱 설치, 맥 에이전트 설치, QR 코드 페어링, 손쉬운 사용 권한 허용 순서로 진행합니다. 처음 한 번만 하면 됩니다.";
 
 export const PERMS: [string, string, string][] = [
 	["손쉬운 사용", "단축키, 글자 입력, 미디어 키, 화면 잠금, 스크린샷, 데스크톱 보기", "시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용"],
 	["자동화", "Music, Spotify 곡 정보와 앨범 표지, 다른 앱을 제어하는 AppleScript 버튼", "처음 사용할 때 macOS가 앱별로 물어봄"],
 	["로컬 네트워크", "아이패드와 맥 연결", "처음 연결할 때 아이패드와 맥에서 물어봄"],
+	["카메라(아이패드)", "페어링 QR 코드 읽기", "처음 \"QR 코드로 페어링\"을 누를 때 물어봄"],
 ];
 
 export const SIZE_SUB =
@@ -128,8 +129,8 @@ export const SECURITY: { title: string; body: string }[] = [
 		body: "맥 에이전트가 처음 실행할 때 만든 인증서로 연결을 암호화합니다. 아이패드는 처음 연결한 맥의 인증서를 기억하고, 이후 연결마다 같은 인증서인지 대조합니다.",
 	},
 	{
-		title: "6자리 번호와 인증서 확인 값",
-		body: "번호는 3분 동안만 유효하고 5회 틀리면 새로 발급합니다. 양쪽 화면의 인증서 확인 값 4자리를 눈으로 대조해 중간에서 다른 기기가 끼어드는 것을 막습니다.",
+		title: "QR 코드 페어링",
+		body: "QR 코드에 맥 인증서의 지문이 들어 있어, 아이패드는 인증서가 같은 맥에만 연결합니다. QR과 번호는 한 번만 쓸 수 있고 3분 뒤 만료되며, 번호를 5회 틀리면 새로 발급합니다.",
 	},
 	{
 		title: "기기별 연결 관리",
@@ -144,9 +145,9 @@ export const SECURITY: { title: string; body: string }[] = [
 export const SPECS: [string, string][] = [
 	["아이패드 앱", "iPadOS 18 이상, iPad · iPad Pro · iPad mini"],
 	["맥 에이전트", "macOS 15 이상, 메뉴 막대 앱(Dock 아이콘 없음)"],
-	["맥 에이전트 설치", "Xcode 27 이상, XcodeGen(설치 스크립트로 빌드)"],
+	["맥 에이전트 설치", "Homebrew 명령 한 줄, 또는 설치 파일(zip). 애플 공증을 받은 앱"],
 	["연결", "같은 와이파이, TLS 1.3, 기본 포트 52520"],
-	["필요 권한(맥)", "손쉬운 사용, 자동화, 로컬 네트워크"],
+	["필요 권한", "맥: 손쉬운 사용, 자동화, 로컬 네트워크 · 아이패드: 카메라(페어링할 때), 로컬 네트워크"],
 	["현재 버전", "1.0.0"],
 	["소스 코드", "github.com/leonardo204/zerodeck"],
 ];
@@ -154,7 +155,7 @@ export const SPECS: [string, string][] = [
 export const FAQS: { q: string; a: string }[] = [
 	{
 		q: "아이패드에서 맥이 보이지 않습니다.",
-		a: "맥에서 zerodeck Agent가 실행 중인지, 두 기기가 같은 와이파이에 있는지 확인합니다. 사내망이나 공용 와이파이는 자동 검색(Bonjour)이 막힌 경우가 많으므로 \"IP 주소로 연결\"에 맥의 IP 주소와 포트 52520을 입력합니다.",
+		a: "\"번호로 연결\"에서 맥이 보이지 않을 때의 확인 사항입니다. 맥에서 zerodeck Agent가 실행 중인지, 두 기기가 같은 와이파이에 있는지 확인합니다. 사내망이나 공용 와이파이는 자동 검색(Bonjour)이 막힌 경우가 많으므로 QR 코드로 페어링하거나 \"IP 주소로 연결\"에 맥의 IP 주소와 포트 52520을 입력합니다.",
 	},
 	{
 		q: "단축키 버튼을 눌러도 아무 일도 일어나지 않습니다.",
@@ -181,12 +182,16 @@ export const FAQS: { q: string; a: string }[] = [
 		a: "현재는 맥만 지원합니다. 맥 에이전트는 macOS 15 이상에서 동작합니다.",
 	},
 	{
-		q: "맥 에이전트를 지우려면 어떻게 합니까?",
-		a: "메뉴 막대 창에서 \"종료\"를 누른 뒤 /Applications/zerodeck Agent.app을 휴지통으로 옮깁니다. 설정과 인증서는 ~/Library/Application Support/zerodeck/ 폴더에 있으므로 함께 지우면 모든 정보가 삭제됩니다.",
+		q: "QR 코드를 비춰도 페어링되지 않습니다.",
+		a: "아이패드와 맥이 같은 와이파이에 있는지 확인합니다. QR 코드는 3분 뒤 만료되고 한 번만 쓸 수 있으므로 맥 메뉴 막대 창에서 \"새 QR 코드\"를 눌러 다시 비춥니다. 사내망처럼 기기끼리 연결이 막힌 네트워크에서는 연결되지 않습니다.",
+	},
+	{
+		q: "맥 에이전트를 업데이트하거나 지우려면 어떻게 합니까?",
+		a: "업데이트는 brew upgrade --cask zerodeck-agent, 삭제는 brew uninstall --cask zerodeck-agent로 합니다. 설정과 페어링 정보(~/Library/Application Support/zerodeck/)까지 지우려면 brew uninstall --zap --cask zerodeck-agent를 씁니다. Homebrew 없이 설치했다면 앱을 휴지통으로 옮기고 위 폴더를 지웁니다.",
 	},
 ];
 
-export const CTA_SUB = "아이패드 앱을 설치하고, 맥 에이전트를 설치한 뒤 6자리 번호로 연결합니다.";
+export const CTA_SUB = "아이패드 앱을 설치하고, 맥에서 brew 명령 한 줄로 에이전트를 설치한 뒤 QR 코드로 연결합니다.";
 
 export const PRIVACY_BODY = `
 <p>zerodeck(아이패드 앱과 맥 에이전트 zerodeck Agent)은 이용자의 개인정보를 수집하지 않습니다. 이 방침은 앱이 어떤 정보를 어디에 보관하는지 설명합니다.</p>

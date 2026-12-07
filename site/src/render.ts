@@ -12,6 +12,9 @@ export const SITE = "https://deck.zerolive.co.kr";
  */
 export const APP_STORE_URL = "";
 export const REPO_URL = "https://github.com/leonardo204/zerodeck";
+export const AGENT_VERSION = "1.0.0";
+export const RELEASE_ZIP = `${REPO_URL}/releases/download/v${AGENT_VERSION}/zerodeck-agent-${AGENT_VERSION}.zip`;
+export const BREW_CMD = "brew install --cask leonardo204/zerodeck/zerodeck-agent";
 export const CONTACT_EMAIL = "zerolive7@gmail.com";
 export const APP_NAME = "zerodeck";
 export const APP_VERSION = "1.0.0";
@@ -279,25 +282,34 @@ export function renderLanding(): string {
 
       <div class="step"><div class="num">2</div><div>
         <h3>맥 에이전트 설치</h3>
-        <p class="why">맥에서 버튼 동작을 실행하는 메뉴 막대 앱입니다. macOS 15 이상, Xcode 27 이상, XcodeGen이 필요합니다. 현재는 저장소의 설치 스크립트로 직접 빌드해 설치합니다.</p>
-<pre><span class="c"># 1) 빌드 도구 설치(처음 한 번)</span>
-brew install xcodegen
-
-<span class="c"># 2) 소스 받기</span>
-git clone https://github.com/leonardo204/zerodeck.git
-cd zerodeck
-
-<span class="c"># 3) Release 빌드 후 /Applications 에 설치하고 실행</span>
-scripts/install-agent.sh</pre>
+        <p class="why">맥에서 버튼 동작을 실행하는 메뉴 막대 앱입니다. macOS 15 이상에서 동작하고, 애플 공증을 받은 앱이라 설치 후 바로 실행됩니다. 터미널에서 Homebrew 명령 한 줄로 설치합니다.</p>
+<pre>brew install --cask leonardo204/zerodeck/zerodeck-agent</pre>
         <ul>
-          <li>설치가 끝나면 메뉴 막대에 3×3 격자 모양 아이콘 <img src="/assets/menubar.png" alt="zerodeck Agent 메뉴 막대 아이콘" width="18" height="18" style="display:inline-block;vertical-align:-3px"> 이 나타납니다.</li>
+          <li>설치가 끝나면 응용 프로그램 폴더의 zerodeck Agent를 실행합니다. 메뉴 막대에 3×3 격자 모양 아이콘 <img src="/assets/menubar.png" alt="zerodeck Agent 메뉴 막대 아이콘" width="18" height="18" style="display:inline-block;vertical-align:-3px"> 이 나타납니다.</li>
           <li>맥을 켤 때마다 자동으로 실행하려면 메뉴 막대 창에서 "로그인할 때 자동 실행"을 켭니다.</li>
-          <li>다른 애플 개발자 계정으로 빌드할 때는 <code>Config/Signing.xcconfig</code>의 <code>DEVELOPMENT_TEAM</code> 값을 본인 팀 ID로 바꿉니다.</li>
+          <li>Homebrew를 쓰지 않는다면 <a href="${RELEASE_ZIP}">설치 파일(zip)</a>을 받아 압축을 풀고 <b>zerodeck Agent</b>를 응용 프로그램 폴더로 옮깁니다.</li>
         </ul>
-        <div class="note">설치 위치를 <span class="path">/Applications</span>로 고정해야 손쉬운 사용 권한과 로그인 항목이 유지됩니다. 빌드 폴더에서 바로 실행한 앱은 권한이 따로 관리됩니다.</div>
+        <div class="note">업데이트는 <code>brew upgrade --cask zerodeck-agent</code>, 삭제는 <code>brew uninstall --cask zerodeck-agent</code>로 합니다. 설정과 페어링 정보까지 지우려면 <code>--zap</code>을 붙입니다.</div>
       </div></div>
 
       <div class="step"><div class="num">3</div><div>
+        <h3>QR 코드로 페어링</h3>
+        <p class="why">처음 한 번만 맥에 나타난 QR 코드를 아이패드로 비춥니다. 이후에는 앱을 열면 자동으로 연결합니다.</p>
+        <div class="flow">
+          <div class="fstep"><span class="fn">1</span><b>아이패드</b><p>zerodeck 앱의 "맥 연결" 화면에서 <b>QR 코드로 페어링</b>을 누릅니다.</p></div>
+          <div class="fstep"><span class="fn">2</span><b>맥</b><p>메뉴 막대의 zerodeck 아이콘을 누르고 <b>새 아이패드 연결</b>을 누릅니다. QR 코드가 3분 동안 표시됩니다.</p><img class="qr" src="/assets/qr-sample.png" width="120" height="120" alt="맥 메뉴 막대 창에 표시되는 QR 코드 예시"></div>
+          <div class="fstep"><span class="fn">3</span><b>아이패드</b><p>카메라로 QR 코드를 비추면 페어링을 마치고 버튼 화면으로 바뀝니다. 아이패드 기본 카메라 앱으로 비춰도 됩니다.</p></div>
+        </div>
+        <p class="mock-cap" style="text-align:left">그림의 QR 코드는 예시입니다.</p>
+        <ul>
+          <li>처음 연결할 때 카메라 접근, 로컬 네트워크 접근을 허용해 달라는 창이 나오면 허용합니다.</li>
+          <li>QR 코드에는 맥의 주소와 인증서 지문이 들어 있습니다. 아이패드는 인증서가 QR과 같은 맥에만 연결하므로 다른 기기가 맥으로 위장해도 연결되지 않습니다.</li>
+          <li>카메라를 쓸 수 없으면 "번호로 연결"을 펼쳐 맥을 고르고, QR 아래에 표시된 6자리 번호를 입력합니다. 이때는 양쪽 화면의 인증서 확인 값(4자리)이 같은지 확인합니다.</li>
+        </ul>
+        <div class="note warn">QR 코드와 번호는 한 번만 쓸 수 있습니다. 만료되었거나 페어링에 실패하면 맥에서 "새 QR 코드"를 눌러 다시 비춥니다.</div>
+      </div></div>
+
+      <div class="step"><div class="num">4</div><div>
         <h3>손쉬운 사용 권한 허용</h3>
         <p class="why">단축키, 글자 입력, 미디어 키처럼 키 입력을 보내는 버튼은 macOS의 손쉬운 사용 권한이 있어야 실행됩니다. 앱 실행, 웹 주소 열기, 볼륨 조절은 이 권한 없이도 동작합니다.</p>
         <ol>
@@ -312,23 +324,6 @@ scripts/install-agent.sh</pre>
           </tbody>
         </table></div>
         <div class="note">권한이 없는 버튼은 실행하지 않고, 아이패드 화면에 원인을 표시합니다. 손쉬운 사용 권한이 꺼져 있으면 아이패드 화면 위쪽에 안내가 나옵니다.</div>
-      </div></div>
-
-      <div class="step"><div class="num">4</div><div>
-        <h3>아이패드와 맥 페어링</h3>
-        <p class="why">처음 한 번만 6자리 번호로 연결합니다. 이후에는 앱을 열면 자동으로 연결합니다.</p>
-        <ol>
-          <li>맥 메뉴 막대의 zerodeck 아이콘을 누르고 "새 아이패드 연결"을 누릅니다. 6자리 번호가 3분 동안 표시됩니다.</li>
-          <li>아이패드 앱의 "맥 연결" 화면에서 목록에 나온 맥을 누릅니다.<span class="sub">맥이 보이지 않으면 "IP 주소로 연결"에 맥의 IP 주소와 포트(기본 52520)를 입력합니다. 사내망이나 공용 와이파이는 자동 검색이 막혀 있는 경우가 많습니다.</span></li>
-          <li>맥에 표시된 번호를 입력합니다.</li>
-          <li>아이패드와 맥에 표시된 인증서 확인 값(4자리)이 같은지 확인합니다.</li>
-          <li>로컬 네트워크 접근을 허용해 달라는 창이 나오면 아이패드와 맥 모두 허용합니다.</li>
-        </ol>
-        <div class="pair">
-          <div class="box"><b>맥 메뉴 막대 창(예시)</b><span class="code6">482 913</span><br><span style="font-size:13px;color:var(--mid)">남은 시간 2:41 · 인증서 확인 값 <span class="fp">7C2A</span></span></div>
-          <div class="box"><b>아이패드 "맥 연결" 화면(예시)</b><span style="font-size:14.5px">번호 입력 후 인증서 확인 값 <span class="fp">7C2A</span> 표시</span><br><span style="font-size:13px;color:var(--mid)">두 값이 같으면 연결을 마칩니다.</span></div>
-        </div>
-        <div class="note warn">번호를 5회 틀리면 맥이 새 번호를 발급합니다. 맥에서 기기별 "해제"를 누르면 그 아이패드는 다시 페어링해야 연결할 수 있습니다.</div>
       </div></div>
     </div>
   </div>
@@ -394,7 +389,7 @@ scripts/install-agent.sh</pre>
     <img src="/assets/icon.png" alt="zerodeck 앱 아이콘" width="88" height="88">
     <h2 class="section-title">책상 위 아이패드를 맥 버튼 패널로</h2>
     <p class="section-sub">${esc(C.CTA_SUB)}</p>
-    <div class="btn-row">${appStoreButton()}<a class="btn" href="${REPO_URL}" target="_blank" rel="noopener">GitHub 저장소</a></div>
+    <div class="btn-row">${appStoreButton()}<a class="btn" href="#install">맥 에이전트 설치 가이드</a></div>
     ${appStoreNote()}
   </div>
 </section>
