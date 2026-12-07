@@ -1,0 +1,127 @@
+import Foundation
+
+public enum DeckItem: Codable, Equatable, Identifiable, Sendable {
+    case button(DeckButton)
+    case folder(Folder)
+    case spacer(id: UUID)
+
+    public var id: UUID {
+        switch self {
+        case .button(let b): b.id
+        case .folder(let f): f.id
+        case .spacer(let id): id
+        }
+    }
+
+    public var isSpacer: Bool {
+        if case .spacer = self { return true }
+        return false
+    }
+
+    public static func newSpacer() -> DeckItem { .spacer(id: UUID()) }
+}
+
+public struct DeckButton: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var icon: Icon
+    public var style: ButtonStyle
+    public var action: Action
+    public var stateBinding: StateBinding?
+
+    public init(id: UUID = UUID(), title: String, icon: Icon = .none,
+                style: ButtonStyle = ButtonStyle(), action: Action,
+                stateBinding: StateBinding? = nil) {
+        self.id = id
+        self.title = title
+        self.icon = icon
+        self.style = style
+        self.action = action
+        self.stateBinding = stateBinding
+    }
+}
+
+/// 폴더는 1단계까지만 허용합니다. 폴더 안의 폴더는 검증에서 거절합니다.
+public struct Folder: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var icon: Icon
+    public var style: ButtonStyle
+    public var items: [DeckItem]
+
+    public init(id: UUID = UUID(), title: String, icon: Icon = .symbol("folder.fill"),
+                style: ButtonStyle = ButtonStyle(), items: [DeckItem]) {
+        self.id = id
+        self.title = title
+        self.icon = icon
+        self.style = style
+        self.items = items
+    }
+}
+
+public enum Icon: Codable, Equatable, Sendable {
+    case none
+    /// SF Symbols 이름
+    case symbol(String)
+    /// 맥 앱 아이콘(맥 에이전트가 PNG로 만들어 보냄)
+    case appIcon(bundleId: String)
+    /// 사용자 이미지(SHA-256 해시, 소문자 16진수)
+    case image(sha256: String)
+}
+
+public struct ButtonStyle: Codable, Equatable, Sendable {
+    /// `Palette.colors` 번호
+    public var colorIndex: Int
+
+    public init(colorIndex: Int = 0) {
+        self.colorIndex = colorIndex
+    }
+}
+
+public enum StateBinding: Codable, Equatable, Sendable {
+    case muted
+    case playing
+    case appRunning(bundleId: String)
+}
+
+/// 버튼 배경색 팔레트 12종(어두운 배경 기준)
+public enum Palette {
+    public static let colors: [UInt32] = [
+        0x2C2C34, // 회색
+        0x27306B, // 남색
+        0x1E5BD8, // 파랑
+        0x14B8A6, // 청록
+        0x22A35A, // 초록
+        0xE0A82E, // 노랑
+        0xF07A2B, // 주황
+        0xE5484D, // 빨강
+        0xD6409F, // 분홍
+        0x7C5CFF, // 보라
+        0x8A5A3C, // 갈색
+        0x111114  // 검정
+    ]
+    public static let names = ["회색", "남색", "파랑", "청록", "초록", "노랑",
+                               "주황", "빨강", "분홍", "보라", "갈색", "검정"]
+    public static let litAccent: UInt32 = 0x2EE6C5
+    public static let appBackground: UInt32 = 0x0E0F14
+
+    public static func color(at index: Int) -> UInt32 {
+        colors[((index % colors.count) + colors.count) % colors.count]
+    }
+
+    /// 상대 밝기(0~1). 글자색을 흰색/검정 중에서 고를 때 씁니다.
+    public static func luminance(_ rgb: UInt32) -> Double {
+        func channel(_ v: UInt32) -> Double {
+            let c = Double(v) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let r = channel((rgb >> 16) & 0xFF), g = channel((rgb >> 8) & 0xFF), b = channel(rgb & 0xFF)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /// 흰 글자와 검정 글자 중 명암비(WCAG 기준)가 더 높은 쪽을 고릅니다.
+    public static func prefersDarkText(on rgb: UInt32) -> Bool {
+        let l = luminance(rgb)
+        return (l + 0.05) / 0.05 > 1.05 / (l + 0.05)
+    }
+}

@@ -1,0 +1,91 @@
+import SwiftUI
+import ZeroDeckKit
+
+struct StatusMenuView: View {
+    @Environment(AgentModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("zerodeck Agent").font(.headline)
+                    Text(model.connectedCount > 0 ? "아이패드 \(model.connectedCount)대 연결됨" : "아이패드 연결 대기 중")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("권한").font(.subheadline.weight(.semibold))
+                HStack {
+                    Image(systemName: model.accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(model.accessibilityGranted ? .green : .orange)
+                    Text("손쉬운 사용")
+                    Spacer()
+                    if !model.accessibilityGranted {
+                        Button("허용하기") { model.requestAccessibility() }
+                    }
+                }
+                if !model.accessibilityGranted {
+                    Text("단축키와 글자 입력 버튼을 쓰려면 시스템 설정에서 zerodeck Agent를 허용해 주세요.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("시스템 설정 열기") { model.openAccessibilitySettings() }
+                        .buttonStyle(.link)
+                }
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("페어링").font(.subheadline.weight(.semibold))
+                if let code = model.pairingCode {
+                    Text(code.chunked())
+                        .font(.system(size: 28, weight: .bold, design: .monospaced))
+                    Text("아이패드에서 이 번호를 입력하세요. 3분간 유효합니다.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Button("새 아이패드 연결") { model.showPairingCode() }
+                }
+                if model.devices.isEmpty {
+                    Text("페어링된 기기가 없습니다.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(model.devices) { device in
+                        HStack {
+                            Circle().fill(device.connected ? .green : .gray).frame(width: 7, height: 7)
+                            Text(device.name)
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
+            Toggle("스크립트 동작 허용(AppleScript, 셸)", isOn: $model.allowScripts)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+            HStack {
+                Text("설정 버전 \(model.configStore.currentVersion)")
+                    .font(.caption2).foregroundStyle(.tertiary)
+                Spacer()
+                Button("종료") { NSApp.terminate(nil) }
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+        .onAppear { model.refreshPermissions() }
+    }
+}
+
+private extension String {
+    /// 123456 → 123 456
+    func chunked() -> String {
+        guard count == 6 else { return self }
+        return String(prefix(3)) + " " + String(suffix(3))
+    }
+}

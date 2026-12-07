@@ -1,0 +1,245 @@
+import Foundation
+
+public struct HelloPayload: Codable, Equatable, Sendable {
+    public var agentId: String
+    public var name: String
+    public var serverNonce: String
+    public var protocolVersion: Int
+
+    public init(agentId: String, name: String, serverNonce: String, protocolVersion: Int = ZeroDeckProtocol.version) {
+        self.agentId = agentId
+        self.name = name
+        self.serverNonce = serverNonce
+        self.protocolVersion = protocolVersion
+    }
+}
+
+public struct PairRequestPayload: Codable, Equatable, Sendable {
+    public var deviceId: String
+    public var deviceName: String
+    public var clientNonce: String
+    /// Base64 HMAC-SHA256 (PairingProof 참고)
+    public var proof: String
+
+    public init(deviceId: String, deviceName: String, clientNonce: String, proof: String) {
+        self.deviceId = deviceId
+        self.deviceName = deviceName
+        self.clientNonce = clientNonce
+        self.proof = proof
+    }
+}
+
+public struct PairAcceptPayload: Codable, Equatable, Sendable {
+    public var token: String
+    public init(token: String) { self.token = token }
+}
+
+public struct PairRejectPayload: Codable, Equatable, Sendable {
+    public var code: ErrorCode
+    public var remainingAttempts: Int
+    public init(code: ErrorCode, remainingAttempts: Int) {
+        self.code = code
+        self.remainingAttempts = remainingAttempts
+    }
+}
+
+public struct AuthPayload: Codable, Equatable, Sendable {
+    public var deviceId: String
+    public var token: String
+    public init(deviceId: String, token: String) {
+        self.deviceId = deviceId
+        self.token = token
+    }
+}
+
+public struct FrontApp: Codable, Equatable, Sendable {
+    public var bundleId: String
+    public var name: String
+    public init(bundleId: String, name: String) {
+        self.bundleId = bundleId
+        self.name = name
+    }
+}
+
+public struct AuthOkPayload: Codable, Equatable, Sendable {
+    public var configVersion: Int
+    public var frontApp: FrontApp?
+    public var muted: Bool?
+    public var volume: Int?
+
+    public init(configVersion: Int, frontApp: FrontApp?, muted: Bool? = nil, volume: Int? = nil) {
+        self.configVersion = configVersion
+        self.frontApp = frontApp
+        self.muted = muted
+        self.volume = volume
+    }
+}
+
+public enum AuthFailReason: String, Codable, Sendable {
+    /// 맥에서 페어링 해제
+    case revoked
+    /// 모르는 기기
+    case unknownDevice = "unknown_device"
+    /// 맥에서 인증서를 다시 만듦
+    case identityReset = "identity_reset"
+}
+
+public struct AuthFailPayload: Codable, Equatable, Sendable {
+    public var reason: AuthFailReason
+    public init(reason: AuthFailReason) { self.reason = reason }
+}
+
+public struct ConfigSavePayload: Codable, Equatable, Sendable {
+    public var baseVersion: Int
+    public var config: DeckConfig
+    public init(baseVersion: Int, config: DeckConfig) {
+        self.baseVersion = baseVersion
+        self.config = config
+    }
+}
+
+public struct ConfigVersionPayload: Codable, Equatable, Sendable {
+    public var version: Int
+    public init(version: Int) { self.version = version }
+}
+
+public struct HashListPayload: Codable, Equatable, Sendable {
+    public var sha256: [String]
+    public init(sha256: [String]) { self.sha256 = sha256 }
+}
+
+public struct AppIconInfoPayload: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
+        public var bundleId: String
+        public var sha256: String
+        public init(bundleId: String, sha256: String) {
+            self.bundleId = bundleId
+            self.sha256 = sha256
+        }
+    }
+    public var items: [Item]
+    public init(items: [Item]) { self.items = items }
+}
+
+public struct ActionRunPayload: Codable, Equatable, Sendable {
+    public var buttonId: UUID?
+    public var action: Action
+    public init(buttonId: UUID?, action: Action) {
+        self.buttonId = buttonId
+        self.action = action
+    }
+}
+
+public struct ActionResultPayload: Codable, Equatable, Sendable {
+    public var ok: Bool
+    public var errorCode: ErrorCode?
+    public var message: String?
+    public var elapsedMs: Int
+
+    public init(ok: Bool, errorCode: ErrorCode? = nil, message: String? = nil, elapsedMs: Int) {
+        self.ok = ok
+        self.errorCode = errorCode
+        self.message = message
+        self.elapsedMs = elapsedMs
+    }
+}
+
+public struct NowPlayingPayload: Codable, Equatable, Sendable {
+    public var source: String
+    public var title: String
+    public var artist: String
+    public var album: String?
+    public var isPlaying: Bool
+    public var artworkSha256: String?
+
+    public init(source: String, title: String, artist: String, album: String? = nil,
+                isPlaying: Bool, artworkSha256: String? = nil) {
+        self.source = source
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.isPlaying = isPlaying
+        self.artworkSha256 = artworkSha256
+    }
+}
+
+public struct SystemStatsPayload: Codable, Equatable, Sendable {
+    public var cpu: Double
+    public var memUsed: UInt64
+    public var memTotal: UInt64
+    public var netIn: UInt64
+    public var netOut: UInt64
+
+    public init(cpu: Double, memUsed: UInt64, memTotal: UInt64, netIn: UInt64, netOut: UInt64) {
+        self.cpu = cpu
+        self.memUsed = memUsed
+        self.memTotal = memTotal
+        self.netIn = netIn
+        self.netOut = netOut
+    }
+}
+
+public struct SubscribePayload: Codable, Equatable, Sendable {
+    public var system: Bool
+    public var nowPlaying: Bool
+    public init(system: Bool, nowPlaying: Bool) {
+        self.system = system
+        self.nowPlaying = nowPlaying
+    }
+}
+
+public struct PermissionsPayload: Codable, Equatable, Sendable {
+    public var accessibility: Bool
+    /// 앱 이름 → 허용 여부(확인한 앱만)
+    public var automation: [String: Bool]
+    public init(accessibility: Bool, automation: [String: Bool] = [:]) {
+        self.accessibility = accessibility
+        self.automation = automation
+    }
+}
+
+public struct ErrorPayload: Codable, Equatable, Sendable {
+    public var code: ErrorCode
+    public var message: String?
+    public init(code: ErrorCode, message: String? = nil) {
+        self.code = code
+        self.message = message
+    }
+}
+
+public enum ErrorCode: String, Codable, CaseIterable, Sendable {
+    case unauthorized = "E_UNAUTHORIZED"
+    case auth = "E_AUTH"
+    case pairCode = "E_PAIR_CODE"
+    case pairLocked = "E_PAIR_LOCKED"
+    case conflict = "E_CONFLICT"
+    case busy = "E_BUSY"
+    case permissionAccessibility = "E_PERMISSION_ACCESSIBILITY"
+    case permissionAutomation = "E_PERMISSION_AUTOMATION"
+    case permission = "E_PERMISSION"
+    case appNotFound = "E_APP_NOT_FOUND"
+    case activateTimeout = "E_ACTIVATE_TIMEOUT"
+    case timeout = "E_TIMEOUT"
+    case script = "E_SCRIPT"
+    case invalid = "E_INVALID"
+
+    /// 아이패드 화면에 보여 줄 안내 문구
+    public var userMessage: String {
+        switch self {
+        case .unauthorized: "인증되지 않은 요청입니다."
+        case .auth: "인증에 실패했습니다. 다시 페어링해 주세요."
+        case .pairCode: "페어링 번호가 맞지 않습니다."
+        case .pairLocked: "페어링 번호를 5회 잘못 입력해 새 번호를 발급했습니다."
+        case .conflict: "다른 기기에서 먼저 저장했습니다. 최신 설정을 다시 불러옵니다."
+        case .busy: "맥이 이전 동작을 처리하고 있습니다. 잠시 후 다시 눌러 주세요."
+        case .permissionAccessibility: "맥에서 손쉬운 사용 권한이 필요합니다."
+        case .permissionAutomation: "맥에서 자동화 권한이 필요합니다."
+        case .permission: "맥에서 스크립트 동작 허용이 꺼져 있습니다."
+        case .appNotFound: "대상 앱을 찾지 못했습니다."
+        case .activateTimeout: "대상 앱이 앞으로 오지 않아 키를 보내지 않았습니다."
+        case .timeout: "제한 시간 안에 끝나지 않았습니다."
+        case .script: "스크립트 실행 중 오류가 났습니다."
+        case .invalid: "동작 설정이 올바르지 않습니다."
+        }
+    }
+}

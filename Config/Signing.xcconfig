@@ -1,0 +1,4 @@
+// 서명 설정. 개발 기간 내내 같은 팀과 인증서로 서명해 손쉬운 사용 권한이 초기화되지 않게 합니다.
+// 다른 팀으로 빌드할 때는 이 값만 바꿉니다.
+DEVELOPMENT_TEAM = XU8HS9JUTS
+CODE_SIGN_STYLE = Automatic
