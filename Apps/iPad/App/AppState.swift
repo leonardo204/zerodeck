@@ -102,8 +102,11 @@ final class AppState {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("assets", isDirectory: true))
     @ObservationIgnored private let imageCache = NSCache<NSString, UIImage>()
     /// 맥 앱 번들 식별자 → 아이콘 이미지 해시
+    /// 맥 앱 아이콘 번들 ID → 이미지 해시. 아이콘 형식이 바뀌면 키 이름을 바꿔 한 번 다시 받습니다.
+    /// v2: 맥 에이전트 1.0.7부터 여백 없는 512px 아이콘(예전 128px 아이콘은 버튼 안에서 작게 보임)
+    static let appIconHashesKey = "appIconHashes.v2"
     private(set) var appIconHashes: [String: String] =
-        (UserDefaults.standard.dictionary(forKey: "appIconHashes") as? [String: String]) ?? [:]
+        (UserDefaults.standard.dictionary(forKey: AppState.appIconHashesKey) as? [String: String]) ?? [:]
 
     init(config: DeckConfig = ConfigCache.load() ?? DefaultConfig.make()) {
         self.config = config
@@ -265,7 +268,7 @@ final class AppState {
            let reply = try? await connection.request(.appIconGet, AppIconGetPayload(bundleIds: unknownApps.sorted()),
                                                      expecting: AppIconInfoPayload.self) {
             for item in reply.payload.items { appIconHashes[item.bundleId] = item.sha256 }
-            UserDefaults.standard.set(appIconHashes, forKey: "appIconHashes")
+            UserDefaults.standard.set(appIconHashes, forKey: Self.appIconHashesKey)
         }
         for id in bundleIds { if let sha = appIconHashes[id] { hashes.insert(sha) } }
         if let art = nowPlaying?.artworkSha256 { hashes.insert(art) }

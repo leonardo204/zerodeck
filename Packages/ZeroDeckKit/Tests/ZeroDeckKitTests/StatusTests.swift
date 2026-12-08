@@ -91,8 +91,8 @@ struct StatusTests {
         let edge = try #require(rep.colorAt(x: 2, y: 256))
         #expect(edge.alphaComponent > 0.7)
         if let dir = ProcessInfo.processInfo.environment["ZD_ICON_DUMP"] {
-            for id in ["com.apple.finder", "com.apple.Safari", "com.kakao.KakaoTalkMac", "com.microsoft.Outlook",
-                       "com.google.Chrome", "com.microsoft.VSCode", "com.apple.dt.Xcode", "com.googlecode.iterm2"] {
+            let listed = (try? String(contentsOfFile: dir + "/ids.txt", encoding: .utf8))?.split(separator: "\n").map(String.init)
+            for id in listed ?? ["com.apple.finder", "com.apple.Safari", "com.kakao.KakaoTalkMac", "com.microsoft.Outlook"] {
                 if let d = AppIconRenderer.png(forBundleId: id) {
                     print("ICON", id, d.count)
                     try d.write(to: URL(fileURLWithPath: dir).appendingPathComponent(id + ".png"))
