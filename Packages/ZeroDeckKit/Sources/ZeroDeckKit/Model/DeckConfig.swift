@@ -195,7 +195,7 @@ public struct StatusDisplayConfig: Codable, Equatable, Sendable {
     public var items: [StatusItemEntry]
 
     public init(revision: Int = 1,
-                size: StatusDisplaySize = .small,
+                size: StatusDisplaySize = .large,
                 items: [StatusItemEntry] = StatusItemKind.defaultEntries) {
         self.revision = revision
         self.size = size

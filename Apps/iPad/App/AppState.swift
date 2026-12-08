@@ -88,9 +88,21 @@ final class AppState {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(statEntries), forKey: "statEntries") }
     }
     var showStatEditor = false
-    /// 맥 상태 표시줄 크기(작은 아이콘, 큰 아이콘). 기본은 작은 아이콘(8개가 한 줄)
-    var statSize: StatSize = StatSize(rawValue: UserDefaults.standard.string(forKey: "statSize") ?? "") ?? .small {
+    /// 맥 상태 표시줄 크기(작은 아이콘, 큰 아이콘)
+    /// 기본은 큰 아이콘. 예전 기본값(작은 아이콘)으로 저장된 값은 한 번만 큰 아이콘으로 바꾸고, 그 뒤 사용자가 고른 값은 유지합니다.
+    var statSize: StatSize = AppState.initialStatSize() {
         didSet { UserDefaults.standard.set(statSize.rawValue, forKey: "statSize") }
+    }
+
+    static func initialStatSize() -> StatSize {
+        let d = UserDefaults.standard
+        let key = "statSize.defaultLarge.v1"
+        if !d.bool(forKey: key) {
+            d.set(true, forKey: key)
+            d.set(StatSize.large.rawValue, forKey: "statSize")
+            return .large
+        }
+        return StatSize(rawValue: d.string(forKey: "statSize") ?? "") ?? .large
     }
 
     func moveStat(at index: Int, by delta: Int) {
@@ -102,7 +114,7 @@ final class AppState {
     func openStatEditor() { showStatEditor = true }
 
     /// 맨 위 "현재 앱" 탭을 보고 있는지
-    var showingCurrent = false
+    var showingCurrent = true  // 앱을 열면 "현재 앱" 탭부터 보여 줍니다.
     /// 맥이 보낸 최신 이용 점수
     var usage: UsagePayload?
     /// 화면에 반영한 이용 점수. 보는 도중 버튼이 움직이지 않도록 탭을 고를 때만 바꿉니다.
