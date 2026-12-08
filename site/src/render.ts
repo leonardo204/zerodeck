@@ -120,6 +120,8 @@ function heroDeck(): string {
 		const art = k.g
 			? `<svg class="app" viewBox="0 0 40 40" aria-hidden="true">${GLYPH[k.g]}</svg>`
 			: `<svg class="sys" viewBox="0 0 40 40" aria-hidden="true">${SYS[k.sys!]}</svg>`;
+		// 앱 버튼은 아이패드 앱처럼 아이콘이 버튼 전체를 채우고 이름을 표시하지 않습니다(이름은 그림 설명에 있음).
+		if (k.g) return `<div class="dk dk-app">${art}</div>`;
 		return `<div class="dk${k.lit ? " lit" : ""}">${art}<b>${esc(k.t)}</b></div>`;
 	};
 	return `<div class="hero-deck">

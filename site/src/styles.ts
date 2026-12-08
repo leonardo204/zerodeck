@@ -89,6 +89,8 @@ code,kbd{font-family:var(--mono);font-size:.9em;white-space:nowrap}
   box-shadow:0 5px 0 #33366A,inset 0 1px 0 rgba(255,255,255,.18);color:#fff;text-align:center;padding:6px 4px;min-width:0}
 .dk .app{width:56%;height:auto;border-radius:22%;box-shadow:0 2px 6px rgba(0,0,0,.28)}
 .dk .sys{width:50%;height:auto;color:#fff}
+.dk.dk-app{padding:0;overflow:hidden;background:none;border-color:rgba(255,255,255,.18)}
+.dk.dk-app .app{width:100%;height:100%;border-radius:0;box-shadow:none;display:block}
 .dk b{font-size:13px;font-weight:700;line-height:1.2;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dk span{font-size:12px;color:rgba(255,255,255,.72);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dk.lit{background:linear-gradient(180deg,#5BF5DA 0%,#2EE6C5 45%,#14B8A6 100%);border-color:rgba(255,255,255,.5);
