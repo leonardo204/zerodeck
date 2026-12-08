@@ -5,20 +5,20 @@ import ZeroDeckKit
 struct StatsStrip: View {
     @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
+    @State private var width: Double = 1000
 
     var body: some View {
         let s = state.systemStats
         let cards = state.statEntries.filter(\.on).compactMap { e in e.item.value(s).map { (e.item, $0) } }
-        Group {
-            if cards.count <= 5 {
-                HStack(spacing: 10) { ForEach(cards, id: \.0) { card($0.0, $0.1) } }
-            } else {
-                // 항목이 많으면 옆으로 밀어 봅니다.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) { ForEach(cards, id: \.0) { card($0.0, $0.1).frame(width: 168) } }
-                }
-            }
+        // 옆으로 밀지 않고 모든 항목을 한 번에 보여 줍니다. 5개를 넘으면 두 줄로 나누고,
+        // 좁은 화면에서는 칸 너비(최소 140pt)에 맞춰 줄 수를 늘립니다.
+        let wanted = cards.count <= 5 ? max(cards.count, 1) : Int((Double(cards.count) / 2).rounded(.up))
+        let fit = max(1, Int((width + 10) / 150))
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: max(1, min(wanted, fit)))
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(cards, id: \.0) { card($0.0, $0.1) }
         }
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(deck.panel)
         .contextMenu {
@@ -43,9 +43,10 @@ struct StatCard: View {
             Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.system(.callout, design: .rounded).weight(.semibold).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.7)
-            if let fraction {
-                ProgressView(value: min(max(fraction, 0), 1)).tint(fraction > 0.85 ? .orange : deck.accent)
-            }
+            // 막대가 없는 항목도 같은 높이를 차지해 줄이 가지런히 맞도록 자리를 둡니다.
+            ProgressView(value: min(max(fraction ?? 0, 0), 1)).tint((fraction ?? 0) > 0.85 ? .orange : deck.accent)
+                .opacity(fraction == nil ? 0 : 1)
+                .accessibilityHidden(fraction == nil)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

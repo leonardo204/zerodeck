@@ -218,6 +218,11 @@ final class AppState {
                 try? await Task.sleep(for: .seconds(1.5))
                 self.beginLayoutEditing()
             }
+        case "stats8":
+            // 맥 상태 항목 8개를 모두 켠 화면(자동 확인용)
+            cancelEditing()
+            statEntries = StatItem.allCases.map { StatEntry(item: $0, on: true) }
+            showStats = true
         case "current":
             cancelEditing()
             selectCurrent()

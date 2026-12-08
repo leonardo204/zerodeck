@@ -144,7 +144,7 @@ struct StatItemsEditor: View {
                     }
                 }
             } footer: {
-                Text("켠 항목이 위쪽 맥 상태 표시줄에 이 순서대로 보입니다. 항목이 많으면 옆으로 밀어 봅니다. 온도와 팬 속도는 Apple Silicon 맥에서 공개된 방법으로 읽을 수 없어 넣지 않았습니다.")
+                Text("켠 항목이 위쪽 맥 상태 표시줄에 이 순서대로 보입니다. 항목이 5개를 넘으면 두 줄로 나눠 모두 보입니다. 온도와 팬 속도는 Apple Silicon 맥에서 공개된 방법으로 읽을 수 없어 넣지 않았습니다.")
             }
             Section {
                 Button("처음 설정으로 되돌리기") { state.statEntries = StatItem.defaultEntries }
