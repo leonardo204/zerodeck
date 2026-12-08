@@ -72,3 +72,30 @@ struct UsageTests {
         #expect(Personalizer.stableId("x") == Personalizer.stableId("x"))
     }
 }
+
+@Suite("빈칸 채우기")
+struct FillTests {
+    func app(_ id: String) -> DeckItem { .button(DeckButton(title: id, action: .appOpen(bundleId: id))) }
+
+    @Test("빈칸과 남은 자리를 이용 점수 순으로 채우고, 부족하면 기본 앱으로 채움")
+    func fill() {
+        let usage = UsagePayload(apps: [AppUsage(bundleId: "x", name: "X", score: 5, lastUsed: Date()),
+                                        AppUsage(bundleId: "a", name: "A", score: 3, lastUsed: Date())])
+        let config = DefaultConfig.make()
+        let candidates = Personalizer.fillCandidates(config: config, usage: usage)
+        #expect(candidates.first?.bundleId == "x")
+        let items = [app("a"), .spacer(id: UUID()), app("b")]
+        let out = Personalizer.fill(items, to: 6, candidates: candidates)
+        #expect(out.count == 6)
+        #expect(!out.contains { $0.isSpacer })
+        #expect(Personalizer.appBundleId(out[1]) == "x")         // 빈칸 자리에 점수 1위(이미 있는 a는 제외)
+        #expect(Set(out.compactMap(Personalizer.appBundleId)).count == 6)   // 중복 없음
+    }
+
+    @Test("앱 바로가기가 절반 이상인 페이지만 채움")
+    func appPage() {
+        let other = DeckItem.button(DeckButton(title: "x", action: .media(.next)))
+        #expect(Personalizer.isAppPage([app("a"), app("b"), other]))
+        #expect(!Personalizer.isAppPage([app("a"), other, other]))
+    }
+}

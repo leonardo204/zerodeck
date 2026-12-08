@@ -277,6 +277,8 @@ final class AppState {
         }
         for profile in config.profiles { for page in profile.pages { visit(page.items) } }
         visit(currentItems)
+        // 빈칸 채우기에 쓸 수 있는 앱 아이콘도 미리 받습니다(앞쪽 30개).
+        for app in fillCandidates.prefix(30) { bundleIds.insert(app.bundleId) }
         if let id = frontApp?.bundleId { bundleIds.insert(id) }
         let unknownApps = bundleIds.filter { id in appIconHashes[id].map { !assets.contains($0) } ?? true }
         if !unknownApps.isEmpty,
@@ -393,6 +395,20 @@ final class AppState {
     var currentItems: [DeckItem] {
         Personalizer.currentItems(config: config, frontBundleId: frontApp?.bundleId,
                                   usage: personalize ? appliedUsage : nil, personalize: personalize)
+    }
+
+    /// 빈칸을 앱으로 채울 화면인지: 편집 중이 아니고, "현재 앱" 탭이거나 앱 바로가기 위주 페이지
+    func fillsEmptySlots(_ items: [DeckItem]) -> Bool {
+        guard personalize, !isEditing, openFolderId == nil else { return false }
+        return showingCurrent || Personalizer.isAppPage(items)
+    }
+
+    /// 빈칸 채울 후보(이용 점수 순, 설정의 앱, 맥 기본 앱)
+    var fillCandidates: [(bundleId: String, name: String)] {
+        let all = Personalizer.fillCandidates(config: config, usage: appliedUsage)
+        // "현재 앱" 탭에서는 지금 앞에 있는 앱 자신은 넣지 않습니다.
+        guard showingCurrent, let front = frontApp?.bundleId else { return all }
+        return all.filter { $0.bundleId != front }
     }
 
     func selectCurrent() {

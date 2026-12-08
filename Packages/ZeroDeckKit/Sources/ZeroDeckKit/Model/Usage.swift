@@ -263,3 +263,66 @@ public enum Personalizer {
                            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 }
+
+// MARK: 빈칸 채우기
+
+extension Personalizer {
+    /// 맥에 늘 들어 있는 기본 앱(이용 기록이 적을 때 빈칸을 채움)
+    public static let builtInApps: [(bundleId: String, name: String)] = [
+        ("com.apple.Safari", "Safari"), ("com.apple.finder", "Finder"), ("com.apple.Notes", "메모"),
+        ("com.apple.iCal", "캘린더"), ("com.apple.MobileSMS", "메시지"), ("com.apple.mail", "메일"),
+        ("com.apple.Photos", "사진"), ("com.apple.Music", "음악"), ("com.apple.systempreferences", "시스템 설정"),
+        ("com.apple.AppStore", "App Store"), ("com.apple.Preview", "미리보기"), ("com.apple.TextEdit", "텍스트 편집기"),
+        ("com.apple.calculator", "계산기"), ("com.apple.Terminal", "터미널"), ("com.apple.reminders", "미리 알림"),
+        ("com.apple.FaceTime", "FaceTime"),
+    ]
+
+    /// 앱 바로가기가 절반 이상인 페이지는 빈칸을 앱으로 채웁니다(시스템, 미디어처럼 기능 버튼 페이지는 그대로).
+    public static func isAppPage(_ items: [DeckItem]) -> Bool {
+        let buttons = items.filter { if case .button = $0 { true } else { false } }
+        guard !buttons.isEmpty else { return false }
+        return buttons.filter { appBundleId($0) != nil }.count * 2 >= buttons.count
+    }
+
+    /// 채울 후보: 이용 점수 순 앱, 설정에 있는 앱 바로가기, 기본 앱 순서(중복 제외)
+    public static func fillCandidates(config: DeckConfig, usage: UsagePayload?) -> [(bundleId: String, name: String)] {
+        var seen = Set<String>()
+        var result: [(String, String)] = []
+        func add(_ id: String, _ name: String) {
+            guard id != ActionTarget.defaultBrowser, !UsageTracker.excluded.contains(id), seen.insert(id).inserted else { return }
+            result.append((id, name))
+        }
+        for app in usage?.apps ?? [] { add(app.bundleId, app.name) }
+        func visit(_ items: [DeckItem]) {
+            for item in items {
+                switch item {
+                case .button(let b): if let id = appBundleId(item) { add(id, b.title) }
+                case .folder(let f): visit(f.items)
+                case .spacer: break
+                }
+            }
+        }
+        for profile in config.profiles { for page in profile.pages { visit(page.items) } }
+        for app in builtInApps { add(app.bundleId, app.name) }
+        return result
+    }
+
+    /// 빈칸(빈칸 항목과 마지막 화면의 남은 자리)을 후보 앱으로 채워 항목 수를 target에 맞춥니다.
+    public static func fill(_ items: [DeckItem], to target: Int,
+                            candidates: [(bundleId: String, name: String)]) -> [DeckItem] {
+        let present = Set(items.compactMap(appBundleId))
+        var pool = candidates.filter { !present.contains($0.bundleId) }.makeIterator()
+        func next() -> DeckItem? {
+            guard let app = pool.next() else { return nil }
+            return .button(DeckButton(id: stableId("fill:" + app.bundleId), title: app.name,
+                                      icon: .appIcon(bundleId: app.bundleId), style: ButtonStyle(colorIndex: 0),
+                                      action: .appOpen(bundleId: app.bundleId)))
+        }
+        var result = items.map { item -> DeckItem in
+            if item.isSpacer, let filled = next() { return filled }
+            return item
+        }
+        while result.count < target, let filled = next() { result.append(filled) }
+        return result
+    }
+}
