@@ -1,0 +1,265 @@
+import CryptoKit
+import Foundation
+
+// MARK: 이용 패턴(개인화)
+//
+// 맥 에이전트가 이 맥 안에서만 모으고 저장합니다. 외부로 보내지 않고, 연결된 아이패드에만 점수를 알립니다.
+// 모으는 것: 앞에 있던 앱의 번들 ID와 이름, 앞에 있던 시간, 앞으로 온 횟수, zerodeck 버튼을 누른 횟수.
+// 모으지 않는 것: 창 제목, 문서 이름, 입력한 글자, 방문한 웹 주소.
+
+/// 아이패드로 보내는 점수 요약(state.usage)
+public struct UsagePayload: Codable, Equatable, Sendable {
+    /// 점수 높은 순(최대 60개)
+    public var apps: [AppUsage]
+    /// 버튼 ID(UUID 문자열) → 점수
+    public var buttons: [String: Double]
+
+    public init(apps: [AppUsage] = [], buttons: [String: Double] = [:]) {
+        self.apps = apps
+        self.buttons = buttons
+    }
+
+    public func appScore(_ bundleId: String) -> Double {
+        apps.first { $0.bundleId == bundleId }?.score ?? 0
+    }
+}
+
+public struct AppUsage: Codable, Equatable, Sendable {
+    public var bundleId: String
+    public var name: String
+    public var score: Double
+    public var lastUsed: Date
+
+    public init(bundleId: String, name: String, score: Double, lastUsed: Date) {
+        self.bundleId = bundleId
+        self.name = name
+        self.score = score
+        self.lastUsed = lastUsed
+    }
+}
+
+/// 저장 형식. 점수는 시간이 지나면 줄어듭니다(7일마다 절반). 오래 쓰지 않은 앱은 자연히 뒤로 갑니다.
+public struct UsageStore: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
+        public var value: Double
+        public var updated: Date
+        public var name: String?
+        public var lastUsed: Date?
+    }
+
+    public static let halfLife: TimeInterval = 7 * 86_400
+    public static let maxApps = 200
+    public static let maxButtons = 500
+
+    public var apps: [String: Entry] = [:]
+    public var buttons: [String: Entry] = [:]
+
+    public init() {}
+
+    static func decayed(_ e: Entry, at now: Date) -> Double {
+        let dt = max(0, now.timeIntervalSince(e.updated))
+        return e.value * pow(0.5, dt / halfLife)
+    }
+
+    public mutating func addApp(bundleId: String, name: String, amount: Double, at now: Date) {
+        var e = apps[bundleId] ?? Entry(value: 0, updated: now)
+        e.value = Self.decayed(e, at: now) + amount
+        e.updated = now
+        e.name = name
+        e.lastUsed = now
+        apps[bundleId] = e
+        Self.prune(&apps, max: Self.maxApps, at: now)
+    }
+
+    public mutating func addButton(id: String, at now: Date) {
+        var e = buttons[id] ?? Entry(value: 0, updated: now)
+        e.value = Self.decayed(e, at: now) + 1
+        e.updated = now
+        e.lastUsed = now
+        buttons[id] = e
+        Self.prune(&buttons, max: Self.maxButtons, at: now)
+    }
+
+    private static func prune(_ dict: inout [String: Entry], max: Int, at now: Date) {
+        guard dict.count > max else { return }
+        let keep = dict.sorted { decayed($0.value, at: now) > decayed($1.value, at: now) }.prefix(max)
+        dict = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
+    }
+
+    public func payload(at now: Date) -> UsagePayload {
+        let apps = self.apps.map { id, e in
+            AppUsage(bundleId: id, name: e.name ?? id, score: Self.decayed(e, at: now), lastUsed: e.lastUsed ?? e.updated)
+        }
+        .filter { $0.score > 0.05 }
+        .sorted { $0.score > $1.score }
+        let buttons = self.buttons.mapValues { Self.decayed($0, at: now) }.filter { $0.value > 0.05 }
+        return UsagePayload(apps: Array(apps.prefix(60)), buttons: buttons)
+    }
+}
+
+/// 앞에 있는 앱이 바뀔 때와 버튼을 누를 때 점수를 올리고 파일에 보관합니다(맥 에이전트).
+public final class UsageTracker: @unchecked Sendable {
+    /// 점수에 넣지 않는 앱(에이전트 자신, 로그인 화면, 화면 보호기)
+    public static let excluded: Set<String> = ["com.leonardo204.zerodeck.agent", "com.apple.loginwindow",
+                                               "com.apple.ScreenSaver.Engine"]
+    /// 한 번 앞에 있던 시간은 최대 15분까지만 셉니다(자리를 비운 시간이 점수를 부풀리지 않도록).
+    public static let maxSegment: TimeInterval = 15 * 60
+
+    private let lock = NSLock()
+    private let fileURL: URL?
+    private var store: UsageStore
+    private var current: (bundleId: String, name: String, since: Date)?
+
+    public init(fileURL: URL?) {
+        self.fileURL = fileURL
+        if let url = fileURL, let data = try? Data(contentsOf: url),
+           let s = try? JSONDecoder().decode(UsageStore.self, from: data) {
+            store = s
+        } else {
+            store = UsageStore()
+        }
+    }
+
+    public func frontChanged(bundleId: String, name: String, at now: Date = Date()) {
+        lock.withLock {
+            closeSegment(at: now)
+            guard !Self.excluded.contains(bundleId) else { current = nil; return }
+            // 앞으로 올 때마다 1점
+            store.addApp(bundleId: bundleId, name: name, amount: 1, at: now)
+            current = (bundleId, name, now)
+        }
+    }
+
+    public func buttonPressed(_ id: UUID, at now: Date = Date()) {
+        lock.withLock { store.addButton(id: id.uuidString, at: now) }
+    }
+
+    /// 앞에 있던 시간: 1분에 0.5점
+    private func closeSegment(at now: Date) {
+        guard let c = current else { return }
+        let seconds = min(max(0, now.timeIntervalSince(c.since)), Self.maxSegment)
+        if seconds >= 5 { store.addApp(bundleId: c.bundleId, name: c.name, amount: seconds / 60 * 0.5, at: now) }
+        current = (c.bundleId, c.name, now)
+    }
+
+    public func payload(at now: Date = Date()) -> UsagePayload {
+        lock.withLock {
+            closeSegment(at: now)
+            return store.payload(at: now)
+        }
+    }
+
+    public func reset() {
+        lock.withLock {
+            store = UsageStore()
+            current = nil
+        }
+        save()
+    }
+
+    public func save() {
+        guard let url = fileURL else { return }
+        let data = lock.withLock { try? JSONEncoder().encode(store) }
+        guard let data else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
+// MARK: 개인화 배치(아이패드)
+
+public enum Personalizer {
+    /// 앱 열기 버튼끼리만 자주 쓰는 순서로 바꿉니다. 다른 버튼과 빈칸은 제자리에 둡니다.
+    public static func orderApps(_ items: [DeckItem], usage: UsagePayload) -> [DeckItem] {
+        let slots = items.indices.filter { appBundleId(items[$0]) != nil }
+        guard slots.count > 1 else { return items }
+        let sorted = slots.enumerated().sorted { a, b in
+            let sa = usage.appScore(appBundleId(items[a.element])!), sb = usage.appScore(appBundleId(items[b.element])!)
+            return sa != sb ? sa > sb : a.offset < b.offset
+        }.map { items[$0.element] }
+        var result = items
+        for (slot, item) in zip(slots, sorted) { result[slot] = item }
+        return result
+    }
+
+    /// 버튼을 누른 횟수 순서(같으면 원래 순서)
+    public static func orderByButtonScore(_ items: [DeckItem], usage: UsagePayload) -> [DeckItem] {
+        items.enumerated().sorted { a, b in
+            let sa = usage.buttons[a.element.id.uuidString] ?? 0, sb = usage.buttons[b.element.id.uuidString] ?? 0
+            return sa != sb ? sa > sb : a.offset < b.offset
+        }.map(\.element)
+    }
+
+    static func appBundleId(_ item: DeckItem) -> String? {
+        if case .button(let b) = item, case .appOpen(let id) = b.action { return id }
+        return nil
+    }
+
+    public static let frequentAppCount = 4
+
+    /// "현재 앱" 탭에 보일 버튼
+    /// 1) 지금 앞에 있는 앱에 맞춘 버튼(설정의 앱별 버튼 묶음, 없으면 대부분의 앱에서 쓰는 기본 단축키)
+    /// 2) 자주 쓰는 앱 바로가기(지금 앱 제외, 최대 4개)
+    public static func currentItems(config: DeckConfig, frontBundleId: String?, usage: UsagePayload?,
+                                    personalize: Bool) -> [DeckItem] {
+        var base: [DeckItem]
+        if let id = frontBundleId,
+           let profile = config.profiles.first(where: { $0.id != config.defaultProfileId && $0.bundleIds.contains(id) }) {
+            base = profile.pages.flatMap { page in
+                page.items.flatMap { item -> [DeckItem] in
+                    switch item {
+                    case .spacer: []
+                    case .folder(let f): f.items.filter { !$0.isSpacer }
+                    case .button: [item]
+                    }
+                }
+            }
+        } else {
+            base = genericAppButtons()
+        }
+        if personalize, let usage { base = orderByButtonScore(base, usage: usage) }
+        guard let usage else { return base }
+        let present = Set(base.compactMap(appBundleId))
+        let frequent = usage.apps
+            .filter { $0.bundleId != frontBundleId && !present.contains($0.bundleId) }
+            .prefix(frequentAppCount)
+            .map { app in
+                DeckItem.button(DeckButton(id: stableId("app:" + app.bundleId), title: app.name,
+                                           icon: .appIcon(bundleId: app.bundleId), style: ButtonStyle(colorIndex: 0),
+                                           action: .appOpen(bundleId: app.bundleId)))
+            }
+        return base + frequent
+    }
+
+    /// 앱에 맞춘 버튼 묶음이 없을 때 쓰는 기본 단축키(지금 앞에 있는 앱으로 보냄)
+    public static func genericAppButtons() -> [DeckItem] {
+        func key(_ title: String, _ symbol: String, _ color: Int, _ k: String, _ mods: [KeyModifier]) -> DeckItem {
+            .button(DeckButton(id: stableId("generic:" + title), title: title, icon: .symbol(symbol),
+                               style: ButtonStyle(colorIndex: color), action: .hotkey(Hotkey(key: k, modifiers: mods))))
+        }
+        return [
+            key("새로 만들기", "plus.square", 2, "n", [.cmd]),
+            key("열기", "folder", 2, "o", [.cmd]),
+            key("저장", "square.and.arrow.down", 3, "s", [.cmd]),
+            key("찾기", "magnifyingglass", 9, "f", [.cmd]),
+            key("실행 취소", "arrow.uturn.backward", 0, "z", [.cmd]),
+            key("다시 실행", "arrow.uturn.forward", 0, "z", [.cmd, .shift]),
+            key("복사", "doc.on.doc", 1, "c", [.cmd]),
+            key("붙여넣기", "doc.on.clipboard", 1, "v", [.cmd]),
+            key("새 탭", "plus.square.on.square", 2, "t", [.cmd]),
+            key("창 닫기", "xmark.square", 7, "w", [.cmd]),
+            key("전체 화면", "arrow.up.left.and.arrow.down.right", 9, "f", [.cmd, .control]),
+            key("앱 전환", "square.stack.3d.up", 4, "tab", [.cmd]),
+        ]
+    }
+
+    /// 같은 이름이면 늘 같은 UUID(누른 횟수를 이어서 셀 수 있도록)
+    public static func stableId(_ key: String) -> UUID {
+        var bytes = Array(SHA256.hash(data: Data(key.utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+}

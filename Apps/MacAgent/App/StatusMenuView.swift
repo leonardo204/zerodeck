@@ -105,6 +105,14 @@ struct StatusMenuView: View {
 
             Divider()
 
+            HStack {
+                Text("앱 이용 기록(버튼 순서 개인화)").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("기록 지우기") { model.controller.resetUsage() }
+                    .controlSize(.small)
+            }
+            .help("어떤 앱을 얼마나 썼는지만 이 맥에 보관합니다. 창 제목, 문서, 입력한 글자는 모으지 않습니다.")
+
             Toggle("스크립트 동작 허용(AppleScript, 셸)", isOn: $model.allowScripts)
                 .toggleStyle(.switch)
                 .controlSize(.small)

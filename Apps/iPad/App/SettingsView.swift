@@ -50,10 +50,11 @@ struct SettingsView: View {
                         ForEach(ButtonLook.allCases) { Text($0.title).tag($0) }
                     }
                     Toggle("화면 아래 고정 버튼 표시", isOn: $state.showPinnedBar)
+                    Toggle("자주 쓰는 순서로 버튼 정렬", isOn: $state.personalize)
                 } header: {
                     Text("버튼 모양과 고정 버튼")
                 } footer: {
-                    Text("\"아이콘 가득\"은 앱 아이콘과 기호가 버튼 전체를 채우고 이름을 아래에 작게 표시합니다. \"세련된 기본\"은 차분한 바탕에 색 기호를 올린 모양입니다. 버튼을 길게 누르면 나오는 메뉴에서 \"아래에 고정\"을 누르면 어느 페이지에서든 보이는 고정 버튼이 됩니다(최대 \(DeckConfig.maxPinned)개).")
+                    Text("\"아이콘 가득\"은 앱 아이콘과 기호가 버튼 전체를 채우고 이름을 아래에 작게 표시합니다. \"세련된 기본\"은 차분한 바탕에 색 기호를 올린 모양입니다. \"자주 쓰는 순서로 버튼 정렬\"을 켜면 맥에서 자주 쓰는 앱의 바로가기와 자주 누르는 버튼이 앞에 옵니다. 이용 기록은 맥 안에만 보관하고, 어떤 앱을 얼마나 썼는지만 셉니다(창 제목, 문서, 입력한 글자는 모으지 않습니다). 맥 메뉴 막대의 \"기록 지우기\"로 지울 수 있습니다. 버튼을 길게 누르면 나오는 메뉴에서 \"아래에 고정\"을 누르면 어느 페이지에서든 보이는 고정 버튼이 됩니다(최대 \(DeckConfig.maxPinned)개).")
                 }
                 Section {
                     Picker("재생 정보 표시줄", selection: $state.nowPlayingVisibility) {

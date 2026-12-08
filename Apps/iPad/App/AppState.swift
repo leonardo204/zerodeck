@@ -81,6 +81,16 @@ final class AppState {
     // 편집 상태
     var editorTarget: EditorTarget?
     var showProfiles = false
+    /// 맨 위 "현재 앱" 탭을 보고 있는지
+    var showingCurrent = false
+    /// 맥이 보낸 최신 이용 점수
+    var usage: UsagePayload?
+    /// 화면에 반영한 이용 점수. 보는 도중 버튼이 움직이지 않도록 탭을 고를 때만 바꿉니다.
+    var appliedUsage: UsagePayload?
+    /// 이용 패턴에 맞춰 버튼 순서 바꾸기
+    var personalize: Bool = UserDefaults.standard.object(forKey: "personalize") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(personalize, forKey: "personalize") }
+    }
     var pageSettingsId: UUID?
     var isSaving = false
     private(set) var hasUnsavedChanges = false
@@ -192,6 +202,9 @@ final class AppState {
                 try? await Task.sleep(for: .seconds(1.5))
                 self.beginLayoutEditing()
             }
+        case "current":
+            cancelEditing()
+            selectCurrent()
         case "apps":
             cancelEditing()
             if let page = activeProfile?.pages.dropFirst().first { select(page: page) }
@@ -263,6 +276,8 @@ final class AppState {
             }
         }
         for profile in config.profiles { for page in profile.pages { visit(page.items) } }
+        visit(currentItems)
+        if let id = frontApp?.bundleId { bundleIds.insert(id) }
         let unknownApps = bundleIds.filter { id in appIconHashes[id].map { !assets.contains($0) } ?? true }
         if !unknownApps.isEmpty,
            let reply = try? await connection.request(.appIconGet, AppIconGetPayload(bundleIds: unknownApps.sorted()),
@@ -335,17 +350,10 @@ final class AppState {
         switch header.type {
         case .stateFrontApp:
             if let app = try? MessageCoder.decode(FrontApp.self, from: data).payload {
-                let before = activeProfile?.id
                 frontApp = app
-                // 편집 중에는 화면이 바뀌지 않게 프로필 자동 전환을 멈춥니다.
-                if isEditing { return }
-                if config.autoSwitch, config.profiles.contains(where: { $0.bundleIds.contains(app.bundleId) }) {
-                    profileOverrideId = nil
-                }
-                if activeProfile?.id != before {
-                    selectedPageId = activeProfile?.pages.first?.id
-                    openFolderId = nil
-                }
+                // "현재 앱" 탭은 앞에 있는 앱이 바뀌면 그 앱의 버튼으로 바로 바뀝니다. 다른 페이지는 그대로 둡니다.
+                if showingCurrent { appliedUsage = usage }
+                Task { await ensureAssets() }
             }
         case .configChanged:
             if isEditing { return }
@@ -362,6 +370,12 @@ final class AppState {
             toggles = try? MessageCoder.decode(TogglesPayload.self, from: data).payload
         case .stateSystem:
             systemStats = try? MessageCoder.decode(SystemStatsPayload.self, from: data).payload
+        case .stateUsage:
+            if let u = try? MessageCoder.decode(UsagePayload.self, from: data).payload {
+                usage = u
+                if appliedUsage == nil { appliedUsage = u }
+                Task { await ensureAssets() }
+            }
         case .statePermissions:
             permissions = try? MessageCoder.decode(PermissionsPayload.self, from: data).payload
             if permissions?.accessibility == true { permissionBannerDismissed = false }
@@ -370,13 +384,26 @@ final class AppState {
         }
     }
 
-    var activeProfile: Profile? {
-        if let id = profileOverrideId, let p = config.profiles.first(where: { $0.id == id }) { return p }
-        return config.profile(forFrontApp: frontApp?.bundleId)
+    /// 페이지 목록은 늘 기본 프로필을 씁니다. 앱별 버튼은 "현재 앱" 탭에서 보여 줍니다.
+    var activeProfile: Profile? { config.defaultProfile }
+
+    var currentTabTitle: String { frontApp?.name ?? "현재 앱" }
+
+    /// "현재 앱" 탭의 버튼(앞에 있는 앱에 맞춘 버튼과 자주 쓰는 앱)
+    var currentItems: [DeckItem] {
+        Personalizer.currentItems(config: config, frontBundleId: frontApp?.bundleId,
+                                  usage: personalize ? appliedUsage : nil, personalize: personalize)
+    }
+
+    func selectCurrent() {
+        showingCurrent = true
+        openFolderId = nil
+        appliedUsage = usage
     }
 
     /// 지금 화면에 보이는 항목 목록의 위치
     var currentContainer: ItemContainer? {
+        if showingCurrent { return nil }
         guard let profile = activeProfile, let page = selectedPage else { return nil }
         return ItemContainer(profileId: profile.id, pageId: page.id, folderId: openFolderId)
     }
@@ -402,10 +429,16 @@ final class AppState {
 
     /// 현재 화면에 보일 항목(폴더가 열려 있으면 폴더 안 항목)
     var visibleItems: [DeckItem] {
-        openFolder?.items ?? selectedPage?.items ?? []
+        if showingCurrent && !isEditing { return currentItems }
+        let items = openFolder?.items ?? selectedPage?.items ?? []
+        // 편집하지 않을 때는 앱 바로가기를 자주 쓰는 순서로 보여 줍니다(저장된 순서는 바꾸지 않음).
+        if personalize, !isEditing, let u = appliedUsage { return Personalizer.orderApps(items, usage: u) }
+        return items
     }
 
     func select(page: Page) {
+        showingCurrent = false
+        appliedUsage = usage
         selectedPageId = page.id
         openFolderId = nil
     }
@@ -495,6 +528,8 @@ final class AppState {
         }
         editSnapshot = config
         hasUnsavedChanges = false
+        // "현재 앱" 탭은 자동으로 구성되므로 편집은 원래 페이지에서 합니다.
+        showingCurrent = false
         isEditing = true
         Task { await loadCatalog() }
     }

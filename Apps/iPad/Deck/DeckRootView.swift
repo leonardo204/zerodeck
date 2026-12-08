@@ -94,7 +94,7 @@ struct TopBar: View {
                     }
                     .accessibilityLabel("페이지 목록")
                 }
-                Text(state.selectedPage?.name ?? "zerodeck").font(.headline)
+                Text(state.showingCurrent ? state.currentTabTitle : (state.selectedPage?.name ?? "zerodeck")).font(.headline)
             }
             Spacer()
             if let app = state.frontApp {
@@ -116,7 +116,6 @@ struct TopBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel("연결 설정")
             if state.isEditing {
-                Button("프로필") { state.showProfiles = true }.font(.body.weight(.semibold))
                 Button("취소") { state.cancelEditing() }.font(.body.weight(.semibold))
                 if state.isSaving {
                     ProgressView()
@@ -164,10 +163,12 @@ struct PageSidebar: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                ProfileMenu()
-                    .padding(.horizontal, 12).padding(.top, 8)
+                if !state.isEditing {
+                    CurrentAppTab(compact: false)
+                    Divider().padding(.horizontal, 12).padding(.vertical, 4)
+                }
                 ForEach(state.activeProfile?.pages ?? []) { page in
-                    let selected = page.id == state.selectedPage?.id
+                    let selected = !state.showingCurrent && page.id == state.selectedPage?.id
                     Button { state.select(page: page) } label: {
                         Label(page.name, systemImage: page.symbol)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -200,7 +201,55 @@ struct PageSidebar: View {
     }
 }
 
-/// 프로필 선택(자동 전환 중에도 직접 고를 수 있음)
+/// 맨 위 "현재 앱" 탭: 지금 맥에서 앞에 있는 앱 이름을 그대로 보여 주고, 그 앱에 맞춘 버튼을 엽니다.
+struct CurrentAppTab: View {
+    @Environment(\.deckStyle) private var deck
+    @Environment(AppState.self) private var state
+    let compact: Bool
+
+    var body: some View {
+        let selected = state.showingCurrent
+        Button { state.selectCurrent() } label: {
+            if compact {
+                VStack(spacing: 2) {
+                    icon(size: 20)
+                    Text(state.currentTabTitle).font(.caption2).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .foregroundStyle(selected ? deck.accent : .secondary)
+            } else {
+                HStack(spacing: 10) {
+                    icon(size: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(state.currentTabTitle).lineLimit(1)
+                        if state.frontApp != nil {
+                            Text("현재 앱").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(selected ? deck.accent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .foregroundStyle(selected ? deck.accent : .primary)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("현재 앱: \(state.currentTabTitle)")
+        .accessibilityHint("지금 맥에서 앞에 있는 앱에 맞춘 버튼을 엽니다.")
+    }
+
+    @ViewBuilder private func icon(size: Double) -> some View {
+        if let id = state.frontApp?.bundleId, let image = state.appIconImage(id) {
+            Image(uiImage: image).resizable().interpolation(.high)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        } else {
+            Image(systemName: "scope").font(.system(size: size * 0.8)).frame(width: size, height: size)
+        }
+    }
+}
+
+/// 프로필 선택(화면에는 더 이상 보이지 않음. 앱별 버튼은 "현재 앱" 탭으로 보여 줌)
 struct ProfileMenu: View {
     @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
@@ -268,11 +317,13 @@ struct PageTabBar: View {
     var body: some View {
         let pages = state.activeProfile?.pages ?? []
         // 페이지가 5개를 넘으면 4개만 보이고 나머지는 "더 보기"에 둡니다.
-        let visible = pages.count > 5 ? Array(pages.prefix(4)) : pages
-        let overflow = pages.count > 5 ? Array(pages.dropFirst(4)) : []
+        // 맨 앞의 "현재 앱" 탭까지 다섯 칸이 넘으면 페이지는 3개만 보이고 나머지는 "더 보기"에 둡니다.
+        let visible = pages.count > 4 ? Array(pages.prefix(3)) : pages
+        let overflow = pages.count > 4 ? Array(pages.dropFirst(3)) : []
         HStack {
+            if !state.isEditing { CurrentAppTab(compact: true) }
             ForEach(visible) { page in
-                let selected = page.id == state.selectedPage?.id
+                let selected = !state.showingCurrent && page.id == state.selectedPage?.id
                 Button { state.select(page: page) } label: {
                     VStack(spacing: 2) {
                         Image(systemName: page.symbol)
@@ -285,7 +336,7 @@ struct PageTabBar: View {
                 .contextMenu { PageMenu(page: page) }
             }
             if !overflow.isEmpty {
-                let selectedInOverflow = overflow.contains { $0.id == state.selectedPage?.id }
+                let selectedInOverflow = !state.showingCurrent && overflow.contains { $0.id == state.selectedPage?.id }
                 Menu {
                     ForEach(overflow) { page in
                         if state.isEditing {

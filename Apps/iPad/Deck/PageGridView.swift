@@ -8,7 +8,7 @@ struct PageGridView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let layout = state.openFolder == nil ? (state.selectedPage?.layout ?? .auto) : .auto
+            let layout = (state.openFolder == nil && !state.showingCurrent) ? (state.selectedPage?.layout ?? .auto) : .auto
             let options = GridCalculator.Options(preferredSide: state.preferredButtonSide)
             let dotsHeight: Double = 20
             let items = state.visibleItems

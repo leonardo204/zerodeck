@@ -10,6 +10,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = model
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.controller.usage.save()
+    }
 }
 
 @main

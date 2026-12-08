@@ -71,6 +71,8 @@ public enum MessageType: String, Codable, CaseIterable, Sendable {
     case stateSystem = "state.system"
     case stateToggles = "state.toggles"
     case statePermissions = "state.permissions"
+    /// 이용 패턴 점수(개인화). 예전 아이패드 앱은 모르는 종류라 무시합니다.
+    case stateUsage = "state.usage"
     case subscribe
     case error
 

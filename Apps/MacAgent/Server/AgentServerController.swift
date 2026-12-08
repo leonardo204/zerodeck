@@ -11,6 +11,10 @@ final class AgentServerController: @unchecked Sendable {
     let trustStore: TrustStore
     let frontApp = FrontAppMonitor()
     let assets = AssetStore(directory: ConfigStore.defaultDirectory.appendingPathComponent("assets", isDirectory: true))
+    /// 이용 패턴(이 맥 안에서만 보관, usage.json 권한 0600)
+    let usage = UsageTracker(fileURL: ConfigStore.defaultDirectory.appendingPathComponent("usage.json"))
+    private var usageBroadcastPending = false
+    private let usageQueue = DispatchQueue(label: "zerodeck.usage")
     lazy var status = StatusHub(assets: assets)
     private(set) var server: DeckServer?
     private let agentId: String
@@ -70,6 +74,8 @@ final class AgentServerController: @unchecked Sendable {
         }
         frontApp.onChange = { [weak self] app in
             self?.server?.broadcast(.stateFrontApp, app)
+            self?.usage.frontChanged(bundleId: app.bundleId, name: app.name)
+            self?.scheduleUsageBroadcast()
         }
         frontApp.start()
         status.broadcast = { [weak self] type, payload in
@@ -260,6 +266,10 @@ final class AgentServerController: @unchecked Sendable {
                 request.replyError(.invalid, "동작 형식 오류")
                 return
             }
+            if let id = payload.buttonId {
+                usage.buttonPressed(id)
+                scheduleUsageBroadcast()
+            }
             let executor = executor
             Task.detached { [self] in
                 let result = await executor.run(payload.action, deviceId: request.deviceId)
@@ -281,6 +291,7 @@ final class AgentServerController: @unchecked Sendable {
             let sub = (try? request.decode(SubscribePayload.self)) ?? SubscribePayload(system: false, nowPlaying: true)
             status.setSubscription(deviceId: request.deviceId, system: sub.system, intervalSec: sub.clampedSystemIntervalSec)
             request.reply(.subscribe, EmptyPayload())
+            request.reply(.stateUsage, usage.payload())
             // 구독 직후 현재 상태를 한 번 보냅니다.
             request.reply(.stateToggles, status.currentToggles())
             request.reply(.statePermissions, status.currentPermissions())
@@ -315,6 +326,25 @@ final class AgentServerController: @unchecked Sendable {
         default:
             request.replyError(.invalid, "지원하지 않는 요청: \(request.header.type.rawValue)")
         }
+    }
+
+    /// 이용 점수는 바뀔 때마다 보내지 않고 20초에 한 번 묶어 보내며, 이때 파일에도 보관합니다.
+    func scheduleUsageBroadcast(immediately: Bool = false) {
+        usageQueue.async { [weak self] in
+            guard let self, immediately || !self.usageBroadcastPending else { return }
+            self.usageBroadcastPending = true
+            self.usageQueue.asyncAfter(deadline: .now() + (immediately ? 0 : 20)) { [weak self] in
+                guard let self else { return }
+                self.usageBroadcastPending = false
+                self.usage.save()
+                self.server?.broadcast(.stateUsage, self.usage.payload())
+            }
+        }
+    }
+
+    func resetUsage() {
+        usage.reset()
+        scheduleUsageBroadcast(immediately: true)
     }
 
     private func broadcastAny(_ type: MessageType, _ payload: any Codable & Sendable) {
