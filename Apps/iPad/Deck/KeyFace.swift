@@ -53,6 +53,12 @@ struct KeyFace: View {
         return true
     }
 
+    /// 맥 앱 아이콘 버튼은 아이콘만으로 앱을 알 수 있어 이름을 표시하지 않습니다.
+    private var isAppIcon: Bool {
+        if case .appIcon = icon, fillImage != nil { return true }
+        return false
+    }
+
     /// 사진과 맥 앱 아이콘은 그림 자체로 버튼을 채웁니다(그림이 아직 없으면 색 칸으로 표시).
     private var fillImage: UIImage? {
         switch icon {
@@ -81,7 +87,7 @@ struct KeyFace: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, title.isEmpty ? 0 : side * 0.14)
             }
-            if !title.isEmpty {
+            if !title.isEmpty, !isAppIcon {
                 Text(title)
                     .font(.system(size: max(12, side * (compact ? 0.15 : 0.1)), weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
@@ -114,6 +120,8 @@ struct KeyFace: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
+        // 앱 아이콘 버튼은 이름을 화면에 쓰지 않지만 VoiceOver는 이름을 읽습니다.
+        .accessibilityLabel(title)
         .overlay(shape.strokeBorder(failed ? Color.red : (lit ? deck.accent : Color.white.opacity(deck.isLight ? 0 : 0.08)),
                                     lineWidth: failed ? 3 : (lit ? 3 : 1)))
     }
