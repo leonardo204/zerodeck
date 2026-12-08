@@ -109,3 +109,40 @@ struct StatusTests {
     }
     #endif
 }
+
+@Suite("맥 상태 경고 기준")
+struct StatThresholdTests {
+    func stats(cpu: Double = 10, mem: Double = 0.5, disk: Double = 0.5, battery: Int? = 80, charging: Bool = false,
+               load: Double = 1, cores: Int = 10, uptimeDays: Double = 1) -> SystemStatsPayload {
+        SystemStatsPayload(cpu: cpu, memUsed: UInt64(mem * 1000), memTotal: 1000, netIn: 0, netOut: 0,
+                           diskUsed: UInt64(disk * 1000), diskTotal: 1000, uptimeSec: uptimeDays * 86_400,
+                           batteryPercent: battery, batteryCharging: charging, load1: load, cpuCores: cores)
+    }
+
+    @Test("기본 기준: 정상, 주의, 위험")
+    func levels() {
+        let t = StatThresholds()
+        #expect(t.level(.cpu, stats(cpu: 50)) == .normal)
+        #expect(t.level(.cpu, stats(cpu: 88)) == .warning)
+        #expect(t.level(.cpu, stats(cpu: 97)) == .critical)
+        #expect(t.level(.memory, stats(mem: 0.9)) == .warning)
+        #expect(t.level(.memory, stats(mem: 0.96)) == .critical)
+        #expect(t.level(.disk, stats(disk: 0.92)) == .warning)
+        #expect(t.level(.battery, stats(battery: 15)) == .warning)
+        #expect(t.level(.battery, stats(battery: 8)) == .critical)
+        #expect(t.level(.battery, stats(battery: 8, charging: true)) == .normal)
+        #expect(t.level(.load, stats(load: 12, cores: 10)) == .warning)
+        #expect(t.level(.load, stats(load: 16, cores: 10)) == .critical)
+        #expect(t.level(.uptime, stats(uptimeDays: 20)) == .warning)
+        #expect(t.level(.netIn, stats()) == .normal)
+        #expect(t.level(.cpu, nil) == .normal)
+    }
+
+    @Test("주의 기준을 바꾸면 위험 기준도 함께 움직임")
+    func custom() {
+        var t = StatThresholds()
+        t.cpuPercent = 60
+        #expect(t.level(.cpu, stats(cpu: 65)) == .warning)
+        #expect(t.level(.cpu, stats(cpu: 71)) == .critical)
+    }
+}

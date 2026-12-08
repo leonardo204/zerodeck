@@ -157,6 +157,28 @@ struct StatItemsEditor: View {
                 Text("켠 항목이 위쪽 맥 상태 표시줄에 이 순서대로 보입니다. 옆으로 밀지 않고 모두 보이며, 줄마다 칸 수를 고르게 나눠 빈 칸이 생기지 않습니다. 온도와 팬 속도는 Apple Silicon 맥에서 공개된 방법으로 읽을 수 없어 넣지 않았습니다.")
             }
             Section {
+                Toggle("기준을 넘으면 표시", isOn: $state.statAlerts)
+                if state.statAlerts {
+                    Stepper("CPU \(Int(state.statThresholds.cpuPercent))% 이상",
+                            value: $state.statThresholds.cpuPercent, in: 50...95, step: 5)
+                    Stepper("메모리 \(Int(state.statThresholds.memoryPercent))% 이상",
+                            value: $state.statThresholds.memoryPercent, in: 50...95, step: 1)
+                    Stepper("디스크 \(Int(state.statThresholds.diskPercent))% 이상",
+                            value: $state.statThresholds.diskPercent, in: 50...95, step: 1)
+                    Stepper("배터리 \(Int(state.statThresholds.batteryPercent))% 이하(충전 중 제외)",
+                            value: $state.statThresholds.batteryPercent, in: 5...50, step: 5)
+                    Stepper(String(format: "부하 코어 수의 %.1f배 이상", state.statThresholds.loadPerCore),
+                            value: $state.statThresholds.loadPerCore, in: 0.5...3, step: 0.1)
+                    Stepper("켜진 시간 \(Int(state.statThresholds.uptimeDays))일 이상",
+                            value: $state.statThresholds.uptimeDays, in: 1...60, step: 1)
+                    Button("기준을 처음 값으로") { state.statThresholds = StatThresholds() }
+                }
+            } header: {
+                Text("경고 표시")
+            } footer: {
+                Text("기준을 넘은 항목은 주황색(주의)으로, 더 넘으면 빨간색(위험)으로 칸 테두리와 값을 표시합니다. 위험 기준은 CPU +10%, 메모리 +7%, 디스크 +5%, 배터리 기준의 절반, 부하 기준의 1.5배입니다. 맥 상태 표시줄을 닫아 두어도 10초마다 확인해 위쪽 맥 상태 버튼에 점으로 알립니다. 받기, 보내기는 기준이 없습니다.")
+            }
+            Section {
                 Button("처음 설정으로 되돌리기") { state.statEntries = StatItem.defaultEntries }
             }
         }

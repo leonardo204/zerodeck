@@ -12,7 +12,7 @@ struct ZeroDeckApp: App {
                 .environment(state)
                 .preferredColorScheme(state.theme.colorScheme)
                 .onAppear {
-                    UIApplication.shared.isIdleTimerDisabled = state.keepAwake
+                    state.applyIdleTimer()
                     state.connection.start()
                 }
                 // 카메라 앱으로 맥의 페어링 QR 코드를 비추면 zerodeck:// 주소로 앱이 열립니다.
@@ -23,7 +23,20 @@ struct ZeroDeckApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { state.connection.resume() }
+            switch phase {
+            case .active:
+                state.connection.resume()
+                // 앱이 다시 앞으로 오면 자동 잠금 끄기를 다시 적용합니다. iPadOS는 앱이 뒤로 갔다 오면
+                // 이 값을 지키지 않는 경우가 있어, 예전에는 화면이 어두워졌다가 손을 대면 다시 밝아졌습니다.
+                // 활성화 직후에는 값이 무시되는 경우가 있어 잠시 뒤 한 번 더 적용합니다.
+                state.applyIdleTimer()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { state.applyIdleTimer() }
+            case .background:
+                // 뒤로 가면 원래대로(자동 잠금 켜짐) 돌려 다른 앱과 잠금 화면에 영향을 주지 않습니다.
+                UIApplication.shared.isIdleTimerDisabled = false
+            default:
+                break
+            }
         }
     }
 }

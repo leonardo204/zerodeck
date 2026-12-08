@@ -22,8 +22,14 @@ final class AppState {
     var keepAwake = UserDefaults.standard.object(forKey: "keepAwake") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(keepAwake, forKey: "keepAwake")
-            UIApplication.shared.isIdleTimerDisabled = keepAwake
+            applyIdleTimer()
         }
+    }
+
+    /// 앱이 앞에 있는 동안 화면이 어두워지거나 꺼지지 않게 합니다(설정의 "자동 잠금 끄기").
+    func applyIdleTimer() {
+        let active = UIApplication.shared.applicationState != .background
+        UIApplication.shared.isIdleTimerDisabled = keepAwake && active
     }
     /// 자동 배치에서 목표로 하는 버튼 크기(pt)
     var preferredButtonSide: Double = UserDefaults.standard.object(forKey: "buttonSide") as? Double ?? 120 {
@@ -88,6 +94,28 @@ final class AppState {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(statEntries), forKey: "statEntries") }
     }
     var showStatEditor = false
+    /// 맥 상태가 기준을 넘으면 색과 표시로 알리기(기본: 켜짐)
+    var statAlerts: Bool = UserDefaults.standard.object(forKey: "statAlerts") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(statAlerts, forKey: "statAlerts")
+            sendSubscription()
+        }
+    }
+    /// 경고 기준(주의 기준). 기기에 저장합니다.
+    var statThresholds: StatThresholds =
+        UserDefaults.standard.data(forKey: "statThresholds").flatMap { try? JSONDecoder().decode(StatThresholds.self, from: $0) }
+        ?? StatThresholds() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(statThresholds), forKey: "statThresholds") }
+    }
+
+    func statLevel(_ kind: StatItem) -> StatAlertLevel {
+        statAlerts ? statThresholds.level(kind, systemStats) : .normal
+    }
+
+    /// 켜 둔 항목 가운데 가장 높은 경고 단계
+    var worstStatAlert: StatAlertLevel {
+        statEntries.filter(\.on).map { statLevel($0.item) }.max() ?? .normal
+    }
     /// 맥 상태 표시줄 크기(작은 아이콘, 큰 아이콘)
     /// 기본은 큰 아이콘. 예전 기본값(작은 아이콘)으로 저장된 값은 한 번만 큰 아이콘으로 바꾸고, 그 뒤 사용자가 고른 값은 유지합니다.
     var statSize: StatSize = AppState.initialStatSize() {
@@ -280,7 +308,10 @@ final class AppState {
 
     func sendSubscription() {
         guard isConnected else { return }
-        let payload = SubscribePayload(system: showStats, nowPlaying: true, systemIntervalSec: theme.systemIntervalSec)
+        // 경고 표시가 켜져 있으면 맥 상태 표시줄을 닫아 둔 동안에도 10초마다 받아, 위쪽 맥 상태 버튼에 경고를 표시합니다.
+        let watch = showStats || statAlerts
+        let interval = showStats ? theme.systemIntervalSec : max(theme.systemIntervalSec ?? 10, 10)
+        let payload = SubscribePayload(system: watch, nowPlaying: true, systemIntervalSec: interval)
         Task { _ = try? await connection.request(.subscribe, payload, expecting: EmptyPayload.self) }
     }
 

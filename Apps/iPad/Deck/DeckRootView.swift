@@ -120,8 +120,17 @@ struct TopBar: View {
             if state.isConnected && !state.isEditing {
                 Button { state.showStats.toggle() } label: {
                     Image(systemName: state.showStats ? "gauge.with.dots.needle.67percent" : "gauge.with.dots.needle.33percent").font(.title2)
+                        // 맥 상태 표시줄을 닫아 두어도 기준을 넘은 항목이 있으면 점으로 알립니다.
+                        .overlay(alignment: .topTrailing) {
+                            if state.worstStatAlert != .normal {
+                                Circle().fill(state.worstStatAlert.color)
+                                    .frame(width: 10, height: 10)
+                                    .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+                                    .offset(x: 3, y: -3)
+                            }
+                        }
                 }
-                .accessibilityLabel("맥 상태")
+                .accessibilityLabel(state.worstStatAlert == .normal ? "맥 상태" : "맥 상태, \(state.worstStatAlert.label) 항목 있음")
             }
             Button { state.connection.showSetup = true } label: {
                 StatusDot(phase: state.connection.phase, label: state.connection.statusLabel)

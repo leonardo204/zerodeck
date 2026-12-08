@@ -22,9 +22,11 @@ struct StatsStrip: View {
                 HStack(spacing: small ? 6 : 10) {
                     ForEach(Array(cards[range]), id: \.0) { item, v in
                         if small {
-                            StatChip(item: item, value: item.shortValue(s) ?? v.text, fraction: v.fraction)
+                            StatChip(item: item, value: item.shortValue(s) ?? v.text, fraction: v.fraction,
+                                     level: state.statLevel(item))
                         } else {
-                            StatCard(title: item.title, value: v.text, fraction: v.fraction, symbol: item.symbol)
+                            StatCard(title: item.title, value: v.text, fraction: v.fraction, symbol: item.symbol,
+                                     level: state.statLevel(item))
                         }
                     }
                 }
@@ -65,19 +67,23 @@ struct StatChip: View {
     let item: StatItem
     let value: String
     let fraction: Double?
+    var level: StatAlertLevel = .normal
 
     var body: some View {
         VStack(spacing: 3) {
             HStack(spacing: 5) {
-                Image(systemName: item.symbol).font(.caption).foregroundStyle(.secondary)
+                // 기준을 넘으면 기호 대신 경고 표시를 보여 줍니다.
+                Image(systemName: level == .normal ? item.symbol : "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(level == .normal ? Color.secondary : level.color)
                 Text(value).font(.system(.footnote, design: .rounded).weight(.semibold).monospacedDigit())
+                    .foregroundStyle(level == .normal ? Color.primary : level.color)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             Capsule().fill(deck.hairline)
                 .frame(height: 3)
                 .overlay(alignment: .leading) {
                     GeometryReader { g in
-                        Capsule().fill((fraction ?? 0) > 0.85 ? Color.orange : deck.accent)
+                        Capsule().fill(level == .normal ? deck.accent : level.color)
                             .frame(width: g.size.width * min(max(fraction ?? 0, 0), 1))
                     }
                 }
@@ -85,9 +91,11 @@ struct StatChip: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .frame(maxWidth: .infinity)
-        .background(deck.hairline.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .background(level == .normal ? deck.hairline.opacity(0.5) : level.color.opacity(0.16),
+                    in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(level.color.opacity(level == .normal ? 0 : 0.9), lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.title) \(value)")
+        .accessibilityLabel("\(item.title) \(value)" + (level == .normal ? "" : ", \(level.label)"))
     }
 }
 
@@ -97,20 +105,51 @@ struct StatCard: View {
     let value: String
     let fraction: Double?
     let symbol: String
+    var level: StatAlertLevel = .normal
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if level != .normal {
+                    Text(level.label).font(.caption2.weight(.bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(level.color, in: Capsule())
+                }
+            }
             Text(value).font(.system(.callout, design: .rounded).weight(.semibold).monospacedDigit())
+                .foregroundStyle(level == .normal ? Color.primary : level.color)
                 .lineLimit(1).minimumScaleFactor(0.7)
             // 막대가 없는 항목도 같은 높이를 차지해 줄이 가지런히 맞도록 자리를 둡니다.
-            ProgressView(value: min(max(fraction ?? 0, 0), 1)).tint((fraction ?? 0) > 0.85 ? .orange : deck.accent)
+            ProgressView(value: min(max(fraction ?? 0, 0), 1)).tint(level == .normal ? deck.accent : level.color)
                 .opacity(fraction == nil ? 0 : 1)
                 .accessibilityHidden(fraction == nil)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(deck.hairline.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .background(level == .normal ? deck.hairline.opacity(0.5) : level.color.opacity(0.16),
+                    in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(level.color.opacity(level == .normal ? 0 : 0.9), lineWidth: 1.5))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) \(value)" + (level == .normal ? "" : ", \(level.label)"))
+    }
+}
+
+extension StatAlertLevel {
+    var color: Color {
+        switch self {
+        case .normal: .clear
+        case .warning: .orange
+        case .critical: .red
+        }
+    }
+    var label: String {
+        switch self {
+        case .normal: ""
+        case .warning: "주의"
+        case .critical: "위험"
+        }
     }
 }
 
