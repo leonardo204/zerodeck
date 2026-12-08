@@ -12,12 +12,12 @@ export const SITE = "https://deck.zerolive.co.kr";
  */
 export const APP_STORE_URL = "";
 export const REPO_URL = "https://github.com/leonardo204/zerodeck";
-export const AGENT_VERSION = "1.0.0";
+export const AGENT_VERSION = "1.0.11";
 export const RELEASE_ZIP = `${REPO_URL}/releases/download/v${AGENT_VERSION}/zerodeck-agent-${AGENT_VERSION}.zip`;
 export const BREW_CMD = "brew install --cask leonardo204/zerodeck/zerodeck-agent";
 export const CONTACT_EMAIL = "zerolive7@gmail.com";
 export const APP_NAME = "zerodeck";
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.0.11";
 
 const PORTFOLIO = "https://me.zerolive.co.kr/ko";
 const SIBLINGS: { host: string; name: string }[] = [
@@ -132,6 +132,97 @@ function heroDeck(): string {
 </div>`;
 }
 
+/**
+ * "실제 화면" 섹션: 아이패드 앱의 실제 화면(사용자가 보내 준 사진)을 HTML로 옮긴 것입니다.
+ * 위쪽 맥 상태(큰 아이콘 8개), 왼쪽 접힌 페이지 막대(맨 위 현재 앱), 현재 앱에 맞춘 단축키와 자주 쓰는 앱입니다.
+ */
+const KG: Record<string, string> = {
+	plus: '<rect x="5" y="5" width="14" height="14" rx="3"/><path d="M12 9v6M9 12h6"/>',
+	folder: '<path d="M3.5 8.5V6.8C3.5 6 4.1 5.5 4.9 5.5h4.3l2 2h7.9c.8 0 1.4.6 1.4 1.4v8.8c0 .8-.6 1.4-1.4 1.4H4.9c-.8 0-1.4-.6-1.4-1.4z"/><path d="M3.5 10h17"/>',
+	save: '<path d="M8 10.5H6.5A1.5 1.5 0 0 0 5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5H16"/><path d="M12 3.5v11m-3.5-3.5L12 14.5l3.5-3.5"/>',
+	find: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
+	undo: '<path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>',
+	redo: '<path d="m15 7 4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h2"/>',
+	copy: '<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h7"/>',
+	paste: '<rect x="6" y="5" width="12" height="15" rx="2"/><path d="M9.5 5V3.8h5V5"/>',
+	tab: '<rect x="4" y="4" width="11" height="11" rx="2"/><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M14.2 11.5v5.5M11.5 14.2H17"/>',
+	close: '<rect x="5" y="5" width="14" height="14" rx="2.5"/><path d="m9 9 6 6m0-6-6 6"/>',
+	full: '<path d="M5 9V5h4M19 15v4h-4M5 5l5 5M19 19l-5-5"/>',
+	stack: '<path d="m12 4 8 4-8 4-8-4z"/><path d="m4 12 8 4 8-4M4 16l8 4 8-4"/>',
+};
+const RAIL: [string, string][] = [
+	["시스템", '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'],
+	["미디어", '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/>'],
+	["앱", '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'],
+	["AI", '<path d="M12 3.5 13.8 9 19.5 11 13.8 13 12 18.5 10.2 13 4.5 11 10.2 9z"/>'],
+	["회의", '<rect x="3.5" y="7" width="12" height="10" rx="2"/><path d="m15.5 11 5-3v8l-5-3"/>'],
+	["매크로", '<path d="m12 4 8 4-8 4-8-4z"/><path d="m4 12 8 4 8-4M4 16l8 4 8-4"/>'],
+];
+function screenMock(): string {
+	const stats: { ic: string; t: string; v: string; bar?: number; warn?: boolean }[] = [
+		{ ic: "cpu", t: "CPU", v: "15%", bar: 15 },
+		{ ic: "mem", t: "메모리", v: "19.0GB / 24.0GB", bar: 79 },
+		{ ic: "disk", t: "디스크", v: "375GB / 494GB", bar: 76 },
+		{ ic: "bat", t: "배터리", v: "80%", bar: 80 },
+		{ ic: "clock", t: "켜진 시간", v: "23일 6시간", warn: true },
+		{ ic: "down", t: "받기", v: "15KB/s" },
+		{ ic: "up", t: "보내기", v: "27KB/s" },
+		{ ic: "load", t: "부하", v: "5.44 (코어 12개)", bar: 45 },
+	];
+	const keys: { t: string; g: string; k: string; c: string; m?: boolean }[] = [
+		{ t: "새로 만들기", g: "plus", k: "⌘N", c: "blue" },
+		{ t: "열기", g: "folder", k: "⌘O", c: "blue" },
+		{ t: "저장", g: "save", k: "⌘S", c: "teal" },
+		{ t: "찾기", g: "find", k: "⌘F", c: "purple" },
+		{ t: "실행 취소", g: "undo", k: "⌘Z", c: "gray", m: true },
+		{ t: "다시 실행", g: "redo", k: "⇧⌘Z", c: "gray", m: true },
+		{ t: "복사", g: "copy", k: "⌘C", c: "indigo" },
+		{ t: "붙여넣기", g: "paste", k: "⌘V", c: "indigo" },
+		{ t: "새 탭", g: "tab", k: "⌘T", c: "blue" },
+		{ t: "창 닫기", g: "close", k: "⌘W", c: "red" },
+		{ t: "전체 화면", g: "full", k: "⌃⌘F", c: "purple", m: true },
+		{ t: "앱 전환", g: "stack", k: "⌘⇥", c: "green", m: true },
+	];
+	const apps: { g: string; m?: boolean }[] = [{ g: "kakao" }, { g: "outlook" }, { g: "slack" }, { g: "safari" }, { g: "excel", m: true }, { g: "word", m: true }];
+	const ST: Record<string, string> = {
+		cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/>',
+		mem: '<rect x="3.5" y="8" width="17" height="8" rx="1.5"/><path d="M7 16v2M11 16v2M15 16v2"/>',
+		disk: '<rect x="3.5" y="10" width="17" height="7" rx="2"/><path d="M5 10 7.5 6h9L19 10M16.5 13.5h.01"/>',
+		bat: '<rect x="3" y="8" width="16" height="8" rx="2"/><rect x="5" y="10" width="10" height="4" rx="1" fill="currentColor"/><path d="M21 11v2"/>',
+		clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+		down: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8m-3-3 3 3 3-3"/>',
+		up: '<circle cx="12" cy="12" r="8"/><path d="M12 16V8m-3 3 3-3 3 3"/>',
+		load: '<path d="M4.5 16a7.5 7.5 0 1 1 15 0"/><path d="m12 16 3.5-4.5"/>',
+	};
+	const sv = (d: string, w = 14) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+	return `<div class="shot" role="img" aria-label="${esc(C.SHOT_ALT)}">
+  <div class="sc">
+    <div class="sc-top">
+      <span class="sc-side">${sv('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9 5v14"/>', 18)}</span>
+      <b class="sc-title">Naby</b><span class="sp"></span>
+      <span class="sc-front">Naby</span>
+      <span class="sc-ic">${sv('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>', 18)}</span>
+      <span class="sc-ic dot">${sv(ST.load, 18)}</span>
+      <span class="sc-mac"><i></i>MacBook Pro</span>
+      <span class="sc-edit">편집</span>
+    </div>
+    <div class="sc-stats">
+      ${stats.map((x, i) => `<div class="st${x.warn ? " warn" : ""}${i >= 4 ? " r2" : ""}"><span class="st-t">${sv(ST[x.ic], 13)}${esc(x.t)}${x.warn ? '<em>주의</em>' : ""}</span><span class="st-v">${esc(x.v)}</span><span class="st-b"${x.bar === undefined ? ' style="visibility:hidden"' : ""}><i style="width:${x.bar ?? 0}%"></i></span></div>`).join("")}
+    </div>
+    <div class="sc-body">
+      <div class="sc-rail">
+        <div class="rl cur"><svg class="ra" viewBox="0 0 40 40" aria-hidden="true">${GLYPH.notes}</svg><span>Naby</span></div>
+        ${RAIL.map(([t, d]) => `<div class="rl">${sv(d, 18)}<span>${esc(t)}</span></div>`).join("")}
+      </div>
+      <div class="sc-grid">
+        ${keys.map((k) => `<div class="tk ${k.c}${k.m ? " m-hide" : ""}"><kbd>${esc(k.k)}</kbd>${sv(KG[k.g], 26)}<b>${esc(k.t)}</b></div>`).join("")}
+        ${apps.map((a) => `<div class="tk app${a.m ? " m-hide" : ""}"><svg viewBox="0 0 40 40" aria-hidden="true">${GLYPH[a.g]}</svg></div>`).join("")}
+      </div>
+    </div>
+  </div>
+</div>`;
+}
+
 function sizeCard(cols: number, width: number, name: string, desc: string): string {
 	const cells = Array.from({ length: cols * 2 }, (_, i) => `<i${i === cols * 2 - 1 ? ' class="on"' : ""}></i>`).join("");
 	return `<div class="size">
@@ -176,6 +267,7 @@ ${ld}
   <div class="nav-inner">
     <a href="/" class="nav-logo"><img src="/assets/icon.png" alt="" width="30" height="30"><span>${APP_NAME}</span></a>
     <div class="nav-links">
+      <a href="/#screen">화면</a>
       <a href="/#features">기능</a>
       <a href="/#install">설치 가이드</a>
       <a href="/#security">보안</a>
@@ -255,6 +347,21 @@ export function renderLanding(): string {
     <div>${heroDeck()}</div>
   </div>
 </header>
+
+<section id="screen" class="section alt">
+  <div class="container">
+    <div class="text-center">
+      <div class="eyebrow">실제 화면</div>
+      <h2 class="section-title">지금 쓰는 맥 앱에 맞춘 버튼과 맥 상태를 한 화면에</h2>
+      <p class="section-sub mx-auto">${esc(C.SCREEN_SUB)}</p>
+    </div>
+    ${screenMock()}
+    <p class="mock-cap">${esc(C.SHOT_CAP)}</p>
+    <div class="callouts">
+      ${C.CALLOUTS.map((c, i) => `<div class="card"><span class="num">${i + 1}</span><h3>${esc(c.title)}</h3><p>${esc(c.body)}</p></div>`).join("\n      ")}
+    </div>
+  </div>
+</section>
 
 <section id="why" class="section">
   <div class="container">

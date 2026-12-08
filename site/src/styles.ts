@@ -54,6 +54,60 @@ code,kbd{font-family:var(--mono);font-size:.9em;white-space:nowrap}
 .section-sub{font-size:clamp(15px,1.7vw,17.5px);color:var(--mid);max-width:680px}
 .accent{color:var(--acc)}
 
+/* 실제 화면(아이패드 앱 화면을 HTML로 옮김) */
+.shot{max-width:980px;margin:44px auto 0;background:#0b0c10;border-radius:34px;padding:16px;box-shadow:var(--shadow-lg)}
+.sc{background:#0E0F14;border-radius:20px;overflow:hidden;color:#fff;font-size:13px}
+.sc-top{display:flex;align-items:center;gap:12px;padding:12px 16px;color:#2EE6C5}
+.sc-title{color:#fff;font-size:17px}.sp{flex:1}
+.sc-front{color:#8a8f9c;font-size:13.5px}
+.sc-ic{position:relative;display:inline-flex}
+.sc-ic.dot::after{content:"";position:absolute;top:-2px;right:-3px;width:8px;height:8px;border-radius:50%;background:#FF9F0A;border:1.5px solid #0E0F14}
+.sc-mac{display:flex;align-items:center;gap:6px;color:#b8bcc6;font-size:13px}
+.sc-mac i{width:7px;height:7px;border-radius:50%;background:#30D158}
+.sc-edit{font-weight:700}
+.sc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 14px 12px;background:#14151B}
+.st{background:#1F2028;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;min-width:0;border:1.5px solid transparent}
+.st-t{display:flex;align-items:center;gap:5px;color:#8a8f9c;font-size:12px}
+.st-t em{margin-left:auto;font-style:normal;font-size:12px;font-weight:700;color:#fff;background:#FF9F0A;border-radius:999px;padding:0 6px}
+.st-v{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-b{height:4px;border-radius:2px;background:#2b2d36;overflow:hidden}.st-b i{display:block;height:100%;background:#2EE6C5}
+.st.warn{background:rgba(255,159,10,.16);border-color:#FF9F0A}.st.warn .st-v{color:#FF9F0A}
+.sc-body{display:flex}
+.sc-rail{width:76px;flex:none;background:#14151B;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px}
+.rl{width:100%;display:flex;flex-direction:column;align-items:center;gap:3px;color:#8a8f9c;font-size:12px;padding:7px 0;border-radius:10px}
+.rl.cur{background:rgba(46,230,197,.16);color:#2EE6C5}
+.rl .ra{width:24px;height:24px;border-radius:6px}
+.sc-grid{flex:1;display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:14px}
+.tk{position:relative;aspect-ratio:1;border-radius:22%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff;min-width:0;overflow:hidden}
+.tk b{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:92%}
+.tk kbd{position:absolute;top:7%;right:8%;font-family:var(--font);font-size:12px;font-weight:700;background:rgba(0,0,0,.28);border-radius:999px;padding:0 6px;line-height:1.5}
+.tk svg{width:34%;height:auto}
+.tk.app{background:none}.tk.app svg{width:100%;height:100%}
+.tk.blue{background:linear-gradient(180deg,#2F7BF6,#1D5FD6)}.tk.teal{background:linear-gradient(180deg,#3BB9C9,#2A97A8)}
+.tk.purple{background:linear-gradient(180deg,#B15BE0,#8E3FC4)}.tk.gray{background:linear-gradient(180deg,#8E8E96,#6E6E76)}
+.tk.indigo{background:linear-gradient(180deg,#5B57E0,#4440B8)}.tk.red{background:linear-gradient(180deg,#E5484D,#C2363B)}
+.tk.green{background:linear-gradient(180deg,#34C759,#25A247)}
+.callouts{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:32px}
+.callouts .card{position:relative;padding:22px 20px}
+.callouts .num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:13px;margin-bottom:10px}
+.callouts h3{font-size:16px;margin-bottom:6px;color:var(--dark)}
+.callouts p{font-size:14px;color:var(--mid)}
+@media (max-width:900px){
+  .callouts{grid-template-columns:1fr 1fr}
+  .sc-front,.sc-mac{display:none}
+}
+@media (max-width:640px){
+  .shot{padding:8px;border-radius:22px}
+  .sc-stats{grid-template-columns:repeat(2,1fr)}
+  .st.r2{display:none}
+  .sc-rail{display:none}
+  .sc-grid{grid-template-columns:repeat(4,1fr);gap:7px;padding:10px}
+  .tk.m-hide{display:none}
+  .tk kbd{display:none}
+  .tk b{font-size:12px;letter-spacing:-.5px}
+  .callouts{grid-template-columns:1fr}
+}
+
 /* 히어로 */
 .hero{padding:128px 0 84px;background:radial-gradient(110% 80% at 80% 0%,var(--acc-bg) 0%,#fff 60%)}
 .hero-grid{display:grid;grid-template-columns:1fr 1.08fr;gap:48px;align-items:center}
