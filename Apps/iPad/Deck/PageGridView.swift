@@ -11,7 +11,16 @@ struct PageGridView: View {
             let layout = (state.openFolder == nil && !state.showingCurrent) ? (state.selectedPage?.layout ?? .auto) : .auto
             let options = GridCalculator.Options(preferredSide: state.preferredButtonSide)
             let dotsHeight: Double = 20
-            let base = state.visibleItems
+            // 고정 버튼 줄에 같은 동작이 있으면 편집 중이 아닐 때 격자에서 숨깁니다.
+            let base: [DeckItem] = {
+                let all = state.visibleItems
+                guard state.showPinnedBar, !state.isEditing, !state.config.pinned.isEmpty else { return all }
+                let pinnedActions = state.config.pinned.map(\.action)
+                return all.filter { item in
+                    if case .button(let b) = item { return !pinnedActions.contains(b.action) }
+                    return true
+                }
+            }()
             // 버튼이 적으면 화면을 크게 채우고, 많아지면 설정 크기까지 줄인 뒤 여러 화면으로 나눕니다.
             // 편집 중에는 "+" 칸 자리를 두기 위해 설정 크기 격자를 씁니다.
             let first = GridCalculator.compute(width: geo.size.width,

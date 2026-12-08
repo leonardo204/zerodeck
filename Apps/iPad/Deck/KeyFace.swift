@@ -33,7 +33,10 @@ struct KeyFace: View {
     let side: Double
     /// 고정 버튼처럼 작은 칸에서는 이름을 한 줄로 줄입니다.
     var compact = false
+    /// 고정 버튼처럼 기호만 보여 줄 때 끕니다(이름은 VoiceOver에서만 읽습니다).
+    var showsTitle = true
 
+    private var shownTitle: String { showsTitle ? title : "" }
     private var tint: Color { Color(rgb: Palette.color(at: style.colorIndex)) }
     private var radius: Double { side * 0.24 }
 
@@ -85,10 +88,10 @@ struct KeyFace: View {
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, title.isEmpty ? 0 : side * 0.14)
+                    .padding(.bottom, shownTitle.isEmpty ? 0 : side * 0.14)
             }
-            if !title.isEmpty, !isAppIcon {
-                Text(title)
+            if !shownTitle.isEmpty, !isAppIcon {
+                Text(shownTitle)
                     .font(.system(size: max(12, side * (compact ? 0.15 : 0.1)), weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -135,8 +138,8 @@ struct KeyFace: View {
                 .strokeBorder(borderColor, lineWidth: failed ? 3 : (lit ? 2 : 1))
             VStack(spacing: side * 0.07) {
                 iconView
-                if !title.isEmpty {
-                    Text(title)
+                if !shownTitle.isEmpty {
+                    Text(shownTitle)
                         .font(.system(size: max(12, side * (compact ? 0.13 : 0.115)), weight: .semibold, design: .rounded))
                         .foregroundStyle(textColor)
                         .lineLimit(compact ? 1 : 2)
