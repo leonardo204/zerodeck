@@ -27,32 +27,39 @@ struct PinnedBar: View {
                         .contentShape(Rectangle())
                         .onTapGesture { hintShown = true }
                 }
-                Text("고정")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 6)
-                HStack(spacing: spacing) {
-                    ForEach(state.config.pinned) { button in
-                        KeyFace(title: button.title, icon: button.icon, style: button.style,
-                                lit: state.isLit(button.stateBinding), side: side, compact: true,
-                                showsTitle: false)
-                            .opacity(state.isConnected ? 1 : 0.55)
-                            .onTapGesture {
-                                hintShown = true
-                                state.tap(.button(button), fromPinned: true)
-                            }
-                            .contextMenu {
-                                Button("고정 해제", systemImage: "pin.slash") { state.unpin(button) }
-                            }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityLabel(button.title)
-                            .accessibilityAddTraits(.isButton)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "pin.fill")
+                        Text("고정")
                     }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 4)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("고정 버튼 막대")
+                    HStack(spacing: spacing) {
+                        ForEach(state.config.pinned) { button in
+                            KeyFace(title: button.title, icon: button.icon, style: button.style,
+                                    lit: state.isLit(button.stateBinding), side: side, compact: true,
+                                    showsTitle: false)
+                                .opacity(state.isConnected ? 1 : 0.55)
+                                .onTapGesture {
+                                    hintShown = true
+                                    state.tap(.button(button), fromPinned: true)
+                                }
+                                .contextMenu {
+                                    Button("고정 해제", systemImage: "pin.slash") { state.unpin(button) }
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityLabel(button.title)
+                                .accessibilityAddTraits(.isButton)
+                        }
+                    }
+                    .padding(inset)
+                    .background(deck.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(deck.hairline, lineWidth: 1))
                 }
-                .padding(inset)
-                .background(deck.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(deck.hairline, lineWidth: 1))
                 .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 16)
@@ -64,6 +71,6 @@ struct PinnedBar: View {
     /// 안내 문구 줄(처음 한 번), "고정" 라벨 줄, 버튼 줄 높이를 더합니다.
     private func barHeight(_ maxSide: Double) -> Double {
         let side = maxSide
-        return side + inset * 2 + 18 + (hintShown ? 0 : 18) + 8
+        return side + inset * 2 + 22 + (hintShown ? 0 : 18) + 8
     }
 }
