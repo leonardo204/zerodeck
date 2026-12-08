@@ -53,7 +53,7 @@ struct SettingsView: View {
                 } header: {
                     Text("버튼 모양과 고정 버튼")
                 } footer: {
-                    Text("\"세련된 기본\"은 차분한 바탕에 색 기호를 올린 모양입니다. 버튼을 길게 누르면 나오는 메뉴에서 \"아래에 고정\"을 누르면 어느 페이지에서든 보이는 고정 버튼이 됩니다(최대 \(DeckConfig.maxPinned)개).")
+                    Text("\"아이콘 가득\"은 앱 아이콘과 기호가 버튼 전체를 채우고 이름을 아래에 작게 표시합니다. \"세련된 기본\"은 차분한 바탕에 색 기호를 올린 모양입니다. 버튼을 길게 누르면 나오는 메뉴에서 \"아래에 고정\"을 누르면 어느 페이지에서든 보이는 고정 버튼이 됩니다(최대 \(DeckConfig.maxPinned)개).")
                 }
                 Section {
                     Picker("재생 정보 표시줄", selection: $state.nowPlayingVisibility) {

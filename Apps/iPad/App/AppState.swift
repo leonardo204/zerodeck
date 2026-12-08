@@ -67,7 +67,7 @@ final class AppState {
     }
 
     /// 버튼 모양(기기에 저장)
-    var buttonLook: ButtonLook = ButtonLook(rawValue: UserDefaults.standard.string(forKey: "buttonLook") ?? "") ?? .refined {
+    var buttonLook: ButtonLook = ButtonLook(rawValue: UserDefaults.standard.string(forKey: "buttonLook") ?? "") ?? .iconFill {
         didSet { UserDefaults.standard.set(buttonLook.rawValue, forKey: "buttonLook") }
     }
     /// 화면 아래 고정 버튼 줄 표시(기기에 저장)

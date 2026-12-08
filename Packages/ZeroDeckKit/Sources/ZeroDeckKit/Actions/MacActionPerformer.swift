@@ -14,6 +14,8 @@ public struct MacActionPerformer: ActionPerforming {
         switch action {
         case .hotkey(let hotkey):
             try await withTarget(hotkey.target) { () throws(ActionFailure) in
+                // 창 배치(fn + control + 방향키)는 메뉴 항목을 직접 누르고, 찾지 못하면 키 입력으로 보냅니다.
+                if MenuShortcutPresser.prefersMenuPress(hotkey), await MenuShortcutPresser.press(hotkey) { return }
                 try await KeyboardSynth.sendHotkey(hotkey)
             }
         case .text(let input):

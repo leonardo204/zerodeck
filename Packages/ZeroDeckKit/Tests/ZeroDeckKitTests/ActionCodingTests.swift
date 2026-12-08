@@ -105,3 +105,18 @@ struct FunctionFlagTests {
         #expect(!KeyCodes.carriesFunctionFlag("escape"))
     }
 }
+
+#if os(macOS)
+@Suite("창 배치 메뉴 단축키")
+struct MenuShortcutTests {
+    @Test("fn + control + 방향키는 메뉴 항목을 누르고, 조합 값은 macOS 메뉴 값과 같음")
+    func mapping() {
+        #expect(MenuShortcutPresser.prefersMenuPress(Hotkey(key: "left", modifiers: [.control, .fn])))
+        #expect(!MenuShortcutPresser.prefersMenuPress(Hotkey(key: "f", modifiers: [.control, .fn])))
+        #expect(!MenuShortcutPresser.prefersMenuPress(Hotkey(key: "left", modifiers: [.cmd])))
+        #expect(MenuShortcutPresser.axModifiers([.control, .fn]) == 28)
+        #expect(MenuShortcutPresser.axModifiers([.control, .fn, .shift]) == 29)
+        #expect(MenuShortcutPresser.axModifiers([.cmd]) == 0)
+    }
+}
+#endif

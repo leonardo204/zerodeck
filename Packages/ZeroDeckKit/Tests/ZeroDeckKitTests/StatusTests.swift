@@ -85,6 +85,20 @@ struct StatusTests {
         #expect(png.count > 1000 && png.count < ZeroDeckProtocol.maxAssetBytes)
         #expect(png.prefix(4) == Data([0x89, 0x50, 0x4E, 0x47]))
         #expect(AppIconRenderer.png(forBundleId: "com.example.none") == nil)
+        // 여백을 잘라 512px 정사각형이고, 왼쪽 가장자리 가운데가 아이콘 본체(불투명)여야 버튼을 가득 채웁니다.
+        let rep = try #require(NSBitmapImageRep(data: png))
+        #expect(rep.pixelsWide == 512 && rep.pixelsHigh == 512)
+        let edge = try #require(rep.colorAt(x: 2, y: 256))
+        #expect(edge.alphaComponent > 0.7)
+        if let dir = ProcessInfo.processInfo.environment["ZD_ICON_DUMP"] {
+            for id in ["com.apple.finder", "com.apple.Safari", "com.kakao.KakaoTalkMac", "com.microsoft.Outlook",
+                       "com.google.Chrome", "com.microsoft.VSCode", "com.apple.dt.Xcode", "com.googlecode.iterm2"] {
+                if let d = AppIconRenderer.png(forBundleId: id) {
+                    print("ICON", id, d.count)
+                    try d.write(to: URL(fileURLWithPath: dir).appendingPathComponent(id + ".png"))
+                }
+            }
+        }
     }
     #endif
 }
