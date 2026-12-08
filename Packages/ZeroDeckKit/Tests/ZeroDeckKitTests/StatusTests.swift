@@ -56,6 +56,13 @@ struct StatusTests {
         #expect(s.memTotal == ProcessInfo.processInfo.physicalMemory)
         #expect(s.memUsed > 0 && s.memUsed <= s.memTotal)
         #expect(SystemStatsSampler.readCPU() != nil)
+        // 디스크, 켜진 시간, 부하(배터리는 맥 종류에 따라 없을 수 있음)
+        let du = try #require(s.diskUsed), dt = try #require(s.diskTotal)
+        #expect(du > 0 && du <= dt)
+        #expect((s.uptimeSec ?? 0) > 60)
+        #expect(s.load1 != nil && (s.cpuCores ?? 0) > 0)
+        if let b = s.batteryPercent { #expect((0...100).contains(b)) }
+        print("STATS disk", du, dt, "uptime", s.uptimeSec ?? 0, "battery", s.batteryPercent as Any, "load", s.load1 as Any)
     }
 
     @Test("앨범 표지: 비정사각형 이미지를 가운데 정사각형으로 자름")

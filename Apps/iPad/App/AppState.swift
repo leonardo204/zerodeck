@@ -81,6 +81,22 @@ final class AppState {
     // 편집 상태
     var editorTarget: EditorTarget?
     var showProfiles = false
+    /// 위쪽 맥 상태 표시줄 항목(켜기, 순서). 기기에 저장합니다.
+    var statEntries: [StatEntry] = StatEntry.normalized(
+        (UserDefaults.standard.data(forKey: "statEntries")).flatMap { try? JSONDecoder().decode([StatEntry].self, from: $0) }
+            ?? StatItem.defaultEntries) {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(statEntries), forKey: "statEntries") }
+    }
+    var showStatEditor = false
+
+    func moveStat(at index: Int, by delta: Int) {
+        let target = index + delta
+        guard statEntries.indices.contains(index), statEntries.indices.contains(target) else { return }
+        statEntries.swapAt(index, target)
+    }
+
+    func openStatEditor() { showStatEditor = true }
+
     /// 맨 위 "현재 앱" 탭을 보고 있는지
     var showingCurrent = false
     /// 맥이 보낸 최신 이용 점수

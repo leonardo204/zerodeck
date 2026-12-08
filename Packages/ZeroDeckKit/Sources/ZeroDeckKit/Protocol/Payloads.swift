@@ -169,13 +169,35 @@ public struct SystemStatsPayload: Codable, Equatable, Sendable {
     public var memTotal: UInt64
     public var netIn: UInt64
     public var netOut: UInt64
+    // 1.0.9부터 추가(예전 맥 에이전트는 보내지 않아 비어 있음)
+    /// 시동 디스크 사용량과 전체 용량(바이트)
+    public var diskUsed: UInt64?
+    public var diskTotal: UInt64?
+    /// 켜진 뒤 지난 시간(초)
+    public var uptimeSec: Double?
+    /// 배터리 잔량(%). 배터리가 없는 맥은 비어 있음
+    public var batteryPercent: Int?
+    public var batteryCharging: Bool?
+    /// 1분 평균 부하(실행 대기 중인 작업 수)
+    public var load1: Double?
+    /// CPU 코어 수(부하를 읽을 때 기준)
+    public var cpuCores: Int?
 
-    public init(cpu: Double, memUsed: UInt64, memTotal: UInt64, netIn: UInt64, netOut: UInt64) {
+    public init(cpu: Double, memUsed: UInt64, memTotal: UInt64, netIn: UInt64, netOut: UInt64,
+                diskUsed: UInt64? = nil, diskTotal: UInt64? = nil, uptimeSec: Double? = nil,
+                batteryPercent: Int? = nil, batteryCharging: Bool? = nil, load1: Double? = nil, cpuCores: Int? = nil) {
         self.cpu = cpu
         self.memUsed = memUsed
         self.memTotal = memTotal
         self.netIn = netIn
         self.netOut = netOut
+        self.diskUsed = diskUsed
+        self.diskTotal = diskTotal
+        self.uptimeSec = uptimeSec
+        self.batteryPercent = batteryPercent
+        self.batteryCharging = batteryCharging
+        self.load1 = load1
+        self.cpuCores = cpuCores
     }
 }
 

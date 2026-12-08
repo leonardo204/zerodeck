@@ -51,6 +51,11 @@ struct SettingsView: View {
                     }
                     Toggle("화면 아래 고정 버튼 표시", isOn: $state.showPinnedBar)
                     Toggle("자주 쓰는 순서로 버튼 정렬", isOn: $state.personalize)
+                    NavigationLink {
+                        StatItemsEditor()
+                    } label: {
+                        LabeledContent("맥 상태 항목", value: "\(state.statEntries.filter(\.on).count)개")
+                    }
                 } header: {
                     Text("버튼 모양과 고정 버튼")
                 } footer: {

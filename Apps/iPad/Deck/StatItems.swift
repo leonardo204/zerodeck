@@ -1,0 +1,155 @@
+import SwiftUI
+import ZeroDeckKit
+
+/// 위쪽 맥 상태 표시줄에 보일 수 있는 항목
+enum StatItem: String, CaseIterable, Codable, Identifiable {
+    case cpu, memory, disk, battery, uptime, load, netIn, netOut
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .cpu: "CPU"
+        case .memory: "메모리"
+        case .disk: "디스크"
+        case .battery: "배터리"
+        case .uptime: "켜진 시간"
+        case .load: "부하"
+        case .netIn: "받기"
+        case .netOut: "보내기"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .cpu: "cpu"
+        case .memory: "memorychip"
+        case .disk: "internaldrive"
+        case .battery: "battery.75percent"
+        case .uptime: "clock"
+        case .load: "gauge.with.dots.needle.50percent"
+        case .netIn: "arrow.down.circle"
+        case .netOut: "arrow.up.circle"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .cpu: "전체 CPU 사용률"
+        case .memory: "앱이 쓰는 메모리 / 전체 메모리"
+        case .disk: "시동 디스크 사용량 / 전체 용량"
+        case .battery: "배터리 잔량과 충전 여부(배터리가 없는 맥은 표시 안 함)"
+        case .uptime: "맥을 켜거나 다시 시작한 뒤 지난 시간"
+        case .load: "1분 평균 부하(실행을 기다리는 작업 수)와 CPU 코어 수"
+        case .netIn: "초당 받는 데이터 양"
+        case .netOut: "초당 보내는 데이터 양"
+        }
+    }
+
+    /// 표시줄에 보일 값과 막대(0~1, 없으면 막대 없음)
+    func value(_ s: SystemStatsPayload?) -> (text: String, fraction: Double?)? {
+        guard let s else { return ("-", nil) }
+        switch self {
+        case .cpu: return (String(format: "%.0f%%", s.cpu), s.cpu / 100)
+        case .memory:
+            // 메모리는 활성 상태 보기처럼 1024 기준, 디스크는 Finder처럼 1000 기준으로 씁니다.
+            return ("\(StatFormat.gb(s.memUsed, binary: true)) / \(StatFormat.gb(s.memTotal, binary: true))",
+                    s.memTotal > 0 ? Double(s.memUsed) / Double(s.memTotal) : 0)
+        case .disk:
+            guard let u = s.diskUsed, let t = s.diskTotal, t > 0 else { return ("-", nil) }
+            return ("\(StatFormat.gb(u, decimals: 0)) / \(StatFormat.gb(t, decimals: 0))", Double(u) / Double(t))
+        case .battery:
+            // 배터리가 없는 맥(데스크톱)은 항목을 숨깁니다.
+            guard let p = s.batteryPercent else { return s.uptimeSec == nil ? ("-", nil) : nil }
+            return ("\(p)%" + (s.batteryCharging == true ? " 충전 중" : ""), Double(p) / 100)
+        case .uptime:
+            guard let u = s.uptimeSec else { return ("-", nil) }
+            return (StatFormat.duration(u), nil)
+        case .load:
+            guard let l = s.load1 else { return ("-", nil) }
+            let cores = s.cpuCores ?? 0
+            return (cores > 0 ? String(format: "%.2f (코어 %d개)", l, cores) : String(format: "%.2f", l),
+                    cores > 0 ? l / Double(cores) : nil)
+        case .netIn: return (StatFormat.rate(s.netIn), nil)
+        case .netOut: return (StatFormat.rate(s.netOut), nil)
+        }
+    }
+
+    /// 처음 설정: 많이 쓰는 맥 상태 도구들이 기본으로 보여 주는 항목
+    static let defaultEntries: [StatEntry] = [
+        .init(item: .cpu, on: true), .init(item: .memory, on: true), .init(item: .disk, on: true),
+        .init(item: .battery, on: true), .init(item: .uptime, on: true), .init(item: .netIn, on: true),
+        .init(item: .netOut, on: true), .init(item: .load, on: false),
+    ]
+}
+
+struct StatEntry: Codable, Equatable, Identifiable {
+    var item: StatItem
+    var on: Bool
+    var id: String { item.rawValue }
+
+    /// 저장된 목록에 없는 새 항목은 꺼진 채로 뒤에 붙입니다.
+    static func normalized(_ saved: [StatEntry]) -> [StatEntry] {
+        var seen = Set<StatItem>()
+        var result = saved.filter { seen.insert($0.item).inserted }
+        for item in StatItem.allCases where !seen.contains(item) { result.append(.init(item: item, on: false)) }
+        return result
+    }
+}
+
+enum StatFormat {
+    static func gb(_ bytes: UInt64, decimals: Int = 1, binary: Bool = false) -> String {
+        let g = Double(bytes) / (binary ? 1_073_741_824 : 1_000_000_000)
+        if g >= 1000 { return String(format: "%.1fTB", g / 1000) }
+        return String(format: "%.\(decimals)fGB", g)
+    }
+
+    static func rate(_ bps: UInt64) -> String {
+        let v = Double(bps)
+        if v >= 1_048_576 { return String(format: "%.1fMB/s", v / 1_048_576) }
+        if v >= 1024 { return String(format: "%.0fKB/s", v / 1024) }
+        return "\(bps)B/s"
+    }
+
+    static func duration(_ sec: Double) -> String {
+        let m = Int(sec / 60), d = m / 1440, h = (m % 1440) / 60, mm = m % 60
+        if d > 0 { return "\(d)일 \(h)시간" }
+        if h > 0 { return "\(h)시간 \(mm)분" }
+        return "\(mm)분"
+    }
+}
+
+/// 설정 > 맥 상태 항목: 켜고 끄기, 순서 바꾸기(위로, 아래로 버튼)
+struct StatItemsEditor: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        @Bindable var state = state
+        List {
+            Section {
+                ForEach(Array(state.statEntries.enumerated()), id: \.element.id) { index, entry in
+                    HStack(spacing: 12) {
+                        Image(systemName: entry.item.symbol).frame(width: 24).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.item.title)
+                            Text(entry.item.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button { state.moveStat(at: index, by: -1) } label: { Image(systemName: "arrow.up") }
+                            .buttonStyle(.borderless).disabled(index == 0)
+                            .accessibilityLabel("\(entry.item.title) 위로")
+                        Button { state.moveStat(at: index, by: 1) } label: { Image(systemName: "arrow.down") }
+                            .buttonStyle(.borderless).disabled(index == state.statEntries.count - 1)
+                            .accessibilityLabel("\(entry.item.title) 아래로")
+                        Toggle(entry.item.title, isOn: $state.statEntries[index].on).labelsHidden()
+                    }
+                }
+            } footer: {
+                Text("켠 항목이 위쪽 맥 상태 표시줄에 이 순서대로 보입니다. 항목이 많으면 옆으로 밀어 봅니다. 온도와 팬 속도는 Apple Silicon 맥에서 공개된 방법으로 읽을 수 없어 넣지 않았습니다.")
+            }
+            Section {
+                Button("처음 설정으로 되돌리기") { state.statEntries = StatItem.defaultEntries }
+            }
+        }
+        .navigationTitle("맥 상태 항목")
+    }
+}

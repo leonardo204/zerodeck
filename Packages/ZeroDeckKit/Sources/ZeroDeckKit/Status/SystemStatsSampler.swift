@@ -1,6 +1,7 @@
 #if os(macOS)
 import Darwin
 import Foundation
+import IOKit.ps
 
 /// CPU, 메모리, 네트워크 사용량(설계서 7절 SystemStatsMonitor)
 public final class SystemStatsSampler: @unchecked Sendable {
@@ -79,6 +80,35 @@ public final class SystemStatsSampler: @unchecked Sendable {
         return (inBytes, outBytes)
     }
 
+    /// 시동 디스크(사용 중, 전체) 바이트. 사용 가능 용량은 Finder와 같은 "중요한 용도" 기준입니다.
+    public static func readDisk() -> (used: UInt64, total: UInt64)? {
+        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
+        guard let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
+              let total = v.volumeTotalCapacity, total > 0 else { return nil }
+        let free = UInt64(max(0, v.volumeAvailableCapacityForImportantUsage ?? 0))
+        let t = UInt64(total)
+        return (t > free ? t - free : 0, t)
+    }
+
+    /// 배터리 잔량(%)과 충전 중 여부. 배터리가 없으면 nil
+    public static func readBattery() -> (percent: Int, charging: Bool)? {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+        for source in list {
+            guard let d = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
+                  (d[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType,
+                  let cur = d[kIOPSCurrentCapacityKey] as? Int, let max = d[kIOPSMaxCapacityKey] as? Int, max > 0
+            else { continue }
+            return (Int((Double(cur) / Double(max) * 100).rounded()), d[kIOPSIsChargingKey] as? Bool ?? false)
+        }
+        return nil
+    }
+
+    public static func readLoad1() -> Double? {
+        var loads = [Double](repeating: 0, count: 3)
+        return getloadavg(&loads, 3) > 0 ? loads[0] : nil
+    }
+
     /// 한 번 측정. 첫 호출의 CPU, 네트워크 속도는 0입니다.
     public func sample(now: Date = Date()) -> SystemStatsPayload {
         var cpu = 0.0
@@ -98,8 +128,15 @@ public final class SystemStatsSampler: @unchecked Sendable {
             outRate = UInt64(Double(dout) / dt)
         }
         lastNet = (net.inBytes, net.outBytes, now)
+        let disk = Self.readDisk()
+        let battery = Self.readBattery()
         return SystemStatsPayload(cpu: (cpu * 10).rounded() / 10, memUsed: mem.used, memTotal: mem.total,
-                                  netIn: inRate, netOut: outRate)
+                                  netIn: inRate, netOut: outRate,
+                                  diskUsed: disk?.used, diskTotal: disk?.total,
+                                  uptimeSec: ProcessInfo.processInfo.systemUptime,
+                                  batteryPercent: battery?.percent, batteryCharging: battery?.charging,
+                                  load1: Self.readLoad1().map { ($0 * 100).rounded() / 100 },
+                                  cpuCores: ProcessInfo.processInfo.activeProcessorCount)
     }
 }
 #endif

@@ -8,29 +8,26 @@ struct StatsStrip: View {
 
     var body: some View {
         let s = state.systemStats
-        HStack(spacing: 10) {
-            StatCard(title: "CPU", value: s.map { String(format: "%.0f%%", $0.cpu) } ?? "-",
-                     fraction: s.map { $0.cpu / 100 }, symbol: "cpu")
-            StatCard(title: "메모리",
-                     value: s.map { "\(Self.gb($0.memUsed)) / \(Self.gb($0.memTotal))" } ?? "-",
-                     fraction: s.map { $0.memTotal > 0 ? Double($0.memUsed) / Double($0.memTotal) : 0 },
-                     symbol: "memorychip")
-            StatCard(title: "받기", value: s.map { Self.rate($0.netIn) } ?? "-", fraction: nil, symbol: "arrow.down.circle")
-            StatCard(title: "보내기", value: s.map { Self.rate($0.netOut) } ?? "-", fraction: nil, symbol: "arrow.up.circle")
+        let cards = state.statEntries.filter(\.on).compactMap { e in e.item.value(s).map { (e.item, $0) } }
+        Group {
+            if cards.count <= 5 {
+                HStack(spacing: 10) { ForEach(cards, id: \.0) { card($0.0, $0.1) } }
+            } else {
+                // 항목이 많으면 옆으로 밀어 봅니다.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) { ForEach(cards, id: \.0) { card($0.0, $0.1).frame(width: 168) } }
+                }
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(deck.panel)
+        .contextMenu {
+            Button("표시 항목 편집", systemImage: "slider.horizontal.3") { state.openStatEditor() }
+        }
     }
 
-    static func gb(_ bytes: UInt64) -> String {
-        String(format: "%.1fGB", Double(bytes) / 1_073_741_824)
-    }
-
-    static func rate(_ bps: UInt64) -> String {
-        let v = Double(bps)
-        if v >= 1_048_576 { return String(format: "%.1fMB/s", v / 1_048_576) }
-        if v >= 1024 { return String(format: "%.0fKB/s", v / 1024) }
-        return "\(bps)B/s"
+    private func card(_ item: StatItem, _ v: (text: String, fraction: Double?)) -> some View {
+        StatCard(title: item.title, value: v.text, fraction: v.fraction, symbol: item.symbol)
     }
 }
 

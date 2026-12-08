@@ -5,7 +5,8 @@ struct DeckRootView: View {
     @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
     @Environment(\.horizontalSizeClass) private var hSize
-    @State private var showSidebar = true
+    /// 기본은 접힌 막대(아이콘과 짧은 이름). 펼치면 이름이 다 보이는 목록이 됩니다. 고른 상태는 기기에 저장합니다.
+    @AppStorage("sidebarExpanded") private var showSidebar = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -18,10 +19,16 @@ struct DeckRootView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 HStack(spacing: 0) {
-                    if hSize == .regular && showSidebar {
-                        PageSidebar()
-                            .frame(width: 200)
-                            .transition(.move(edge: .leading))
+                    if hSize == .regular {
+                        if showSidebar {
+                            PageSidebar()
+                                .frame(width: 200)
+                                .transition(.move(edge: .leading))
+                        } else {
+                            PageRail(expand: { showSidebar = true })
+                                .frame(width: 84)
+                                .transition(.move(edge: .leading))
+                        }
                     }
                     PageGridView()
                         .padding(16)
@@ -58,6 +65,12 @@ struct DeckRootView: View {
             SettingsView()
                 .environment(state)
         }
+        .sheet(isPresented: Bindable(state).showStatEditor) {
+            NavigationStack {
+                StatItemsEditor()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("완료") { state.showStatEditor = false } } }
+            }
+        }
         .sheet(isPresented: Bindable(state).showProfiles) {
             ProfilesView()
                 .environment(state)
@@ -90,9 +103,9 @@ struct TopBar: View {
             } else {
                 if hSize == .regular {
                     Button { showSidebar.toggle() } label: {
-                        Image(systemName: "sidebar.left").font(.title2)
+                        Image(systemName: showSidebar ? "sidebar.left" : "sidebar.squares.left").font(.title2)
                     }
-                    .accessibilityLabel("페이지 목록")
+                    .accessibilityLabel(showSidebar ? "페이지 목록 접기" : "페이지 목록 펼치기")
                 }
                 Text(state.showingCurrent ? state.currentTabTitle : (state.selectedPage?.name ?? "zerodeck")).font(.headline)
             }
@@ -155,6 +168,59 @@ struct StatusDot: View {
 }
 
 struct PageRef: Identifiable { let id: UUID }
+
+/// 접힌 페이지 막대: 맨 위에 현재 앱(아이콘과 이름)을 늘 보여 주고, 아래에 페이지 아이콘과 짧은 이름을 둡니다.
+/// 한 번 눌러 바로 페이지로 가고, 오른쪽으로 밀면 이름이 다 보이는 목록으로 펼칩니다.
+struct PageRail: View {
+    @Environment(\.deckStyle) private var deck
+    @Environment(AppState.self) private var state
+    let expand: () -> Void
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 6) {
+                if !state.isEditing {
+                    CurrentAppTab(compact: true)
+                        .padding(.vertical, 8)
+                        .background(state.showingCurrent ? deck.accent.opacity(0.16) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 12))
+                    Divider().padding(.horizontal, 10)
+                }
+                ForEach(state.activeProfile?.pages ?? []) { page in
+                    let selected = !state.showingCurrent && page.id == state.selectedPage?.id
+                    Button { state.select(page: page) } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: page.symbol).font(.title3)
+                            Text(page.name).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(selected ? deck.accent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundStyle(selected ? deck.accent : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { PageMenu(page: page) }
+                    .accessibilityLabel(page.name)
+                }
+                if state.isEditing, let profile = state.activeProfile {
+                    Button {
+                        state.edit { _ = $0.addPage(to: profile.id, name: "페이지 \(profile.pages.count + 1)") }
+                    } label: {
+                        Image(systemName: "plus").font(.title3).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(deck.accent)
+                    .accessibilityLabel("페이지 추가")
+                }
+            }
+            .padding(.horizontal, 6).padding(.vertical, 8)
+        }
+        .background(deck.panel)
+        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+            if v.translation.width > 40 { expand() }
+        })
+    }
+}
 
 struct PageSidebar: View {
     @Environment(\.deckStyle) private var deck
