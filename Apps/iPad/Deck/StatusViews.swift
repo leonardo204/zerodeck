@@ -10,24 +10,84 @@ struct StatsStrip: View {
     var body: some View {
         let s = state.systemStats
         let cards = state.statEntries.filter(\.on).compactMap { e in e.item.value(s).map { (e.item, $0) } }
-        // 옆으로 밀지 않고 모든 항목을 한 번에 보여 줍니다. 5개를 넘으면 두 줄로 나누고,
-        // 좁은 화면에서는 칸 너비(최소 140pt)에 맞춰 줄 수를 늘립니다.
-        let wanted = cards.count <= 5 ? max(cards.count, 1) : Int((Double(cards.count) / 2).rounded(.up))
-        let fit = max(1, Int((width + 10) / 150))
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: max(1, min(wanted, fit)))
-        LazyVGrid(columns: columns, spacing: 8) {
-            ForEach(cards, id: \.0) { card($0.0, $0.1) }
+        let small = state.statSize == .small
+        // 옆으로 밀지 않고 모든 항목을 한 번에 보여 줍니다.
+        // 작게: 한 줄에 최대 8개(칸 최소 84pt), 크게: 5개 이하면 한 줄, 넘으면 두 줄(칸 최소 140pt).
+        let wanted = small ? 8 : (cards.count <= 5 ? max(cards.count, 1) : Int((Double(cards.count) / 2).rounded(.up)))
+        let fit = max(1, Int((width + 10) / (small ? 92 : 150)))
+        let rows = StatLayout.rows(count: cards.count, maxPerRow: min(wanted, fit))
+        VStack(spacing: small ? 6 : 8) {
+            // 줄마다 칸 수를 고르게 나누고 칸을 줄 너비에 맞춰 늘려, 끝에 빈 칸이 남지 않게 합니다.
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, range in
+                HStack(spacing: small ? 6 : 10) {
+                    ForEach(Array(cards[range]), id: \.0) { item, v in
+                        if small {
+                            StatChip(item: item, value: item.shortValue(s) ?? v.text, fraction: v.fraction)
+                        } else {
+                            StatCard(title: item.title, value: v.text, fraction: v.fraction, symbol: item.symbol)
+                        }
+                    }
+                }
+            }
         }
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
-        .padding(.horizontal, 16).padding(.vertical, 8)
+        .padding(.horizontal, 16).padding(.vertical, small ? 6 : 8)
         .background(deck.panel)
         .contextMenu {
+            Picker("크기", selection: Bindable(state).statSize) {
+                ForEach(StatSize.allCases) { Text($0.title).tag($0) }
+            }
             Button("표시 항목 편집", systemImage: "slider.horizontal.3") { state.openStatEditor() }
         }
     }
+}
 
-    private func card(_ item: StatItem, _ v: (text: String, fraction: Double?)) -> some View {
-        StatCard(title: item.title, value: v.text, fraction: v.fraction, symbol: item.symbol)
+enum StatLayout {
+    /// 항목을 줄마다 고르게 나눕니다. 예: 7개를 한 줄 최대 4개로 → 4개, 3개
+    static func rows(count: Int, maxPerRow: Int) -> [Range<Int>] {
+        guard count > 0 else { return [] }
+        let per = max(1, maxPerRow)
+        let rowCount = Int((Double(count) / Double(per)).rounded(.up))
+        var result: [Range<Int>] = []
+        var start = 0
+        for r in 0..<rowCount {
+            let size = count / rowCount + (r < count % rowCount ? 1 : 0)
+            result.append(start..<(start + size))
+            start += size
+        }
+        return result
+    }
+}
+
+/// 작은 아이콘 모드의 한 칸: 기호와 짧은 값, 아래에 얇은 막대
+struct StatChip: View {
+    @Environment(\.deckStyle) private var deck
+    let item: StatItem
+    let value: String
+    let fraction: Double?
+
+    var body: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 5) {
+                Image(systemName: item.symbol).font(.caption).foregroundStyle(.secondary)
+                Text(value).font(.system(.footnote, design: .rounded).weight(.semibold).monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            Capsule().fill(deck.hairline)
+                .frame(height: 3)
+                .overlay(alignment: .leading) {
+                    GeometryReader { g in
+                        Capsule().fill((fraction ?? 0) > 0.85 ? Color.orange : deck.accent)
+                            .frame(width: g.size.width * min(max(fraction ?? 0, 0), 1))
+                    }
+                }
+                .opacity(fraction == nil ? 0 : 1)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(deck.hairline.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.title) \(value)")
     }
 }
 

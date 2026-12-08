@@ -1,6 +1,13 @@
 import SwiftUI
 import ZeroDeckKit
 
+/// 맥 상태 표시줄 크기
+enum StatSize: String, CaseIterable, Identifiable {
+    case small, large
+    var id: String { rawValue }
+    var title: String { self == .small ? "작은 아이콘" : "큰 아이콘" }
+}
+
 /// 위쪽 맥 상태 표시줄에 보일 수 있는 항목
 enum StatItem: String, CaseIterable, Codable, Identifiable {
     case cpu, memory, disk, battery, uptime, load, netIn, netOut
@@ -74,11 +81,31 @@ enum StatItem: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    /// 작은 아이콘 모드의 짧은 값(한 칸이 좁아 비율이나 짧은 단위로 줄임). nil이면 보통 값을 씀
+    func shortValue(_ s: SystemStatsPayload?) -> String? {
+        guard let s else { return nil }
+        switch self {
+        case .memory: return s.memTotal > 0 ? String(format: "%.0f%%", Double(s.memUsed) / Double(s.memTotal) * 100) : nil
+        case .disk:
+            guard let u = s.diskUsed, let t = s.diskTotal, t > 0 else { return nil }
+            return String(format: "%.0f%%", Double(u) / Double(t) * 100)
+        case .battery:
+            guard let p = s.batteryPercent else { return nil }
+            return "\(p)%" + (s.batteryCharging == true ? "+" : "")
+        case .uptime:
+            guard let u = s.uptimeSec else { return nil }
+            let d = Int(u / 86_400), h = Int(u / 3600)
+            return d > 0 ? "\(d)일" : "\(h)시간"
+        case .load: return s.load1.map { String(format: "%.1f", $0) }
+        default: return nil
+        }
+    }
+
     /// 처음 설정: 많이 쓰는 맥 상태 도구들이 기본으로 보여 주는 항목
     static let defaultEntries: [StatEntry] = [
         .init(item: .cpu, on: true), .init(item: .memory, on: true), .init(item: .disk, on: true),
         .init(item: .battery, on: true), .init(item: .uptime, on: true), .init(item: .netIn, on: true),
-        .init(item: .netOut, on: true), .init(item: .load, on: false),
+        .init(item: .netOut, on: true), .init(item: .load, on: true),
     ]
 }
 
@@ -86,6 +113,20 @@ struct StatEntry: Codable, Equatable, Identifiable {
     var item: StatItem
     var on: Bool
     var id: String { item.rawValue }
+
+    /// 빌드 10, 11의 처음 설정(부하만 꺼짐, 7개)을 그대로 쓰고 있으면 부하를 켜 8개(짝수)로 맞춥니다. 한 번만 바꿉니다.
+    static func migrated(_ saved: [StatEntry]) -> [StatEntry] {
+        var list = normalized(saved)
+        let key = "statEntries.migratedEven"
+        if !UserDefaults.standard.bool(forKey: key) {
+            UserDefaults.standard.set(true, forKey: key)
+            let oldDefault: [StatItem] = [.cpu, .memory, .disk, .battery, .uptime, .netIn, .netOut]
+            if list.filter(\.on).map(\.item) == oldDefault, let i = list.firstIndex(where: { $0.item == .load }) {
+                list[i].on = true
+            }
+        }
+        return list
+    }
 
     /// 저장된 목록에 없는 새 항목은 꺼진 채로 뒤에 붙입니다.
     static func normalized(_ saved: [StatEntry]) -> [StatEntry] {
@@ -126,6 +167,14 @@ struct StatItemsEditor: View {
         @Bindable var state = state
         List {
             Section {
+                Picker("크기", selection: $state.statSize) {
+                    ForEach(StatSize.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Text("작은 아이콘은 기호와 짧은 값만 보여 주어 8개가 한 줄에 들어갑니다. 큰 아이콘은 이름과 자세한 값을 보여 주고, 5개를 넘으면 두 줄로 나눕니다.")
+            }
+            Section {
                 ForEach(Array(state.statEntries.enumerated()), id: \.element.id) { index, entry in
                     HStack(spacing: 12) {
                         Image(systemName: entry.item.symbol).frame(width: 24).foregroundStyle(.secondary)
@@ -144,7 +193,7 @@ struct StatItemsEditor: View {
                     }
                 }
             } footer: {
-                Text("켠 항목이 위쪽 맥 상태 표시줄에 이 순서대로 보입니다. 항목이 5개를 넘으면 두 줄로 나눠 모두 보입니다. 온도와 팬 속도는 Apple Silicon 맥에서 공개된 방법으로 읽을 수 없어 넣지 않았습니다.")
+                Text("켠 항목이 위쪽 맥 상태 표시줄에 이 순서대로 보입니다. 옆으로 밀지 않고 모두 보이며, 줄마다 칸 수를 고르게 나눠 빈 칸이 생기지 않습니다. 온도와 팬 속도는 Apple Silicon 맥에서 공개된 방법으로 읽을 수 없어 넣지 않았습니다.")
             }
             Section {
                 Button("처음 설정으로 되돌리기") { state.statEntries = StatItem.defaultEntries }

@@ -82,12 +82,16 @@ final class AppState {
     var editorTarget: EditorTarget?
     var showProfiles = false
     /// 위쪽 맥 상태 표시줄 항목(켜기, 순서). 기기에 저장합니다.
-    var statEntries: [StatEntry] = StatEntry.normalized(
+    var statEntries: [StatEntry] = StatEntry.migrated(
         (UserDefaults.standard.data(forKey: "statEntries")).flatMap { try? JSONDecoder().decode([StatEntry].self, from: $0) }
             ?? StatItem.defaultEntries) {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(statEntries), forKey: "statEntries") }
     }
     var showStatEditor = false
+    /// 맥 상태 표시줄 크기(작은 아이콘, 큰 아이콘). 기본은 작은 아이콘(8개가 한 줄)
+    var statSize: StatSize = StatSize(rawValue: UserDefaults.standard.string(forKey: "statSize") ?? "") ?? .small {
+        didSet { UserDefaults.standard.set(statSize.rawValue, forKey: "statSize") }
+    }
 
     func moveStat(at index: Int, by delta: Int) {
         let target = index + delta
@@ -221,7 +225,14 @@ final class AppState {
         case "stats8":
             // 맥 상태 항목 8개를 모두 켠 화면(자동 확인용)
             cancelEditing()
+            statSize = .small
             statEntries = StatItem.allCases.map { StatEntry(item: $0, on: true) }
+            showStats = true
+        case "stats7large":
+            // 큰 아이콘, 항목 7개(줄마다 고르게 나뉘어 빈 칸이 없는지 확인용)
+            cancelEditing()
+            statSize = .large
+            statEntries = StatItem.allCases.map { StatEntry(item: $0, on: $0 != .load) }
             showStats = true
         case "current":
             cancelEditing()
