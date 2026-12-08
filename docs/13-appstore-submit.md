@@ -85,7 +85,7 @@ CPU, 메모리, 디스크, 배터리, 켜진 시간, 부하, 네트워크 속도
 ```
 
 ## 3. App Review Notes(4,000자)
-영상 링크 자리(`<VIDEO_URL>`)는 실제 녹화본 주소로 바꾼 뒤 입력합니다.
+시연 영상은 심사 정보의 첨부 파일로 올립니다(파일: /Users/zerolive/work/zerodeck/build/review-video/zerodeck-review-demo-540p.mp4, 저장소 밖 build 폴더).
 
 ```
 ACCOUNT AND DATA
@@ -96,7 +96,7 @@ zerodeck is a remote button panel for a Mac, like a hardware macro pad. It needs
 Download: https://github.com/leonardo204/zerodeck/releases/download/v1.0.11/zerodeck-agent-1.0.11.zip
 Or: brew install --cask leonardo204/zerodeck/zerodeck-agent
 Guide: https://deck.zerolive.co.kr
-Demo video of the full flow on a real iPad and Mac: <VIDEO_URL>
+Demo video on a real iPad and Mac is attached (App Review Information > Attachment).
 
 HOW TO TEST
 The UI is Korean only. Labels are quoted in Korean with English in brackets.
