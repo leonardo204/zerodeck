@@ -105,6 +105,42 @@ struct StatusMenuView: View {
 
             Divider()
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Claude Code 연동").font(.subheadline.weight(.semibold))
+                HStack {
+                    Image(systemName: model.claudeLinked ? "checkmark.circle.fill" : "circle.dashed")
+                        .foregroundStyle(model.claudeLinked ? (model.claudeNeedsPathUpdate ? .orange : .green) : .secondary)
+                    Text(model.claudeLinked
+                         ? (model.claudeNeedsPathUpdate ? "연결됨(경로 갱신 필요)" : "연결됨")
+                         : "연결되지 않음")
+                    Spacer()
+                    if model.claudeLinked {
+                        if model.claudeNeedsPathUpdate {
+                            Button("갱신") { model.linkClaudeCode() }.controlSize(.small)
+                        }
+                        Button("해제") { model.unlinkClaudeCode() }.controlSize(.small)
+                    } else {
+                        Button("연결하기") { model.linkClaudeCode() }.controlSize(.small)
+                    }
+                }
+                Toggle("로컬 API 허용(127.0.0.1)", isOn: $model.allowLocalAPI)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                HStack {
+                    Text("자연어로 버튼, 아이콘, 상태 항목을 관리합니다.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("명령 복사") { model.copyClaudeCommand() }
+                        .buttonStyle(.link).font(.caption2)
+                }
+                if let msg = model.claudeStatusMessage {
+                    Text(msg).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Divider()
+
             HStack {
                 Text("앱 이용 기록(버튼 순서 개인화)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -142,7 +178,10 @@ struct StatusMenuView: View {
         }
         .padding(16)
         .frame(width: 320)
-        .onAppear { model.refreshPermissions() }
+        .onAppear {
+            model.refreshPermissions()
+            model.refreshClaudeStatus()
+        }
     }
 }
 

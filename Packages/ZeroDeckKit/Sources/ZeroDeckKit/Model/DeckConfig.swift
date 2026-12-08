@@ -14,26 +14,30 @@ public struct DeckConfig: Codable, Equatable, Sendable {
     /// 고정 버튼: 프로필, 페이지와 관계없이 화면 아래에 늘 보이는 버튼(자주 쓰는 시스템, 앱 버튼)
     public var pinned: [DeckButton]
     public static let maxPinned = 8
+    /// 위쪽 맥 상태 표시줄 설정(선택). 맥 에이전트나 Claude Code에서 바꿀 때 사용합니다.
+    public var statusDisplay: StatusDisplayConfig?
 
     public init(schemaVersion: Int = DeckConfig.currentSchemaVersion,
                 version: Int = 1,
                 profiles: [Profile],
                 defaultProfileId: UUID,
                 autoSwitch: Bool = true,
-                pinned: [DeckButton] = []) {
+                pinned: [DeckButton] = [],
+                statusDisplay: StatusDisplayConfig? = nil) {
         self.schemaVersion = schemaVersion
         self.version = version
         self.profiles = profiles
         self.defaultProfileId = defaultProfileId
         self.autoSwitch = autoSwitch
         self.pinned = pinned
+        self.statusDisplay = statusDisplay
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, version, profiles, defaultProfileId, autoSwitch, pinned
+        case schemaVersion, version, profiles, defaultProfileId, autoSwitch, pinned, statusDisplay
     }
 
-    /// 고정 버튼이 없던 예전 설정 파일도 읽습니다.
+    /// 고정 버튼이나 상태 표시 설정이 없던 예전 설정 파일도 읽습니다.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
@@ -42,6 +46,7 @@ public struct DeckConfig: Codable, Equatable, Sendable {
         defaultProfileId = try c.decode(UUID.self, forKey: .defaultProfileId)
         autoSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoSwitch) ?? true
         pinned = try c.decodeIfPresent([DeckButton].self, forKey: .pinned) ?? []
+        statusDisplay = try c.decodeIfPresent(StatusDisplayConfig.self, forKey: .statusDisplay)
     }
 
     public var defaultProfile: Profile? {
@@ -112,4 +117,88 @@ public struct Page: Codable, Equatable, Identifiable, Sendable {
 public enum GridLayout: Codable, Equatable, Sendable {
     case auto
     case fixed(columns: Int, rows: Int)
+}
+
+/// 위쪽 맥 상태 표시줄 크기
+public enum StatusDisplaySize: String, CaseIterable, Codable, Identifiable, Sendable {
+    case small, large
+    public var id: String { rawValue }
+    public var title: String { self == .small ? "작은 아이콘" : "큰 아이콘" }
+}
+
+/// 위쪽 맥 상태 표시줄에 보일 수 있는 항목
+public enum StatusItemKind: String, CaseIterable, Codable, Identifiable, Sendable {
+    case cpu, memory, disk, battery, uptime, load, netIn, netOut
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .cpu: "CPU"
+        case .memory: "메모리"
+        case .disk: "디스크"
+        case .battery: "배터리"
+        case .uptime: "켜진 시간"
+        case .load: "부하"
+        case .netIn: "받기"
+        case .netOut: "보내기"
+        }
+    }
+
+    public static let defaultEntries: [StatusItemEntry] = [
+        .init(item: .cpu, on: true), .init(item: .memory, on: true), .init(item: .disk, on: true),
+        .init(item: .battery, on: true), .init(item: .uptime, on: true), .init(item: .netIn, on: true),
+        .init(item: .netOut, on: true), .init(item: .load, on: true),
+    ]
+
+    public static func parse(_ raw: String) -> StatusItemKind? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let exact = StatusItemKind(rawValue: trimmed) { return exact }
+        switch trimmed.lowercased() {
+        case "cpu", "씨피유", "프로세서": return .cpu
+        case "memory", "mem", "ram", "메모리", "램": return .memory
+        case "disk", "storage", "ssd", "디스크", "하드디스크", "저장공간", "용량": return .disk
+        case "battery", "배터리", "전원": return .battery
+        case "uptime", "켜진 시간", "가동 시간", "업타임": return .uptime
+        case "load", "loadavg", "부하", "로드": return .load
+        case "netin", "net_in", "download", "rx", "받기", "다운로드": return .netIn
+        case "netout", "net_out", "upload", "tx", "보내기", "업로드": return .netOut
+        default: return nil
+        }
+    }
+}
+
+public struct StatusItemEntry: Codable, Equatable, Identifiable, Sendable {
+    public var item: StatusItemKind
+    public var on: Bool
+    public var id: String { item.rawValue }
+
+    public init(item: StatusItemKind, on: Bool) {
+        self.item = item
+        self.on = on
+    }
+
+    /// 저장된 목록에 없는 새 항목은 꺼진 채로 뒤에 붙입니다.
+    public static func normalized(_ saved: [StatusItemEntry]) -> [StatusItemEntry] {
+        var seen = Set<StatusItemKind>()
+        var result = saved.filter { seen.insert($0.item).inserted }
+        for item in StatusItemKind.allCases where !seen.contains(item) {
+            result.append(.init(item: item, on: false))
+        }
+        return result
+    }
+}
+
+/// 맥 상태 표시줄 구성(아이패드와 맥 에이전트 사이에서 동기화할 때 사용)
+public struct StatusDisplayConfig: Codable, Equatable, Sendable {
+    public var revision: Int
+    public var size: StatusDisplaySize
+    public var items: [StatusItemEntry]
+
+    public init(revision: Int = 1,
+                size: StatusDisplaySize = .small,
+                items: [StatusItemEntry] = StatusItemKind.defaultEntries) {
+        self.revision = revision
+        self.size = size
+        self.items = StatusItemEntry.normalized(items)
+    }
 }

@@ -12,11 +12,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        model.controller.usage.save()
+        model.controller.stop()
     }
 }
 
-@main
 struct AgentApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 

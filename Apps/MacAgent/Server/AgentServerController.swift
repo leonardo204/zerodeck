@@ -17,6 +17,7 @@ final class AgentServerController: @unchecked Sendable {
     private let usageQueue = DispatchQueue(label: "zerodeck.usage")
     lazy var status = StatusHub(assets: assets)
     private(set) var server: DeckServer?
+    private(set) var localAPI: LocalAPIServer?
     private let agentId: String
     private let dockLock = NSLock()
     private let dockQueue = DispatchQueue(label: "zerodeck.dock")
@@ -31,6 +32,10 @@ final class AgentServerController: @unchecked Sendable {
     /// 메뉴 막대 창의 "스크립트 동작 허용" 값(UserDefaults)을 실행할 때마다 읽습니다.
     static func scriptsAllowed() -> Bool {
         UserDefaults.standard.object(forKey: "allowScripts") as? Bool ?? true
+    }
+    /// Claude Code 연동용 로컬 API 허용 여부(127.0.0.1 루프백 전용)
+    static func localAPIAllowed() -> Bool {
+        UserDefaults.standard.object(forKey: "allowLocalAPI") as? Bool ?? true
     }
     let executor = ActionExecutor(performer: MacActionPerformer(),
                                   allowScripts: { AgentServerController.scriptsAllowed() },
@@ -80,6 +85,46 @@ final class AgentServerController: @unchecked Sendable {
         frontApp.start()
         status.broadcast = { [weak self] type, payload in
             self?.broadcastAny(type, payload)
+        }
+        if Self.localAPIAllowed() {
+            startLocalAPI()
+        }
+    }
+
+    func stop() {
+        localAPI?.stop()
+        localAPI = nil
+        setDockWatch(active: false)
+        status.setActive(false)
+        server?.stop()
+        server = nil
+        usage.save()
+    }
+
+    func setLocalAPIEnabled(_ enabled: Bool) {
+        if enabled {
+            if localAPI == nil { startLocalAPI() }
+        } else {
+            localAPI?.stop()
+            localAPI = nil
+        }
+    }
+
+    private func startLocalAPI() {
+        let service = DeckToolService(
+            configStore: configStore,
+            appsProvider: { AppCatalog.installedApps() },
+            shortcutsProvider: { await AppCatalog.shortcuts() },
+            onConfigSaved: { [weak self] version in
+                self?.server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
+            }
+        )
+        let api = LocalAPIServer(handler: MCPServerHandler(service: service))
+        do {
+            try api.start()
+            localAPI = api
+        } catch {
+            report("로컬 API를 시작하지 못했습니다: \(error)")
         }
     }
 

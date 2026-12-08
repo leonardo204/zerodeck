@@ -24,6 +24,15 @@ final class AgentModel {
     var allowScripts: Bool {
         didSet { UserDefaults.standard.set(allowScripts, forKey: "allowScripts") }
     }
+    var allowLocalAPI: Bool {
+        didSet {
+            UserDefaults.standard.set(allowLocalAPI, forKey: "allowLocalAPI")
+            controller.setLocalAPIEnabled(allowLocalAPI)
+        }
+    }
+    var claudeLinked = false
+    var claudeNeedsPathUpdate = false
+    var claudeStatusMessage: String?
     var launchAtLogin = SMAppService.mainApp.status == .enabled
     var launchAtLoginMessage: String?
     let configStore: ConfigStore
@@ -34,6 +43,7 @@ final class AgentModel {
         configStore = ConfigStore(directory: ConfigStore.defaultDirectory)
         _ = try? configStore.loadOrCreate()
         allowScripts = UserDefaults.standard.object(forKey: "allowScripts") as? Bool ?? true
+        allowLocalAPI = AgentServerController.localAPIAllowed()
         controller = AgentServerController(configStore: configStore)
         controller.onPairingCode = { [weak self] code, expires in
             guard let self else { return }
@@ -55,6 +65,7 @@ final class AgentModel {
         controller.onServerState = { [weak self] text in self?.serverStatus = text }
         controller.start()
         reloadDevices()
+        refreshClaudeStatus()
         #if DEBUG
         // 자동 종단 간 확인용(디버그 빌드에서만): 고정 페어링 번호 발급
         if let code = ProcessInfo.processInfo.environment["ZD_TEST_PAIRING_CODE"] {
@@ -92,6 +103,49 @@ final class AgentModel {
 
     func openAccessibilitySettings() {
         PermissionMonitor.openAccessibilitySettings()
+    }
+
+    var currentExecutablePath: String {
+        Bundle.main.executablePath ?? ""
+    }
+
+    func refreshClaudeStatus() {
+        switch ClaudeCodeLinker.status() {
+        case .notLinked:
+            claudeLinked = false
+            claudeNeedsPathUpdate = false
+        case .linked(let command):
+            claudeLinked = true
+            claudeNeedsPathUpdate = !currentExecutablePath.isEmpty && command != currentExecutablePath
+        }
+    }
+
+    func linkClaudeCode() {
+        do {
+            try ClaudeCodeLinker.link(executablePath: currentExecutablePath)
+            refreshClaudeStatus()
+            claudeStatusMessage = "Claude Code에 연결했습니다. Claude Code에서 /mcp로 확인해 주세요."
+        } catch {
+            claudeStatusMessage = error.localizedDescription
+        }
+    }
+
+    func unlinkClaudeCode() {
+        do {
+            try ClaudeCodeLinker.unlink()
+            refreshClaudeStatus()
+            claudeStatusMessage = "Claude Code 연결을 해제했습니다."
+        } catch {
+            claudeStatusMessage = error.localizedDescription
+        }
+    }
+
+    func copyClaudeCommand() {
+        guard !currentExecutablePath.isEmpty else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(ClaudeCodeLinker.cliCommand(executablePath: currentExecutablePath), forType: .string)
+        claudeStatusMessage = "터미널 등록 명령을 클립보드에 복사했습니다."
     }
 
     /// 로그인할 때 자동 실행(SMAppService). /Applications에 설치된 앱에서 쓰는 것을 권장합니다.

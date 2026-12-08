@@ -1,31 +1,11 @@
 import SwiftUI
 import ZeroDeckKit
 
-/// 맥 상태 표시줄 크기
-enum StatSize: String, CaseIterable, Identifiable {
-    case small, large
-    var id: String { rawValue }
-    var title: String { self == .small ? "작은 아이콘" : "큰 아이콘" }
-}
+typealias StatSize = StatusDisplaySize
+typealias StatItem = StatusItemKind
+typealias StatEntry = StatusItemEntry
 
-/// 위쪽 맥 상태 표시줄에 보일 수 있는 항목
-enum StatItem: String, CaseIterable, Codable, Identifiable {
-    case cpu, memory, disk, battery, uptime, load, netIn, netOut
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .cpu: "CPU"
-        case .memory: "메모리"
-        case .disk: "디스크"
-        case .battery: "배터리"
-        case .uptime: "켜진 시간"
-        case .load: "부하"
-        case .netIn: "받기"
-        case .netOut: "보내기"
-        }
-    }
-
+extension StatusItemKind {
     var symbol: String {
         switch self {
         case .cpu: "cpu"
@@ -100,20 +80,9 @@ enum StatItem: String, CaseIterable, Codable, Identifiable {
         default: return nil
         }
     }
-
-    /// 처음 설정: 많이 쓰는 맥 상태 도구들이 기본으로 보여 주는 항목
-    static let defaultEntries: [StatEntry] = [
-        .init(item: .cpu, on: true), .init(item: .memory, on: true), .init(item: .disk, on: true),
-        .init(item: .battery, on: true), .init(item: .uptime, on: true), .init(item: .netIn, on: true),
-        .init(item: .netOut, on: true), .init(item: .load, on: true),
-    ]
 }
 
-struct StatEntry: Codable, Equatable, Identifiable {
-    var item: StatItem
-    var on: Bool
-    var id: String { item.rawValue }
-
+extension StatusItemEntry {
     /// 빌드 10, 11의 처음 설정(부하만 꺼짐, 7개)을 그대로 쓰고 있으면 부하를 켜 8개(짝수)로 맞춥니다. 한 번만 바꿉니다.
     static func migrated(_ saved: [StatEntry]) -> [StatEntry] {
         var list = normalized(saved)
@@ -126,14 +95,6 @@ struct StatEntry: Codable, Equatable, Identifiable {
             }
         }
         return list
-    }
-
-    /// 저장된 목록에 없는 새 항목은 꺼진 채로 뒤에 붙입니다.
-    static func normalized(_ saved: [StatEntry]) -> [StatEntry] {
-        var seen = Set<StatItem>()
-        var result = saved.filter { seen.insert($0.item).inserted }
-        for item in StatItem.allCases where !seen.contains(item) { result.append(.init(item: item, on: false)) }
-        return result
     }
 }
 

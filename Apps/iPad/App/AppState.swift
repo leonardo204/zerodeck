@@ -373,6 +373,15 @@ final class AppState {
     func apply(config newConfig: DeckConfig) {
         config = newConfig
         ConfigCache.save(newConfig)
+        if let display = newConfig.statusDisplay {
+            let key = "statusDisplay.appliedRevision"
+            let applied = UserDefaults.standard.integer(forKey: key)
+            if display.revision != applied {
+                statSize = display.size
+                statEntries = StatusItemEntry.normalized(display.items)
+                UserDefaults.standard.set(display.revision, forKey: key)
+            }
+        }
         Task { await ensureAssets() }
         if selectedPage == nil || !(activeProfile?.pages.contains { $0.id == selectedPageId } ?? false) {
             selectedPageId = activeProfile?.pages.first?.id
