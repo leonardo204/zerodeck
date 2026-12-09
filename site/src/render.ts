@@ -50,6 +50,9 @@ const P: Record<string, string> = {
 	lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 	resize: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/>',
 	key: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14h8"/>',
+	apps: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16M8.5 4v5"/><path d="M8 13h3M8 16h6"/>',
+	alert: '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17h.01"/>',
+	refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
 };
 function icon(name: string, w = 24): string {
 	return `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ""}</svg>`;
@@ -384,7 +387,7 @@ export function renderLanding(): string {
       <p class="section-sub mx-auto">${esc(C.FEAT_SUB)}</p>
     </div>
     <div class="features-grid">
-      ${C.FEATURES.map((f) => `<article class="feature"><div class="ic">${icon(f.ic)}</div><h3>${esc(f.title)}</h3><p>${esc(f.body)}</p></article>`).join("\n      ")}
+      ${C.FEATURES.map((f) => `<article class="feature"><div class="ic">${icon(f.ic)}</div><h3>${esc(f.title)}</h3><p>${esc(f.body)}</p>${f.next ? `<p class="next">${esc(f.next)}</p>` : ""}</article>`).join("\n      ")}
     </div>
   </div>
 </section>
@@ -402,6 +405,7 @@ export function renderLanding(): string {
     <div class="cc-grid">
       ${C.CLAUDE_CASES.map((c) => `<article class="card cc"><h3>${esc(c.title)}</h3><p class="cc-prompt"><span class="cc-who">요청</span>${esc(c.prompt)}</p><ul>${c.does.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></article>`).join("\n      ")}
     </div>
+    <p class="cc-more">도구 26개의 이름과 하는 일, 예시 요청은 <a href="${C.CLAUDE_TOOLS_DOC}" target="_blank" rel="noopener">MCP 도구 안내 문서</a>에 있습니다. Claude Code에 "zerodeck으로 뭘 할 수 있는지 알려 줘"라고 물어도 됩니다.</p>
     <p class="cc-note">${esc(C.CLAUDE_NOTE)}</p>
   </div>
 </section>
@@ -458,7 +462,7 @@ export function renderLanding(): string {
           <li>맥을 켤 때마다 자동으로 실행하려면 메뉴 막대 창에서 "로그인할 때 자동 실행"을 켭니다.</li>
           <li>Homebrew를 쓰지 않는다면 <a href="${RELEASE_ZIP}">설치 파일(zip)</a>을 받아 압축을 풀고 <b>zerodeck Agent</b>를 응용 프로그램 폴더로 옮깁니다.</li>
         </ul>
-        <div class="note">업데이트는 <code>brew upgrade --cask zerodeck-agent</code>, 삭제는 <code>brew uninstall --cask zerodeck-agent</code>로 합니다. 설정과 페어링 정보까지 지우려면 <code>--zap</code>을 붙입니다.</div>
+        <div class="note">맥 에이전트는 새 버전을 스스로 확인하고, 메뉴 막대 창에 나타나는 "업데이트"를 누르면 바로 바꿉니다. Homebrew로는 <code>brew upgrade --cask zerodeck-agent</code>로 업데이트하고, 삭제는 <code>brew uninstall --cask zerodeck-agent</code>로 합니다. 설정과 페어링 정보까지 지우려면 <code>--zap</code>을 붙입니다.</div>
       </div></div>
 
       <div class="step"><div class="num">3</div><div>

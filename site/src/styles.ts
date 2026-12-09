@@ -120,7 +120,9 @@ code,kbd{font-family:var(--mono);font-size:.9em;white-space:nowrap}
 .card.cc ul{list-style:none;display:flex;flex-direction:column;gap:6px}
 .card.cc li{position:relative;padding-left:18px;font-size:14px;color:var(--mid)}
 .card.cc li::before{content:"";position:absolute;left:2px;top:.62em;width:8px;height:8px;border-radius:50%;background:var(--teal)}
-.cc-note{margin:24px auto 0;max-width:780px;text-align:center;font-size:13px;color:var(--light)}
+.cc-more{margin:28px auto 0;max-width:780px;text-align:center;font-size:14.5px;color:var(--mid)}
+.cc-more a{font-weight:700}
+.cc-note{margin:14px auto 0;max-width:780px;text-align:center;font-size:13px;color:var(--light)}
 @media (max-width:900px){.cc-grid{grid-template-columns:1fr 1fr}}
 @media (max-width:640px){.cc-grid{grid-template-columns:1fr}.cc-steps{flex-direction:column;align-items:stretch}.cc-steps li{border-radius:14px}}
 
@@ -188,6 +190,7 @@ code,kbd{font-family:var(--mono);font-size:.9em;white-space:nowrap}
 .feature .ic svg{width:22px;height:22px}
 .feature h3{font-size:17.5px;font-weight:800;letter-spacing:-.4px;color:var(--dark);margin-bottom:8px}
 .feature p{font-size:14.5px;color:var(--mid)}
+.feature p.next{margin-top:10px;display:inline-block;font-size:12.5px;font-weight:700;color:var(--acc-dark);background:var(--acc-bg);border-radius:6px;padding:3px 8px}
 
 /* 동작 종류 */
 .actions{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:40px}
