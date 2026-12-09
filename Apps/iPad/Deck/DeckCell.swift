@@ -16,16 +16,38 @@ struct DeckCell: View {
             Color.clear.frame(width: side, height: side)
         case .button(let b):
             key(title: b.title, icon: b.icon, style: b.style, lit: isLit(b), badge: hotkeyBadge(b),
-                failed: state.failedButtonId == b.id)
+                failed: state.failedButtonId == b.id, culprit: state.culprit(for: item))
         case .folder(let f):
             key(title: f.title, icon: f.icon, style: f.style, lit: false, badge: nil, isFolder: true)
         }
     }
 
     private func key(title: String, icon: Icon, style: ZeroDeckKit.ButtonStyle, lit: Bool,
-                     badge: String?, isFolder: Bool = false, failed: Bool = false) -> some View {
+                     badge: String?, isFolder: Bool = false, failed: Bool = false,
+                     culprit: CulpritApp? = nil) -> some View {
         return KeyFace(title: title, icon: icon, style: style, lit: lit, badge: badge,
                        isFolder: isFolder, failed: failed, side: side)
+        .overlay {
+            // 시스템 주의 단계의 원인 앱: 맥 상태 "위험"과 같은 빨강 테두리
+            if culprit != nil {
+                RoundedRectangle(cornerRadius: side * 0.24, style: .continuous)
+                    .strokeBorder(StatAlertLevel.critical.color, lineWidth: max(3, side * 0.035))
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if let culprit {
+                Text(culprit.badgeText)
+                    .font(.system(size: max(9, side * 0.1), weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, side * 0.05).padding(.vertical, side * 0.02)
+                    .background(StatAlertLevel.critical.color, in: Capsule())
+                    .frame(maxWidth: side * 0.9, alignment: .trailing)
+                    .padding(side * 0.05)
+                    .accessibilityHidden(true)
+            }
+        }
         .shadow(color: deck.reduceEffects ? .clear : (lit ? deck.accent.opacity(0.55) : .black.opacity(deck.isLight ? 0.15 : 0.35)),
                 radius: lit ? 12 : 6, y: lit ? 0 : 3)
         .scaleEffect(pressed ? 0.92 : 1)
@@ -57,9 +79,16 @@ struct DeckCell: View {
             state.tap(item)
         }
         .onLongPressGesture(minimumDuration: 0.6) {
-            if !state.isEditing { state.beginEditing() }
+            // 원인 앱 바로가기는 길게 누르면 편집 대신 원인 설명(메뉴)을 보여 줍니다.
+            if !state.isEditing, culprit == nil { state.beginEditing() }
         }
         .contextMenu {
+            if let culprit {
+                // 길게 누르면 원인 설명을 맨 위에 보여 줍니다.
+                Section {
+                    Label(culprit.explanation, systemImage: "exclamationmark.triangle.fill")
+                }
+            }
             if case .button(let b) = item, b.action.executionClass != .local {
                 if state.config.isPinned(b) {
                     Button("고정 해제", systemImage: "pin.slash") { state.unpin(b) }
@@ -79,6 +108,7 @@ struct DeckCell: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint(culprit?.explanation ?? "")
     }
 
     private var isLocal: Bool {

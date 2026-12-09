@@ -12,15 +12,18 @@ public final class DeckToolService: Sendable {
     private let appsProvider: @Sendable () -> [AppInfo]
     private let shortcutsProvider: @Sendable () async -> [String]
     private let onConfigSaved: @Sendable (Int) -> Void
+    private let culpritStatusProvider: @Sendable () -> CulpritStatus?
 
     public init(configStore: ConfigStore,
                 appsProvider: @escaping @Sendable () -> [AppInfo] = { [] },
                 shortcutsProvider: @escaping @Sendable () async -> [String] = { [] },
-                onConfigSaved: @escaping @Sendable (Int) -> Void = { _ in }) {
+                onConfigSaved: @escaping @Sendable (Int) -> Void = { _ in },
+                culpritStatusProvider: @escaping @Sendable () -> CulpritStatus? = { nil }) {
         self.configStore = configStore
         self.appsProvider = appsProvider
         self.shortcutsProvider = shortcutsProvider
         self.onConfigSaved = onConfigSaved
+        self.culpritStatusProvider = culpritStatusProvider
     }
 
     // MARK: - 조회
@@ -455,6 +458,136 @@ public final class DeckToolService: Sendable {
         }
 
         return serializeStatusDisplay(updatedDisplay, configVersion: version)
+    }
+
+    // MARK: - 원인 앱 표시
+
+    public func manageCulpritApps(args: [String: JSONValue]) throws -> JSONValue {
+        let operation = (args["operation"]?.stringValue ?? "get").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch operation {
+        case "get", "list":
+            let config = try configStore.loadOrCreate()
+            return serializeCulpritConfig(config.culpritApps ?? CulpritAppsConfig(), configVersion: config.version)
+        case "current", "status":
+            let config = try configStore.loadOrCreate()
+            let settings = config.culpritApps ?? CulpritAppsConfig()
+            var result = serializeCulpritConfig(settings, configVersion: config.version).objectValue ?? [:]
+            guard let status = culpritStatusProvider() else {
+                result["available"] = .bool(false)
+                result["message"] = .string("맥 에이전트가 실행 중일 때만 지금 원인 앱을 확인할 수 있습니다.")
+                result["culprits"] = .array([])
+                return .object(result)
+            }
+            result["available"] = .bool(true)
+            result["alerting"] = .array(status.alerting.map { .string($0.rawValue) })
+            result["culprits"] = .array(status.culprits.map { c in
+                .object([
+                    "bundleId": .string(c.bundleId),
+                    "name": .string(c.name),
+                    "kinds": .array(c.kinds.map { .string($0.rawValue) }),
+                    "explanation": .string(c.explanation)
+                ])
+            })
+            result["topApps"] = .array(status.topApps.map { u in
+                .object([
+                    "bundleId": .string(u.bundleId),
+                    "name": .string(u.name),
+                    "cpuPercent": .double(u.cpuPercent),
+                    "memoryMB": .int(Int(u.memoryBytes / 1_048_576)),
+                    "processCount": .int(u.processCount)
+                ])
+            })
+            if let s = status.stats {
+                var stats: [String: JSONValue] = ["cpuPercent": .double((s.cpu * 10).rounded() / 10)]
+                if s.memTotal > 0 { stats["memoryPercent"] = .double((Double(s.memUsed) / Double(s.memTotal) * 1000).rounded() / 10) }
+                if let l = s.load1, let cores = s.cpuCores, cores > 0 {
+                    stats["load1"] = .double((l * 100).rounded() / 100)
+                    stats["loadPerCore"] = .double((l / Double(cores) * 100).rounded() / 100)
+                }
+                result["stats"] = .object(stats)
+            }
+            if status.culprits.isEmpty {
+                result["message"] = .string(status.alerting.isEmpty
+                    ? "지금은 주의 단계인 항목이 없어 표시 중인 원인 앱이 없습니다."
+                    : "주의 단계인 항목이 있지만 진입 대기 시간이 지나지 않았거나 원인 앱을 찾지 못했습니다.")
+            }
+            return .object(result)
+        case "set", "update":
+            var updated = CulpritAppsConfig()
+            let version = try mutateConfig { config in
+                var c = config.culpritApps ?? CulpritAppsConfig()
+                var changed = false
+                if let v = args["enabled"] {
+                    guard let b = v.boolValue else { throw DeckToolError("enabled는 true 또는 false여야 합니다.") }
+                    c.enabled = b
+                    changed = true
+                }
+                if let v = args["kinds"] {
+                    let raws: [String]
+                    if let array = v.arrayValue {
+                        raws = array.compactMap(\.stringValue)
+                    } else if let s = v.stringValue {
+                        raws = s.split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
+                    } else {
+                        throw DeckToolError("kinds는 항목 이름 배열이어야 합니다(cpu, load, memory).")
+                    }
+                    var kinds: [StatusItemKind] = []
+                    for raw in raws {
+                        guard let kind = StatusItemKind.parse(raw), CulpritAppsConfig.supportedKinds.contains(kind) else {
+                            throw DeckToolError("원인 앱 대상 항목은 cpu, load, memory만 고를 수 있습니다: \(raw)")
+                        }
+                        kinds.append(kind)
+                    }
+                    c.kinds = CulpritAppsConfig.normalizedKinds(kinds)
+                    changed = true
+                }
+                func number(_ key: String, _ range: ClosedRange<Double>, _ label: String) throws -> Double? {
+                    guard let v = args[key] else { return nil }
+                    guard let d = v.doubleValue ?? v.stringValue.flatMap(Double.init) else {
+                        throw DeckToolError("\(label)(\(key))은 숫자여야 합니다.")
+                    }
+                    guard range.contains(d) else {
+                        throw DeckToolError("\(label)(\(key))은 \(Self.format(range.lowerBound))~\(Self.format(range.upperBound)) 사이여야 합니다.")
+                    }
+                    changed = true
+                    return d
+                }
+                if let d = try number("cpuPercent", 1...100, "CPU 주의 기준") { c.cpuPercent = d }
+                if let d = try number("loadPerCore", 0.1...10, "부하 주의 기준") { c.loadPerCore = d }
+                if let d = try number("memoryPercent", 1...100, "메모리 주의 기준") { c.memoryPercent = d }
+                if let d = try number("enterDelaySec", 0...600, "진입 대기 시간") { c.enterDelaySec = d }
+                if let d = try number("exitDelaySec", 0...600, "해제 대기 시간") { c.exitDelaySec = d }
+                guard changed else {
+                    throw DeckToolError("바꿀 값이 없습니다. enabled, kinds, cpuPercent, loadPerCore, memoryPercent, enterDelaySec, exitDelaySec 중 하나 이상을 넣어 주세요.")
+                }
+                config.culpritApps = c
+                updated = c
+            }
+            return serializeCulpritConfig(updated, configVersion: version)
+        case "reset":
+            let version = try mutateConfig { $0.culpritApps = CulpritAppsConfig() }
+            return serializeCulpritConfig(CulpritAppsConfig(), configVersion: version)
+        default:
+            throw DeckToolError("지원하지 않는 원인 앱 작업입니다: \(operation). get, set, reset, current 중 하나를 써 주세요.")
+        }
+    }
+
+    private static func format(_ d: Double) -> String {
+        d == d.rounded() ? String(Int(d)) : String(d)
+    }
+
+    private func serializeCulpritConfig(_ c: CulpritAppsConfig, configVersion: Int) -> JSONValue {
+        .object([
+            "ok": .bool(true),
+            "configVersion": .int(configVersion),
+            "enabled": .bool(c.enabled),
+            "kinds": .array(c.kinds.map { .string($0.rawValue) }),
+            "cpuPercent": .double(c.cpuPercent),
+            "loadPerCore": .double(c.loadPerCore),
+            "memoryPercent": .double(c.memoryPercent),
+            "enterDelaySec": .double(c.enterDelaySec),
+            "exitDelaySec": .double(c.exitDelaySec)
+        ])
     }
 
     // MARK: - 내부 도우미

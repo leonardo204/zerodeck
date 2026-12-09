@@ -16,6 +16,11 @@ final class AgentServerController: @unchecked Sendable {
     private var usageBroadcastPending = false
     private let usageQueue = DispatchQueue(label: "zerodeck.usage")
     lazy var status = StatusHub(assets: assets)
+    /// 시스템 주의 단계일 때 원인 앱(CPU, 부하, 메모리를 많이 쓰는 앱)을 찾습니다. 5초마다 재고, 바뀌면 이용 기록을 바로 보냅니다.
+    let culprits = CulpritMonitor(excluded: UsageTracker.excluded)
+    private let culpritQueue = DispatchQueue(label: "zerodeck.culprit", qos: .utility)
+    private var culpritTimer: DispatchSourceTimer?
+    static let culpritInterval: TimeInterval = 5
     private(set) var server: DeckServer?
     private(set) var localAPI: LocalAPIServer?
     private let agentId: String
@@ -89,9 +94,14 @@ final class AgentServerController: @unchecked Sendable {
         if Self.localAPIAllowed() {
             startLocalAPI()
         }
+        startCulpritWatch()
     }
 
     func stop() {
+        culpritQueue.sync {
+            culpritTimer?.cancel()
+            culpritTimer = nil
+        }
         localAPI?.stop()
         localAPI = nil
         setDockWatch(active: false)
@@ -117,7 +127,10 @@ final class AgentServerController: @unchecked Sendable {
             shortcutsProvider: { await AppCatalog.shortcuts() },
             onConfigSaved: { [weak self] version in
                 self?.server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
-            }
+                // 원인 앱 설정이 바뀌었을 수 있으니 바로 다시 판단합니다.
+                self?.culpritTickSoon()
+            },
+            culpritStatusProvider: { [weak self] in self?.culprits.status(fresh: true) }
         )
         let api = LocalAPIServer(handler: MCPServerHandler(service: service))
         do {
@@ -301,6 +314,7 @@ final class AgentServerController: @unchecked Sendable {
                 let version = try configStore.save(payload.config, baseVersion: payload.baseVersion)
                 request.reply(.configSaved, ConfigVersionPayload(version: version))
                 server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
+                culpritTickSoon()
             } catch ConfigStoreError.conflict {
                 request.replyError(.conflict)
             } catch {
@@ -336,7 +350,7 @@ final class AgentServerController: @unchecked Sendable {
             let sub = (try? request.decode(SubscribePayload.self)) ?? SubscribePayload(system: false, nowPlaying: true)
             status.setSubscription(deviceId: request.deviceId, system: sub.system, intervalSec: sub.clampedSystemIntervalSec)
             request.reply(.subscribe, EmptyPayload())
-            request.reply(.stateUsage, usage.payload())
+            request.reply(.stateUsage, usagePayload())
             // 구독 직후 현재 상태를 한 번 보냅니다.
             request.reply(.stateToggles, status.currentToggles())
             request.reply(.statePermissions, status.currentPermissions())
@@ -382,8 +396,41 @@ final class AgentServerController: @unchecked Sendable {
                 guard let self else { return }
                 self.usageBroadcastPending = false
                 self.usage.save()
-                self.server?.broadcast(.stateUsage, self.usage.payload())
+                self.server?.broadcast(.stateUsage, self.usagePayload())
             }
+        }
+    }
+
+    /// 아이패드로 보낼 이용 기록. 주의 단계인 동안은 원인 앱을 맨 앞에 넣고 원인 앱 정보를 붙입니다.
+    func usagePayload() -> UsagePayload {
+        CulpritPlacement.apply(culprits.current, to: usage.payload())
+    }
+
+    // MARK: 원인 앱
+
+    private func startCulpritWatch() {
+        culpritQueue.async {
+            guard self.culpritTimer == nil else { return }
+            let timer = DispatchSource.makeTimerSource(queue: self.culpritQueue)
+            timer.schedule(deadline: .now() + 1, repeating: Self.culpritInterval, leeway: .seconds(1))
+            timer.setEventHandler { [weak self] in self?.culpritTick() }
+            timer.resume()
+            self.culpritTimer = timer
+        }
+    }
+
+    private func culpritTickSoon() {
+        culpritQueue.async { [weak self] in self?.culpritTick() }
+    }
+
+    /// 설정은 매번 설정 파일(메모리에 둔 사본)에서 읽어 바뀐 값이 바로 적용됩니다.
+    /// 원인 앱이 바뀌면 이용 기록 전송 주기(20초)를 기다리지 않고 바로 보냅니다.
+    private func culpritTick() {
+        let config = (try? configStore.loadOrCreate())?.culpritApps ?? CulpritAppsConfig()
+        if culprits.tick(config: config) {
+            let names = culprits.current.map { "\($0.name)(\($0.kinds.map(\.rawValue).joined(separator: ",")))" }
+            NSLog("zerodeck: 원인 앱 \(names.isEmpty ? "없음" : names.joined(separator: ", "))")
+            scheduleUsageBroadcast(immediately: true)
         }
     }
 

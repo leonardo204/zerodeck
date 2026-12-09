@@ -31,7 +31,7 @@ public final class MCPServerHandler: Sendable {
                 "protocolVersion": .string(negotiated),
                 "capabilities": .object(["tools": .object([:])]),
                 "serverInfo": .object(["name": .string("zerodeck"), "version": .string(Self.serverVersion)]),
-                "instructions": .string("zerodeck 맥 에이전트 설정(프로필, 앱별 버튼, 버튼, 아이콘, 폴더, 페이지, 고정 버튼, 맥 상태 표시줄 항목)을 조회하고 추가·수정·삭제합니다.")
+                "instructions": .string("zerodeck 맥 에이전트 설정(프로필, 앱별 버튼, 버튼, 아이콘, 폴더, 페이지, 고정 버튼, 맥 상태 표시줄 항목, 시스템 주의 단계의 원인 앱 표시)을 조회하고 추가·수정·삭제합니다.")
             ])
             return encodeResult(id: id, result: result)
 
@@ -78,6 +78,8 @@ public final class MCPServerHandler: Sendable {
                 output = try service.manageStatusItems(args: arguments)
             case "zerodeck_manage_profile":
                 output = try service.manageProfile(args: arguments)
+            case "zerodeck_manage_culprit_apps":
+                output = try service.manageCulpritApps(args: arguments)
             case "zerodeck_list_app_presets":
                 output = try service.listAppPresets(bundleId: arguments["bundleId"]?.stringValue)
             case "zerodeck_import_app_preset":
@@ -239,6 +241,21 @@ public enum MCPToolCatalog {
                     "type": .string("array"),
                     "description": .string("set_items 시 전체 항목 순서 및 표시 여부 배열. 예: [{item:'cpu', on:true}, ...]")
                 ])
+            ],
+            required: ["operation"]
+        ),
+        tool(
+            name: "zerodeck_manage_culprit_apps",
+            description: "맥이 주의 단계(CPU, 부하, 메모리)일 때 원인 앱을 찾아 아이패드 \"현재 앱\" 탭의 자주 쓰는 앱 맨 앞에 빨간 테두리로 보여 주는 기능을 설정하거나 지금 원인 앱을 조회합니다. CPU와 부하는 CPU를 가장 많이 쓰는 앱, 메모리는 메모리를 가장 많이 쓰는 앱을 원인으로 봅니다. 설정은 맥 에이전트 설정 파일에 저장되고 바로 적용됩니다.",
+            properties: [
+                "operation": prop("string", "수행할 작업: get(설정 조회), set(설정 변경), reset(기본값으로), current(지금 원인 앱과 사용량 상위 앱 조회)."),
+                "enabled": prop("boolean", "set 시 기능 켜기(true) 또는 끄기(false)."),
+                "kinds": stringArray("set 시 대상 항목 목록(cpu, load, memory 또는 한국어 이름). 예: [\"cpu\", \"memory\"]"),
+                "cpuPercent": prop("number", "set 시 CPU 주의 기준(사용률 %, 1~100). 기본값 85."),
+                "loadPerCore": prop("number", "set 시 부하 주의 기준(1분 평균 부하 ÷ 코어 수, 0.1~10). 기본값 1.0."),
+                "memoryPercent": prop("number", "set 시 메모리 주의 기준(사용률 %, 1~100). 기본값 88."),
+                "enterDelaySec": prop("number", "set 시 주의 단계가 몇 초 이어지면 원인 앱을 표시할지(0~600). 기본값 15."),
+                "exitDelaySec": prop("number", "set 시 주의 단계가 풀린 뒤 몇 초 지나면 원래 순서로 되돌릴지(0~600). 기본값 30.")
             ],
             required: ["operation"]
         ),

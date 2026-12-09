@@ -16,6 +16,8 @@ public struct DeckConfig: Codable, Equatable, Sendable {
     public static let maxPinned = 8
     /// 위쪽 맥 상태 표시줄 설정(선택). 맥 에이전트나 Claude Code에서 바꿀 때 사용합니다.
     public var statusDisplay: StatusDisplayConfig?
+    /// 시스템 주의 단계일 때 원인 앱 표시 설정(선택, 없으면 기본값). 맥 에이전트가 읽고 Claude Code(MCP)에서 바꿉니다.
+    public var culpritApps: CulpritAppsConfig?
 
     public init(schemaVersion: Int = DeckConfig.currentSchemaVersion,
                 version: Int = 1,
@@ -23,7 +25,8 @@ public struct DeckConfig: Codable, Equatable, Sendable {
                 defaultProfileId: UUID,
                 autoSwitch: Bool = true,
                 pinned: [DeckButton] = [],
-                statusDisplay: StatusDisplayConfig? = nil) {
+                statusDisplay: StatusDisplayConfig? = nil,
+                culpritApps: CulpritAppsConfig? = nil) {
         self.schemaVersion = schemaVersion
         self.version = version
         self.profiles = profiles
@@ -31,10 +34,11 @@ public struct DeckConfig: Codable, Equatable, Sendable {
         self.autoSwitch = autoSwitch
         self.pinned = pinned
         self.statusDisplay = statusDisplay
+        self.culpritApps = culpritApps
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, version, profiles, defaultProfileId, autoSwitch, pinned, statusDisplay
+        case schemaVersion, version, profiles, defaultProfileId, autoSwitch, pinned, statusDisplay, culpritApps
     }
 
     /// 고정 버튼이나 상태 표시 설정이 없던 예전 설정 파일도 읽습니다.
@@ -47,6 +51,7 @@ public struct DeckConfig: Codable, Equatable, Sendable {
         autoSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoSwitch) ?? true
         pinned = try c.decodeIfPresent([DeckButton].self, forKey: .pinned) ?? []
         statusDisplay = try c.decodeIfPresent(StatusDisplayConfig.self, forKey: .statusDisplay)
+        culpritApps = try? c.decodeIfPresent(CulpritAppsConfig.self, forKey: .culpritApps)
     }
 
     public var defaultProfile: Profile? {

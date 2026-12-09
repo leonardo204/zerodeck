@@ -13,10 +13,13 @@ public struct UsagePayload: Codable, Equatable, Sendable {
     public var apps: [AppUsage]
     /// 버튼 ID(UUID 문자열) → 점수
     public var buttons: [String: Double]
+    /// 시스템 주의 단계의 원인 앱(1.0.13부터, 예전 에이전트는 보내지 않아 nil). 이 앱들은 apps 맨 앞에도 들어 있습니다.
+    public var culprits: [CulpritApp]?
 
-    public init(apps: [AppUsage] = [], buttons: [String: Double] = [:]) {
+    public init(apps: [AppUsage] = [], buttons: [String: Double] = [:], culprits: [CulpritApp]? = nil) {
         self.apps = apps
         self.buttons = buttons
+        self.culprits = culprits
     }
 
     public func appScore(_ bundleId: String) -> Double {
@@ -206,7 +209,8 @@ public enum Personalizer {
 
     /// "현재 앱" 탭에 보일 버튼
     /// 1) 지금 앞에 있는 앱에 맞춘 버튼(설정의 앱별 프로필 → 앱별 기본 묶음(AppButtonCatalog) → 대부분의 앱에서 쓰는 기본 단축키 순서)
-    /// 2) 자주 쓰는 앱 바로가기(지금 앱 제외, 최대 4개)
+    /// 2) 자주 쓰는 앱 바로가기(최대 4개). 시스템 주의 단계의 원인 앱을 맨 앞에 두고, 원인 앱은 지금 앞에 있는 앱이거나
+    ///    이미 버튼이 있는 앱이어도 넣습니다. 나머지는 지금 앱과 이미 버튼이 있는 앱을 뺍니다.
     public static func currentItems(config: DeckConfig, frontBundleId: String?, usage: UsagePayload?,
                                     personalize: Bool) -> [DeckItem] {
         var base: [DeckItem]
@@ -229,15 +233,28 @@ public enum Personalizer {
         if personalize, let usage { base = orderByButtonScore(base, usage: usage) }
         guard let usage else { return base }
         let present = Set(base.compactMap(appBundleId))
-        let frequent = usage.apps
-            .filter { $0.bundleId != frontBundleId && !present.contains($0.bundleId) }
-            .prefix(frequentAppCount)
-            .map { app in
-                DeckItem.button(DeckButton(id: stableId("app:" + app.bundleId), title: app.name,
-                                           icon: .appIcon(bundleId: app.bundleId), style: ButtonStyle(colorIndex: 0),
-                                           action: .appOpen(bundleId: app.bundleId)))
-            }
+        let culprits = usage.culprits ?? []
+        let culpritIds = Set(culprits.map(\.bundleId))
+        let others = usage.apps
+            .filter { !culpritIds.contains($0.bundleId) && $0.bundleId != frontBundleId && !present.contains($0.bundleId) }
+            .prefix(max(0, frequentAppCount - culprits.count))
+            .map { (bundleId: $0.bundleId, name: $0.name) }
+        let frequent = (culprits.map { (bundleId: $0.bundleId, name: $0.name) } + others).map { app in
+            DeckItem.button(DeckButton(id: frequentAppButtonId(app.bundleId), title: app.name,
+                                       icon: .appIcon(bundleId: app.bundleId), style: ButtonStyle(colorIndex: 0),
+                                       action: .appOpen(bundleId: app.bundleId)))
+        }
         return base + frequent
+    }
+
+    /// "현재 앱" 탭의 자주 쓰는 앱 바로가기 버튼 ID
+    public static func frequentAppButtonId(_ bundleId: String) -> UUID { stableId("app:" + bundleId) }
+
+    /// 이 항목이 원인 앱 바로가기이면 원인 앱 정보(빨간 테두리와 원인 항목 표시용). 예전 에이전트처럼 정보가 없으면 nil
+    public static func culprit(for item: DeckItem, in culprits: [CulpritApp]?) -> CulpritApp? {
+        guard let culprits, !culprits.isEmpty, let id = appBundleId(item),
+              let c = culprits.first(where: { $0.bundleId == id }), item.id == frequentAppButtonId(id) else { return nil }
+        return c
     }
 
     /// 앱에 맞춘 버튼 묶음이 없을 때 쓰는 기본 단축키(지금 앞에 있는 앱으로 보냄)

@@ -302,6 +302,9 @@ final class AppState {
     func connectionLost() {
         nowPlaying = nil
         systemStats = nil
+        // 연결이 끊기면 원인 앱 표시(빨간 테두리)는 지웁니다.
+        usage?.culprits = nil
+        appliedUsage?.culprits = nil
     }
 
     // MARK: 상태와 이미지(M4)
@@ -476,9 +479,27 @@ final class AppState {
     var currentTabTitle: String { frontApp?.name ?? "현재 앱" }
 
     /// "현재 앱" 탭의 버튼(앞에 있는 앱에 맞춘 버튼과 자주 쓰는 앱)
+    /// 원인 앱은 화면에 반영한 점수(appliedUsage)를 기다리지 않고 맥이 보낸 최신 값을 바로 씁니다.
+    /// 이용 패턴 맞춤을 꺼도 원인 앱은 표시합니다. 예전 맥 에이전트는 값을 보내지 않아 표시하지 않습니다.
     var currentItems: [DeckItem] {
-        Personalizer.currentItems(config: config, frontBundleId: frontApp?.bundleId,
-                                  usage: personalize ? appliedUsage : nil, personalize: personalize)
+        var shown: UsagePayload? = personalize ? appliedUsage : nil
+        if let culprits = culprits, !culprits.isEmpty {
+            if shown == nil { shown = UsagePayload() }
+            shown?.culprits = culprits
+        } else {
+            shown?.culprits = nil
+        }
+        return Personalizer.currentItems(config: config, frontBundleId: frontApp?.bundleId,
+                                         usage: shown, personalize: personalize)
+    }
+
+    /// 지금 표시할 원인 앱(시스템 주의 단계)
+    var culprits: [CulpritApp]? { isConnected ? usage?.culprits : nil }
+
+    /// 이 항목이 원인 앱 바로가기이면 원인 앱 정보
+    func culprit(for item: DeckItem) -> CulpritApp? {
+        guard showingCurrent, !isEditing else { return nil }
+        return Personalizer.culprit(for: item, in: culprits)
     }
 
     /// "현재 앱" 탭이 기본 묶음(앱별 기본 묶음 또는 기본 단축키)을 보여 주는지.
