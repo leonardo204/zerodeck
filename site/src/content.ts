@@ -106,7 +106,7 @@ export const FEATURES: { ic: string; title: string; body: string }[] = [
 ];
 
 export const CLAUDE_SUB =
-	"맥의 Claude Code를 zerodeck Agent에 연결하면, 버튼을 하나씩 만들지 않고 말로 부탁해 버튼, 페이지, 맥 상태 항목을 정리합니다. 바뀐 내용은 아이패드에 바로 나타납니다.";
+	"맥의 Claude Code를 zerodeck Agent에 연결하면, 버튼을 하나씩 만들지 않고 말로 부탁해 버튼, 페이지, 맥 상태 항목을 정리합니다. 버튼을 바로 실행해 보고, 앱 메뉴의 단축키를 찾고, 설정을 백업하고 되돌릴 수도 있습니다. 바뀐 내용은 아이패드에 바로 나타납니다.";
 export const CLAUDE_STEPS: string[] = [
 	"맥 메뉴 막대의 zerodeck 창에서 \"Claude Code 연동\"의 \"연결하기\"를 누릅니다.",
 	"Claude Code를 다시 시작합니다.",
@@ -142,6 +142,21 @@ export const CLAUDE_CASES: { title: string; prompt: string; does: string[] }[] =
 		title: "버튼 모양 다듬기와 정리",
 		prompt: "앱 페이지에서 안 쓰는 Xcode 버튼은 지우고, '새 탭' 버튼 아이콘을 지구본으로, 색은 청록으로 바꿔 줘.",
 		does: ["페이지의 버튼 목록을 읽어 해당 버튼을 찾음", "버튼 삭제", "아이콘(SF Symbols)과 배경색 변경"],
+	},
+	{
+		title: "앱 메뉴 단축키로 버튼 만들기",
+		prompt: "지금 앞에 있는 앱 메뉴에서 자주 쓸 만한 단축키를 찾아서 그 앱 프로필에 버튼으로 넣어 줘. 넣기 전에 키가 맞는지 검사하고.",
+		does: ["앞에 있는 앱의 메뉴 항목과 단축키를 읽음", "저장하지 않고 동작을 검사해 잘못된 키 이름을 걸러 냄", "여러 버튼을 한 번에 추가하고 한 번만 저장"],
+	},
+	{
+		title: "자주 쓰는 앱 다듬기",
+		prompt: "현재 앱 탭의 자주 쓰는 앱에서 게임은 빼고, Slack은 늘 보이게 해 줘.",
+		does: ["이용 기록 점수와 아이패드로 보내는 순서를 조회", "지정한 앱을 자주 쓰는 앱에서 제외", "Slack에 고정 가중치를 더해 늘 앞쪽에 표시"],
+	},
+	{
+		title: "백업하고 되돌리기",
+		prompt: "설정 백업해 두고 버튼 정리해 줘. 마음에 안 들면 방금 바꾼 거 되돌려 줘.",
+		does: ["시각이 붙은 백업 파일 저장", "저장할 때마다 남는 변경 이력과 바뀐 내용 확인", "직전 상태로 되돌리기와 백업 복원"],
 	},
 ];
 export const CLAUDE_NOTE =
