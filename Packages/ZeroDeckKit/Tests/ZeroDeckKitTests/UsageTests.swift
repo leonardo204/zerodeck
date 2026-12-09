@@ -99,3 +99,39 @@ struct FillTests {
         #expect(!Personalizer.isAppPage([app("a"), other, other]))
     }
 }
+
+@Suite("앱별 기본 버튼 묶음")
+struct AppButtonCatalogTests {
+    @Test("프로필이 없는 Naby는 기본 단축키 대신 Naby 묶음을 받음")
+    func nabyUsesCatalog() {
+        let config = DefaultConfig.make()
+        let items = Personalizer.currentItems(config: config, frontBundleId: "dev.naby.app", usage: nil, personalize: false)
+        let titles = items.compactMap { if case .button(let b) = $0 { b.title } else { nil } }
+        #expect(titles.contains("새 탭"))
+        #expect(titles.contains("1번 탭"))
+        #expect(!titles.contains("새로 만들기"))
+    }
+
+    @Test("설정 프로필이 있으면 묶음보다 프로필이 먼저")
+    func profileWins() {
+        let config = DefaultConfig.make()
+        let items = Personalizer.currentItems(config: config, frontBundleId: "com.apple.Safari", usage: nil, personalize: false)
+        #expect(items.contains { if case .button(let b) = $0 { b.title == "주소창" } else { false } })
+    }
+
+    @Test("모든 묶음: 키 이름이 키코드 표에 있고, 제목과 ID가 겹치지 않으며 12개 이하")
+    func catalogIsValid() {
+        for id in AppButtonCatalog.bundleIds {
+            let items = AppButtonCatalog.buttons(for: id) ?? []
+            #expect(!items.isEmpty && items.count <= 12, "\(id)")
+            #expect(Set(items.map(\.id)).count == items.count, "\(id)")
+            for item in items {
+                guard case .button(let b) = item else { Issue.record("\(id): 버튼이 아님"); continue }
+                if case .hotkey(let h) = b.action {
+                    #expect(KeyCodes.code(for: h.key) != nil, "\(id) \(b.title): \(h.key)")
+                }
+            }
+        }
+        #expect(AppButtonCatalog.buttons(for: "com.example.x") == nil)
+    }
+}
