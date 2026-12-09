@@ -5,14 +5,14 @@ struct DeckRootView: View {
     @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
     @Environment(\.horizontalSizeClass) private var hSize
-    /// 기본은 접힌 막대(아이콘과 짧은 이름). 펼치면 이름이 다 보이는 목록이 됩니다. 고른 상태는 기기에 저장합니다.
-    @AppStorage("sidebarExpanded") private var showSidebar = false
-
     var body: some View {
+        // 옆 페이지 목록: 기본은 접힌 막대(아이콘과 짧은 이름). 펼치면 이름이 다 보이는 목록이 됩니다.
+        // 고른 상태는 기기에 저장하고, 맥 에이전트 1.0.16 이상이면 맥 공유 설정(sidebarExpanded)에도 저장합니다.
+        @Bindable var state = state
         ZStack(alignment: .bottom) {
             deck.backgroundView.ignoresSafeArea()
             VStack(spacing: 0) {
-                TopBar(showSidebar: $showSidebar)
+                TopBar(showSidebar: $state.sidebarExpanded)
                 PermissionBanner()
                 if state.showStats {
                     StatsStrip()
@@ -20,12 +20,12 @@ struct DeckRootView: View {
                 }
                 HStack(spacing: 0) {
                     if hSize == .regular {
-                        if showSidebar {
+                        if state.sidebarExpanded {
                             PageSidebar()
                                 .frame(width: 200)
                                 .transition(.move(edge: .leading))
                         } else {
-                            PageRail(expand: { showSidebar = true })
+                            PageRail(expand: { state.sidebarExpanded = true })
                                 .frame(width: 84)
                                 .transition(.move(edge: .leading))
                         }
@@ -80,7 +80,7 @@ struct DeckRootView: View {
             PageSettingsView(pageId: ref.id)
                 .environment(state)
         }
-        .animation(.easeInOut(duration: 0.25), value: showSidebar)
+        .animation(.easeInOut(duration: 0.25), value: state.sidebarExpanded)
         .animation(.easeInOut(duration: 0.2), value: state.showStats)
     }
 }

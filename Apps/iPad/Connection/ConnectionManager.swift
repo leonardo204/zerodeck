@@ -215,7 +215,8 @@ final class ConnectionManager {
         let client = DeckClient(endpoint: endpoint, deviceId: CredentialStore.deviceId,
                                 deviceName: UIDevice.current.name,
                                 credentials: sameAsSaved ? credentials : nil,
-                                expectedFingerprint: expectedFingerprint) { [weak self] event in
+                                expectedFingerprint: expectedFingerprint,
+                                appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) { [weak self] event in
             // 이미지 프레임은 받은 순서대로 바로 저장합니다(뒤따르는 JSON 응답보다 먼저 저장되도록).
             if case .binary(let frame) = event { assets?.store(frame: frame) }
             Task { @MainActor in self?.handle(event, generation: gen) }

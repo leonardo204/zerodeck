@@ -185,6 +185,17 @@ public final class DeckServer: @unchecked Sendable {
         queue.sync { sessions.values.compactMap(\.deviceId) }
     }
 
+    /// 연결된 기기의 아이패드 앱 버전(기기 ID → 버전). 버전을 보내지 않는 예전 앱(1.0.15 이하)은 빠집니다.
+    public var connectedDeviceAppVersions: [String: String] {
+        queue.sync {
+            var result: [String: String] = [:]
+            for session in sessions.values {
+                if let id = session.deviceId, let v = session.appVersion { result[id] = v }
+            }
+            return result
+        }
+    }
+
     // MARK: 내부
 
     private func accept(_ connection: NWConnection) {
@@ -216,6 +227,7 @@ public final class DeckServer: @unchecked Sendable {
                                        tokenHash: Pairing.tokenHash(token))
             trustStore.add(device)
             session.deviceId = device.id
+            session.appVersion = request.appVersion
             session.send(.pairAccept, PairAcceptPayload(token: token), replyTo: replyTo)
             onPairingCodeChange?(nil, nil)
             onDevicePaired?(device)
@@ -236,6 +248,7 @@ public final class DeckServer: @unchecked Sendable {
         switch trustStore.verify(deviceId: request.deviceId, token: request.token) {
         case .ok(let device):
             session.deviceId = device.id
+            session.appVersion = request.appVersion
             notifySessions()
             sendAuthOk(to: session, replyTo: replyTo)
         case .fail(let reason):
@@ -271,6 +284,8 @@ final class ServerSession: @unchecked Sendable {
     unowned let server: DeckServer
     let serverNonce = Pairing.randomBase64(byteCount: 16)
     var deviceId: String?
+    /// 아이패드 앱 버전(1.0.16부터 보냄)
+    var appVersion: String?
     private var closed = false
 
     init(connection: NWConnection, server: DeckServer) {

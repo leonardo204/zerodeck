@@ -69,8 +69,10 @@ extension AgentServerController {
         hooks.devices = { [weak self] in
             guard let self else { return [] }
             let connected = Set(self.server?.connectedDeviceIds ?? [])
+            let versions = self.server?.connectedDeviceAppVersions ?? [:]
             return self.trustStore.devices.sorted { $0.pairedAt < $1.pairedAt }.map {
-                DeviceStatus(id: $0.id, name: $0.name, pairedAt: $0.pairedAt, connected: connected.contains($0.id))
+                DeviceStatus(id: $0.id, name: $0.name, pairedAt: $0.pairedAt, connected: connected.contains($0.id),
+                             appVersion: versions[$0.id])
             }
         }
         hooks.issuePairingCode = { [weak self] in self?.issuePairingInfo() }

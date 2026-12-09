@@ -18,6 +18,8 @@ public struct DeckConfig: Codable, Equatable, Sendable {
     public var statusDisplay: StatusDisplayConfig?
     /// 시스템 주의 단계일 때 원인 앱 표시 설정(선택, 없으면 기본값). 맥 에이전트가 읽고 Claude Code(MCP)에서 바꿉니다.
     public var culpritApps: CulpritAppsConfig?
+    /// 아이패드 화면 설정(선택, 1.0.16부터). 테마, 버튼 모양과 크기 등. 없거나 빈 항목은 아이패드 기기 값을 씁니다(IPadSettings 참고).
+    public var ipadSettings: IPadSettings?
 
     public init(schemaVersion: Int = DeckConfig.currentSchemaVersion,
                 version: Int = 1,
@@ -26,7 +28,8 @@ public struct DeckConfig: Codable, Equatable, Sendable {
                 autoSwitch: Bool = true,
                 pinned: [DeckButton] = [],
                 statusDisplay: StatusDisplayConfig? = nil,
-                culpritApps: CulpritAppsConfig? = nil) {
+                culpritApps: CulpritAppsConfig? = nil,
+                ipadSettings: IPadSettings? = nil) {
         self.schemaVersion = schemaVersion
         self.version = version
         self.profiles = profiles
@@ -35,10 +38,11 @@ public struct DeckConfig: Codable, Equatable, Sendable {
         self.pinned = pinned
         self.statusDisplay = statusDisplay
         self.culpritApps = culpritApps
+        self.ipadSettings = ipadSettings
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, version, profiles, defaultProfileId, autoSwitch, pinned, statusDisplay, culpritApps
+        case schemaVersion, version, profiles, defaultProfileId, autoSwitch, pinned, statusDisplay, culpritApps, ipadSettings
     }
 
     /// 고정 버튼이나 상태 표시 설정이 없던 예전 설정 파일도 읽습니다.
@@ -52,6 +56,17 @@ public struct DeckConfig: Codable, Equatable, Sendable {
         pinned = try c.decodeIfPresent([DeckButton].self, forKey: .pinned) ?? []
         statusDisplay = try c.decodeIfPresent(StatusDisplayConfig.self, forKey: .statusDisplay)
         culpritApps = try? c.decodeIfPresent(CulpritAppsConfig.self, forKey: .culpritApps)
+        ipadSettings = try? c.decodeIfPresent(IPadSettings.self, forKey: .ipadSettings)
+    }
+
+    /// 맥 에이전트와 Claude Code가 관리하는 값(아이패드 예전 버전이 모르는 값). 아이패드 저장 요청에 빠져 있으면 기존 값을 유지합니다.
+    /// 새 아이패드도 이 값을 지우지는 않습니다(nil로 보내는 일이 없음).
+    public func keepingAgentManaged(from stored: DeckConfig) -> DeckConfig {
+        var result = self
+        if result.statusDisplay == nil { result.statusDisplay = stored.statusDisplay }
+        if result.culpritApps == nil { result.culpritApps = stored.culpritApps }
+        if result.ipadSettings == nil { result.ipadSettings = stored.ipadSettings }
+        return result
     }
 
     public var defaultProfile: Profile? {

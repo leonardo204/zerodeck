@@ -181,6 +181,7 @@ public enum ConfigDiff {
         if old.autoSwitch != new.autoSwitch { s.lines.append("프로필 자동 전환: \(new.autoSwitch ? "켬" : "끔")") }
         if old.statusDisplay != new.statusDisplay { s.lines.append("맥 상태 표시줄 항목 변경") }
         if old.culpritApps != new.culpritApps { s.lines.append("원인 앱 표시 설정 변경") }
+        if old.ipadSettings != new.ipadSettings { s.lines.append("아이패드 화면 설정 변경") }
         if s.lines.count > maxLines {
             let more = s.lines.count - maxLines
             s.lines = Array(s.lines.prefix(maxLines)) + ["외 \(more)건"]

@@ -111,8 +111,30 @@ extension MCPToolCatalog {
             required: []
         ),
         tool(
+            name: "zerodeck_manage_ipad_settings",
+            description: "아이패드 화면 설정(테마, 버튼 모양, 버튼 크기, 효과음, 고정 버튼 줄 표시, 자동 잠금 끄기, 재생 정보 표시줄, 맥 상태 경고 사용 여부와 기준, 자주 쓰는 순서 정렬, 옆 페이지 목록 펼침)을 조회하고 바꿉니다. 맥 설정 파일에 저장하고 연결된 아이패드 모두에 바로 적용합니다(아이패드 앱 1.0.16 이상). get(지금 값), set(항목 이름을 인자로 넣어 변경), reset(key 또는 keys 항목을 기본값으로, 비우면 전체), describe(항목별 허용 값, 범위, 기본값).",
+            properties: [
+                "operation": prop("string", "get(기본값), set, reset, describe."),
+                "theme": prop("string", "set 시 테마: system, light, dark, lowPower, violet, teal, midnight(한국어 이름도 됨)."),
+                "buttonLook": prop("string", "set 시 버튼 모양: iconFill(아이콘 가득), refined(세련된 기본), filled(색 채움)."),
+                "buttonSide": prop("number", "set 시 목표 버튼 크기(pt, 90~160)."),
+                "tapSound": prop("boolean", "set 시 버튼 누를 때 효과음."),
+                "showPinnedBar": prop("boolean", "set 시 화면 아래 고정 버튼 줄 표시."),
+                "keepAwake": prop("boolean", "set 시 앱을 켜 두는 동안 자동 잠금 끄기."),
+                "nowPlayingVisibility": prop("string", "set 시 재생 정보 표시줄: always, whenPlaying, hidden."),
+                "statAlerts": prop("boolean", "set 시 맥 상태가 기준을 넘으면 표시."),
+                "statThresholds": object("set 시 경고 기준(넣은 항목만 바꿈): cpuPercent(50~95), memoryPercent(50~95), diskPercent(50~95), batteryPercent(5~50), loadPerCore(0.5~3), uptimeDays(1~60)."),
+                "personalize": prop("boolean", "set 시 자주 쓰는 순서로 버튼 정렬."),
+                "sidebarExpanded": prop("boolean", "set 시 옆 페이지 목록 펼침."),
+                "settings": object("set 시 항목을 한 객체로 넣을 때(맨 위 인자 대신)."),
+                "key": prop("string", "reset 대상 항목 하나."),
+                "keys": stringArray("reset 대상 항목 목록. key와 keys를 모두 비우면 전체를 기본값으로 되돌립니다.")
+            ],
+            required: []
+        ),
+        tool(
             name: "zerodeck_help",
-            description: "zerodeck MCP 도구 전체와 할 수 있는 일, 예시 요청 문장, 아이패드 앱 업데이트가 있어야 바꿀 수 있는 설정을 한국어로 요약합니다. topic에 도구 이름이나 주제(버튼, 실행, 맥 정보, 이용 기록, 백업, 진단, 원인 앱 등)를 넣으면 그 부분만 보여 줍니다.",
+            description: "zerodeck MCP 도구 전체와 할 수 있는 일, 예시 요청 문장, 아이패드 기기에만 저장되어 MCP로 바꿀 수 없는 설정을 한국어로 요약합니다. topic에 도구 이름이나 주제(버튼, 실행, 맥 정보, 이용 기록, 백업, 진단, 원인 앱, 아이패드 설정 등)를 넣으면 그 부분만 보여 줍니다.",
             properties: [
                 "topic": prop("string", "도구 이름 또는 주제(선택).")
             ],
@@ -146,22 +168,16 @@ public enum MCPHelp {
         Entry(tool: "zerodeck_mac_info", topic: "맥 정보", summary: "설치된 앱, Dock 앱, 실행 중인 앱, 앞에 있는 앱, 단축어, 앱 메뉴의 단축키, 키 이름, 맥 상태 지금 값을 봅니다.", examples: ["지금 앞에 있는 앱 메뉴의 단축키를 모두 보여 줘", "Dock에 있는 앱 목록 보여 줘", "맥 디스크 남은 용량 알려 줘"]),
         Entry(tool: "zerodeck_manage_status_items", topic: "맥 상태", summary: "아이패드 위쪽 맥 상태 표시줄 항목을 켜고 끄고 순서와 크기를 바꿉니다.", examples: ["맥 상태 표시줄에서 네트워크 항목은 끄고 CPU를 맨 앞으로"]),
         Entry(tool: "zerodeck_manage_culprit_apps", topic: "원인 앱", summary: "맥이 주의 단계일 때 원인 앱을 찾아 보여 주는 기능의 기준을 바꾸고, 지금 원인과 상위 프로세스를 보고, 제외 목록(프로그램, 앱)을 관리합니다.", examples: ["지금 CPU 많이 쓰는 앱이 뭐야?", "mds_stores는 원인으로 보지 않게 해 줘"]),
+        Entry(tool: "zerodeck_manage_ipad_settings", topic: "아이패드 설정", summary: "아이패드 화면 설정(테마, 버튼 모양과 크기, 효과음, 고정 버튼 줄, 자동 잠금 끄기, 재생 정보 표시줄, 맥 상태 경고와 기준, 자주 쓰는 순서 정렬, 옆 페이지 목록 펼침)을 보고 바꿉니다. 연결된 아이패드 모두에 바로 적용됩니다(아이패드 앱 1.0.16 이상).", examples: ["아이패드 테마를 청록으로 바꿔 줘", "아이패드 버튼을 조금 작게 해 줘", "CPU 경고 기준을 80%로 낮춰 줘", "아이패드 화면 설정을 처음 값으로 되돌려 줘"]),
         Entry(tool: "zerodeck_manage_usage", topic: "이용 기록", summary: "자주 쓰는 앱 점수와 버튼 누른 횟수를 보고, 앱 제외, 고정 가중치, 반감 주기, 점수 지우기를 합니다.", examples: ["자주 쓰는 앱에서 게임 앱은 빼 줘", "Slack은 늘 자주 쓰는 앱에 나오게 해 줘", "이용 기록 반감 주기를 14일로 늘려 줘"]),
         Entry(tool: "zerodeck_manage_config / zerodeck_export_config", topic: "백업", summary: "설정 백업, 백업 목록, 복원(복원 전 자동 백업), 검사와 자동 수리, 변경 이력과 비교, 되돌리기를 합니다.", examples: ["지금 설정 백업해 줘", "방금 바꾼 거 되돌려 줘", "설정에 문제 있는지 검사하고 고쳐 줘", "어제 이후로 뭐가 바뀌었는지 보여 줘"]),
         Entry(tool: "zerodeck_agent", topic: "진단", summary: "에이전트 상태, 권한, 연결된 아이패드, 페어링 번호 발급, 업데이트 확인, 최근 기록을 봅니다.", examples: ["아이패드 연결이 안 되는데 상태 확인해 줘", "새 아이패드 페어링 번호 만들어 줘", "zerodeck 에이전트 업데이트 있는지 봐 줘"]),
         Entry(tool: "zerodeck_describe_actions", topic: "버튼", summary: "버튼 동작 종류와 필드, 예시, 상태 표시 조건, 아이콘 형식, 색상을 봅니다.", examples: ["버튼 동작 종류를 알려 줘"]),
     ]
 
-    /// 아이패드 기기에 저장되는 설정(MCP로 바꿀 수 없음)
+    /// 아이패드 기기에만 저장되는 설정(MCP로 바꿀 수 없음)
     static let iPadOnly: [String] = [
-        "테마(어두운, 밝은, 저전력 등)",
-        "버튼 모양(아이콘 채움 등), 목표 버튼 크기, 누를 때 효과음",
-        "화면 아래 고정 버튼 줄 표시 여부",
-        "자동 잠금 끄기(화면 유지)",
-        "재생 정보 표시줄을 언제 보여 줄지",
-        "맥 상태 경고 사용 여부와 경고 기준(아이패드 쪽 CPU, 메모리, 디스크, 배터리, 부하, 켜진 시간 기준)",
-        "이용 패턴에 맞춰 버튼 순서 바꾸기(개인화) 켜기와 끄기",
-        "옆 막대 펼침 상태",
+        "맥 연결 정보(페어링, 인증서 지문)와 처음 안내 표시 여부처럼 기기마다 달라야 하는 값",
         "앞 앱별로 특정 페이지를 자동으로 보여 주는 규칙(지금은 앱별 프로필 전체가 현재 앱 탭에 나옴)",
     ]
 
@@ -179,7 +195,7 @@ public enum MCPHelp {
         ]
         if q.isEmpty || "아이패드 설정 테마".contains(q) || q.contains("ipad") || q.contains("아이패드") {
             result["iPadOnlySettings"] = .array(iPadOnly.map(JSONValue.string))
-            result["iPadOnlyNote"] = .string("이 설정은 아이패드 기기에 저장되어 지금은 MCP로 바꿀 수 없습니다. 아이패드 앱 설정 화면에서 바꿔 주세요.")
+            result["iPadOnlyNote"] = .string("테마, 버튼 모양과 크기 같은 아이패드 화면 설정은 1.0.16부터 zerodeck_manage_ipad_settings로 바꿀 수 있습니다(아이패드 앱 1.0.16 이상에서 적용). 위 항목만 아이패드 기기에 저장되어 MCP로 바꿀 수 없습니다.")
         }
         if selected.isEmpty {
             result["message"] = .string("'\(topic ?? "")'에 맞는 항목이 없습니다. topic 없이 부르면 전체를 보여 줍니다.")

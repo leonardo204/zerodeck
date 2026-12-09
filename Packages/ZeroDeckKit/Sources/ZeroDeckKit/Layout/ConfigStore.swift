@@ -68,11 +68,15 @@ public final class ConfigStore: @unchecked Sendable {
     /// - Parameters:
     ///   - source: 변경 이력에 남길 출처(예: 아이패드, Claude Code, Dock 동기화)
     ///   - restoredFrom: 되돌리기로 저장할 때 되살린 이력 항목 번호(이어서 되돌릴 때 씀)
+    ///   - keepAgentManaged: 아이패드 저장 요청. 요청에 없는 맥 관리 값(맥 상태 표시줄, 원인 앱, 아이패드 화면 설정)은 기존 값을 유지합니다.
+    ///     예전 아이패드는 이 값들을 몰라 빼고 보내기 때문입니다.
     @discardableResult
-    public func save(_ newConfig: DeckConfig, baseVersion: Int, source: String? = nil, restoredFrom: Int? = nil) throws -> Int {
+    public func save(_ newConfig: DeckConfig, baseVersion: Int, source: String? = nil, restoredFrom: Int? = nil,
+                     keepAgentManaged: Bool = false) throws -> Int {
         try lock.withLock {
             let current = config?.version ?? 0
             guard baseVersion == current else { throw ConfigStoreError.conflict(current: current) }
+            let newConfig = keepAgentManaged ? newConfig.keepingAgentManaged(from: config ?? newConfig) : newConfig
             do { try newConfig.validate() } catch { throw ConfigStoreError.invalid("\(error)") }
             let missing = newConfig.referencedImageHashes.filter {
                 !FileManager.default.fileExists(atPath: assetsURL.appendingPathComponent("\($0).png").path)

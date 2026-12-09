@@ -322,7 +322,8 @@ final class AgentServerController: @unchecked Sendable {
             self?.syncDockApps()
             let toggles = status.currentToggles()
             return AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current,
-                                 muted: toggles.muted, volume: toggles.volume)
+                                 muted: toggles.muted, volume: toggles.volume,
+                                 features: [IPadSettingsSync.feature])
         }
         server.binaryHandler = { [weak self] _, frame, _ in
             // asset.put 전에 오는 이미지(해시 + PNG). 해시가 맞을 때만 저장합니다.
@@ -346,7 +347,9 @@ final class AgentServerController: @unchecked Sendable {
         case .configSave:
             do {
                 let payload = try request.decode(ConfigSavePayload.self)
-                let version = try configStore.save(payload.config, baseVersion: payload.baseVersion, source: "아이패드")
+                // 예전 아이패드(1.0.15 이하)는 맥 관리 값(아이패드 화면 설정 등)을 몰라 빼고 보내므로 기존 값을 유지합니다.
+                let version = try configStore.save(payload.config, baseVersion: payload.baseVersion, source: "아이패드",
+                                                   keepAgentManaged: true)
                 request.reply(.configSaved, ConfigVersionPayload(version: version))
                 server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
                 culpritTickSoon()

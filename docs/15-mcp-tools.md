@@ -1,6 +1,6 @@
 # Claude Code(MCP) 도구 안내
 
-맥 에이전트 1.0.15 기준입니다. 맥 메뉴 막대 창에서 "Claude Code 연동"을 연결하면 Claude Code에서 아래 도구를 씁니다. 바꾼 설정은 연결된 아이패드에 바로 반영되고, 아이패드 앱을 업데이트하지 않아도 됩니다.
+맥 에이전트 1.0.16 기준입니다. 맥 메뉴 막대 창에서 "Claude Code 연동"을 연결하면 Claude Code에서 아래 도구를 씁니다. 바꾼 설정은 연결된 아이패드에 바로 반영되고, 아이패드 앱을 업데이트하지 않아도 됩니다.
 
 처음이면 Claude Code에 "zerodeck으로 뭘 할 수 있는지 알려 줘"라고 말해 보세요(`zerodeck_help`). 이 도구는 맥 에이전트가 꺼져 있어도 답합니다.
 
@@ -9,13 +9,14 @@
 - 다음 동작은 `confirm: true`가 있어야 실행합니다: 화면 잠금, 디스플레이 끄기, 앱 종료, 셸, AppleScript, 단축키 입력, 글자 입력(`zerodeck_action`), 이용 기록 전체 삭제(`zerodeck_manage_usage`), 페어링 해제(`zerodeck_agent`). Claude Code는 사용자에게 먼저 물어본 뒤에만 이 값을 넣습니다.
 - 설정을 저장할 때마다 바뀌기 전 상태를 변경 이력에 남깁니다(기본 30개). `zerodeck_manage_config`의 `undo`로 되돌립니다.
 - 백업을 복원할 때는 먼저 지금 설정을 자동 백업합니다.
-- 맥 에이전트 전용 값(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수)은 `agent-settings.json`에 따로 둡니다. 아이패드가 읽는 `config.json`에는 새 필드를 넣지 않아 예전 아이패드 앱도 그대로 동작합니다.
+- 맥 에이전트 전용 값(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수)은 `agent-settings.json`에 따로 둡니다.
+- 아이패드 화면 설정은 `config.json`의 선택 필드 `ipadSettings`에 둡니다. 예전 아이패드 앱(1.0.15 이하)은 이 필드를 읽지 않고 건너뛰며, 설정을 다시 저장해도 맥 에이전트가 이 값을 유지합니다.
 
 ## 도구 목록
 
 | 도구 | 하는 일 | 주요 operation |
 |---|---|---|
-| `zerodeck_help` | 도구와 예시 요청, 아이패드에서만 바꿀 수 있는 설정 안내 | `topic`(선택) |
+| `zerodeck_help` | 도구와 예시 요청, 아이패드 기기에만 저장되는 설정 안내 | `topic`(선택) |
 | `zerodeck_get_overview` | 프로필, 페이지, 고정 버튼, 맥 상태 항목, 색상 한눈에 보기 | |
 | `zerodeck_list_buttons` | 페이지나 고정 줄의 버튼 목록 | |
 | `zerodeck_add_button`, `zerodeck_add_buttons` | 버튼 하나 또는 여러 개 추가 | |
@@ -31,6 +32,7 @@
 | `zerodeck_mac_info` | 맥 정보 조회 | `apps`, `dock`, `running`, `front`, `shortcuts`, `menu`, `keys`, `stats` |
 | `zerodeck_manage_status_items` | 아이패드 위쪽 맥 상태 표시줄 항목 | `list`, `set_enabled`, `reorder`, `set_size`, `set_items`, `reset` |
 | `zerodeck_manage_culprit_apps` | 주의 단계 원인 앱 표시 기준, 지금 원인, 제외 목록 | `get`, `set`, `reset`, `current`, `list_exclusions`, `add_exclusions`, `remove_exclusions`, `reset_exclusions` |
+| `zerodeck_manage_ipad_settings` | 아이패드 화면 설정(테마, 버튼 모양과 크기, 효과음, 고정 버튼 줄, 자동 잠금 끄기, 재생 정보 표시줄, 맥 상태 경고와 기준, 자주 쓰는 순서 정렬, 옆 페이지 목록) | `get`, `set`, `reset`, `describe` |
 | `zerodeck_manage_usage` | 자주 쓰는 앱 점수와 버튼 누른 횟수, 개인화 | `get`, `settings`, `set`, `exclude`, `include`, `pin`, `unpin`, `reset_app`, `reset_button`, `reset_all` |
 | `zerodeck_manage_config` | 백업, 복원, 검사와 수리, 변경 이력, 비교, 되돌리기 | `backup`, `list_backups`, `restore`, `delete_backup`, `validate`, `repair`, `history`, `diff`, `undo`, `restore_version`, `set_history_limit` |
 | `zerodeck_export_config` | 설정 전체 JSON(조회 전용) | |
@@ -185,23 +187,56 @@
 - "새 아이패드 페어링 번호 만들어 줘"
 - "zerodeck 에이전트 업데이트 있는지 봐 줘"
 
-## 아이패드 앱 업데이트가 있어야 바꿀 수 있는 설정
+## 1.0.16에서 늘어난 도구
 
-다음 값은 아이패드 기기(UserDefaults)에 저장되어 지금은 MCP로 바꿀 수 없습니다. 다음 아이패드 버전에서 이 값을 공유 설정(`config.json`)으로 옮기면 MCP 도구로 다룰 수 있습니다.
+### zerodeck_manage_ipad_settings: 아이패드 화면 설정
 
-| 설정 | 아이패드 저장 키 |
+1.0.15까지 아이패드 기기에만 저장하던 화면 설정을 맥 설정 파일(`config.json`의 `ipadSettings`)로 옮겼습니다. 아이패드 설정 화면에서 바꾸면 맥에 저장되고, MCP로 바꾸면 연결된 아이패드 모두에 바로 적용됩니다. 아이패드 앱 1.0.16 이상에서 적용됩니다.
+
+| operation | 하는 일 |
 |---|---|
-| 테마 | `theme` |
-| 버튼 모양, 목표 버튼 크기, 효과음 | `buttonLook`, `buttonSide`, `tapSound` |
-| 화면 아래 고정 버튼 줄 표시 | `showPinnedBar` |
-| 자동 잠금 끄기(화면 유지) | `keepAwake` |
-| 재생 정보 표시줄 표시 시점 | `nowPlayingVisibility` |
-| 맥 상태 경고 사용 여부와 경고 기준 | `statAlerts`, `statThresholds` |
-| 자주 쓰는 순서로 버튼 정렬(개인화) 켜기와 끄기 | `personalize` |
-| 옆 막대 펼침 | `sidebarExpanded` |
-| 앞 앱별로 특정 페이지를 자동으로 보여 주는 규칙 | 기능 없음(지금은 앱별 프로필 전체가 현재 앱 탭에 나옴) |
+| `get` | 지금 값(`settings`)과 맥에 값이 없는 항목(`unsetKeys`) |
+| `set` | 항목 이름을 인자로 바로 넣거나 `settings` 객체로 넣어 변경. 하나라도 틀리면 아무것도 저장하지 않음 |
+| `reset` | `key` 또는 `keys` 항목을 기본값으로. 비우면 전체 |
+| `describe` | 항목별 허용 값, 범위, 기본값 |
 
-맥 상태 표시줄 항목과 크기는 이미 `config.json`의 `statusDisplay`로 내려가므로 `zerodeck_manage_status_items`로 바꿀 수 있습니다.
+| 항목 | 허용 값 | 기본값 |
+|---|---|---|
+| `theme` | `system`(시스템 설정 따름), `light`(밝은 화면), `dark`(어두운 화면), `lowPower`(저전력), `violet`(보라), `teal`(청록), `midnight`(남색). 한국어 이름도 됨 | `dark` |
+| `buttonLook` | `iconFill`(아이콘 가득), `refined`(세련된 기본), `filled`(색 채움) | `iconFill` |
+| `buttonSide` | 목표 버튼 크기 90~160(pt) | 120 |
+| `tapSound` | `true`, `false` | `false` |
+| `showPinnedBar` | `true`, `false` | `true` |
+| `keepAwake` | `true`, `false`(앱을 켜 두는 동안 자동 잠금 끄기) | `true` |
+| `nowPlayingVisibility` | `always`(항상 표시), `whenPlaying`(곡 정보가 있을 때만), `hidden`(숨기기) | `whenPlaying` |
+| `statAlerts` | `true`, `false`(맥 상태가 기준을 넘으면 표시) | `true` |
+| `statThresholds` | 객체. 넣은 항목만 바꿈: `cpuPercent` 50~95, `memoryPercent` 50~95, `diskPercent` 50~95, `batteryPercent` 5~50, `loadPerCore` 0.5~3, `uptimeDays` 1~60 | 85, 88, 90, 20, 1.0, 14 |
+| `personalize` | `true`, `false`(자주 쓰는 순서로 버튼 정렬) | `true` |
+| `sidebarExpanded` | `true`, `false`(옆 페이지 목록 펼침) | `false` |
+
+동작 방식
+- 맥에 값이 없는 항목은 아이패드마다 기기에 저장된 값을 씁니다. 아이패드 앱 1.0.16 이상이 처음 연결되면 비어 있는 항목을 그 아이패드 값으로 채웁니다(이미 값이 있으면 맥 값을 따름).
+- 아이패드 기기에도 사본을 남겨 맥에 연결되지 않은 동안에도 같은 화면을 보여 줍니다.
+- 맥 에이전트가 1.0.15 이하이면 아이패드는 지금처럼 기기 값만 씁니다.
+- 1.0.15 이하 아이패드가 연결돼 있으면 결과의 `warnings`에 "이 아이패드 버전은 이 설정을 아직 받지 못합니다"를 넣습니다. `zerodeck_agent`의 `devices`에서 연결된 아이패드 앱 버전을 볼 수 있습니다.
+- 맥 상태 표시줄 크기와 항목은 `zerodeck_manage_status_items`로 바꿉니다. 1.0.16부터는 아이패드에서 바꾼 값도 맥에 올라가 다른 아이패드와 같아집니다.
+
+예시 요청
+- "아이패드 테마를 청록으로 바꿔 줘"
+- "아이패드 버튼을 조금 작게 해 줘"
+- "CPU 경고 기준을 80%로 낮춰 줘"
+- "아이패드 화면 설정을 처음 값으로 되돌려 줘"
+
+## 아이패드 기기에만 저장되는 설정
+
+다음 값은 기기마다 달라야 해서 아이패드에만 저장하고 MCP로 바꿀 수 없습니다.
+
+| 설정 | 이유 |
+|---|---|
+| 맥 연결 정보(기기 ID, 연결 대상, 토큰, 인증서 지문) | 기기마다 다른 페어링 정보 |
+| 고정 버튼 처음 안내 표시 여부(`pinnedHintShown`) | 기기마다 한 번만 보이는 안내 |
+| 앱 아이콘 해시 사본, 한 번만 하는 값 고침 기록 | 기기 안 캐시와 이전 기록 |
+| 앞 앱별로 특정 페이지를 자동으로 보여 주는 규칙 | 기능 없음(지금은 앱별 프로필 전체가 현재 앱 탭에 나옴) |
 
 ## 파일 위치
 
@@ -209,7 +244,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| `config.json` | 버튼 설정 원본(아이패드와 공유) |
+| `config.json` | 버튼 설정 원본과 아이패드 화면 설정(`ipadSettings`), 아이패드와 공유 |
 | `agent-settings.json` | 맥 에이전트 전용 설정(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수) |
 | `history/` | 설정 변경 이력(저장할 때마다 바뀌기 전 상태) |
 | `backups/` | 사용자가 만든 백업과 복원 전 자동 백업 |

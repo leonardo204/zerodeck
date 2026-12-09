@@ -23,6 +23,7 @@ final class AppState {
         didSet {
             UserDefaults.standard.set(keepAwake, forKey: "keepAwake")
             applyIdleTimer()
+            localSettingChanged(.keepAwake)
         }
     }
 
@@ -33,24 +34,34 @@ final class AppState {
     }
     /// 자동 배치에서 목표로 하는 버튼 크기(pt)
     var preferredButtonSide: Double = UserDefaults.standard.object(forKey: "buttonSide") as? Double ?? 120 {
-        didSet { UserDefaults.standard.set(preferredButtonSide, forKey: "buttonSide") }
+        didSet {
+            UserDefaults.standard.set(preferredButtonSide, forKey: "buttonSide")
+            localSettingChanged(.buttonSide)
+        }
     }
     /// 버튼을 누를 때 효과음
     var tapSound = UserDefaults.standard.bool(forKey: "tapSound") {
-        didSet { UserDefaults.standard.set(tapSound, forKey: "tapSound") }
+        didSet {
+            UserDefaults.standard.set(tapSound, forKey: "tapSound")
+            localSettingChanged(.tapSound)
+        }
     }
-    /// 화면 테마(기기에 저장)
+    /// 화면 테마(기기에 저장하고, 맥 에이전트 1.0.16 이상이면 맥 공유 설정에도 저장)
     var theme: DeckTheme = DeckTheme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark {
         didSet {
             UserDefaults.standard.set(theme.rawValue, forKey: "theme")
             // 저전력 테마는 맥 상태를 받는 간격이 다르므로 구독을 다시 보냅니다.
             if theme.systemIntervalSec != oldValue.systemIntervalSec { sendSubscription() }
+            localSettingChanged(.theme)
         }
     }
     /// 아래쪽 재생 정보 표시줄을 언제 보여 줄지(기기에 저장)
     var nowPlayingVisibility: NowPlayingVisibility =
         NowPlayingVisibility(rawValue: UserDefaults.standard.string(forKey: "nowPlayingVisibility") ?? "") ?? .whenPlaying {
-        didSet { UserDefaults.standard.set(nowPlayingVisibility.rawValue, forKey: "nowPlayingVisibility") }
+        didSet {
+            UserDefaults.standard.set(nowPlayingVisibility.rawValue, forKey: "nowPlayingVisibility")
+            localSettingChanged(.nowPlayingVisibility)
+        }
     }
 
     var showsNowPlayingBar: Bool {
@@ -74,11 +85,24 @@ final class AppState {
 
     /// 버튼 모양(기기에 저장)
     var buttonLook: ButtonLook = ButtonLook(rawValue: UserDefaults.standard.string(forKey: "buttonLook") ?? "") ?? .iconFill {
-        didSet { UserDefaults.standard.set(buttonLook.rawValue, forKey: "buttonLook") }
+        didSet {
+            UserDefaults.standard.set(buttonLook.rawValue, forKey: "buttonLook")
+            localSettingChanged(.buttonLook)
+        }
     }
     /// 화면 아래 고정 버튼 줄 표시(기기에 저장)
     var showPinnedBar: Bool = UserDefaults.standard.object(forKey: "showPinnedBar") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(showPinnedBar, forKey: "showPinnedBar") }
+        didSet {
+            UserDefaults.standard.set(showPinnedBar, forKey: "showPinnedBar")
+            localSettingChanged(.showPinnedBar)
+        }
+    }
+    /// 옆 페이지 목록 펼침(기본은 접힌 막대)
+    var sidebarExpanded: Bool = UserDefaults.standard.bool(forKey: "sidebarExpanded") {
+        didSet {
+            UserDefaults.standard.set(sidebarExpanded, forKey: "sidebarExpanded")
+            localSettingChanged(.sidebarExpanded)
+        }
     }
     var showSettings = false
     /// 사용자가 직접 고른 프로필(앞에 있는 앱이 바뀌면 해제)
@@ -91,7 +115,10 @@ final class AppState {
     var statEntries: [StatEntry] = StatEntry.migrated(
         (UserDefaults.standard.data(forKey: "statEntries")).flatMap { try? JSONDecoder().decode([StatEntry].self, from: $0) }
             ?? StatItem.defaultEntries) {
-        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(statEntries), forKey: "statEntries") }
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(statEntries), forKey: "statEntries")
+            localStatusChanged()
+        }
     }
     var showStatEditor = false
     /// 맥 상태가 기준을 넘으면 색과 표시로 알리기(기본: 켜짐)
@@ -99,13 +126,17 @@ final class AppState {
         didSet {
             UserDefaults.standard.set(statAlerts, forKey: "statAlerts")
             sendSubscription()
+            localSettingChanged(.statAlerts)
         }
     }
     /// 경고 기준(주의 기준). 기기에 저장합니다.
     var statThresholds: StatThresholds =
         UserDefaults.standard.data(forKey: "statThresholds").flatMap { try? JSONDecoder().decode(StatThresholds.self, from: $0) }
         ?? StatThresholds() {
-        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(statThresholds), forKey: "statThresholds") }
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(statThresholds), forKey: "statThresholds")
+            localSettingChanged(.statThresholds)
+        }
     }
 
     func statLevel(_ kind: StatItem) -> StatAlertLevel {
@@ -119,7 +150,10 @@ final class AppState {
     /// 맥 상태 표시줄 크기(작은 아이콘, 큰 아이콘)
     /// 기본은 큰 아이콘. 예전 기본값(작은 아이콘)으로 저장된 값은 한 번만 큰 아이콘으로 바꾸고, 그 뒤 사용자가 고른 값은 유지합니다.
     var statSize: StatSize = AppState.initialStatSize() {
-        didSet { UserDefaults.standard.set(statSize.rawValue, forKey: "statSize") }
+        didSet {
+            UserDefaults.standard.set(statSize.rawValue, forKey: "statSize")
+            localStatusChanged()
+        }
     }
 
     static func initialStatSize() -> StatSize {
@@ -149,7 +183,10 @@ final class AppState {
     var appliedUsage: UsagePayload?
     /// 이용 패턴에 맞춰 버튼 순서 바꾸기
     var personalize: Bool = UserDefaults.standard.object(forKey: "personalize") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(personalize, forKey: "personalize") }
+        didSet {
+            UserDefaults.standard.set(personalize, forKey: "personalize")
+            localSettingChanged(.personalize)
+        }
     }
     var pageSettingsId: UUID?
     var isSaving = false
@@ -191,8 +228,26 @@ final class AppState {
     func connected(_ ok: AuthOkPayload) {
         frontApp = ok.frontApp
         toggles = TogglesPayload(muted: ok.muted, volume: ok.volume, runningApps: toggles?.runningApps ?? [])
+        sharedSettingsSupported = ok.supports(IPadSettingsSync.feature)
+        if !sharedSettingsSupported {
+            // 예전 맥 에이전트(1.0.15 이하): 화면 설정은 기기 값만 씁니다. 올릴 항목을 쌓아 두지 않습니다.
+            dirtySettingKeys.removeAll()
+            statusDirty = false
+            pendingSettingsMigration = false
+        }
         sendSubscription()
-        if ok.configVersion != config.version || ConfigCache.load() == nil {
+        if sharedSettingsSupported {
+            // 맥이 화면 설정을 공유하면(1.0.16 이상) 늘 최신 설정을 받은 뒤, 맥에 비어 있는 항목을 이 아이패드 값으로 채웁니다(첫 연결 이전).
+            // 예전 버전 앱이 저장한 설정 사본에는 공유 설정이 빠져 있을 수 있어 버전이 같아도 다시 받습니다.
+            pendingSettingsMigration = true
+            Task {
+                await refreshConfig()
+                await uploadSharedSettings()
+                #if DEBUG
+                await runTestDemo()
+                #endif
+            }
+        } else if ok.configVersion != config.version || ConfigCache.load() == nil {
             Task {
                 await refreshConfig()
                 #if DEBUG
@@ -419,15 +474,19 @@ final class AppState {
     func apply(config newConfig: DeckConfig) {
         config = newConfig
         ConfigCache.save(newConfig)
-        if let display = newConfig.statusDisplay {
-            let key = "statusDisplay.appliedRevision"
+        // 아이패드에서 바꾸고 아직 맥에 올리지 못한 맥 상태 표시줄 값은 덮어쓰지 않습니다.
+        if let display = newConfig.statusDisplay, !statusDirty {
+            let key = Self.statusAppliedRevisionKey
             let applied = UserDefaults.standard.integer(forKey: key)
             if display.revision != applied {
+                applyingShared = true
                 statSize = display.size
                 statEntries = StatusItemEntry.normalized(display.items)
+                applyingShared = false
                 UserDefaults.standard.set(display.revision, forKey: key)
             }
         }
+        applySharedSettings(from: newConfig)
         Task { await ensureAssets() }
         if selectedPage == nil || !(activeProfile?.pages.contains { $0.id == selectedPageId } ?? false) {
             selectedPageId = activeProfile?.pages.first?.id
@@ -674,6 +733,7 @@ final class AppState {
         isEditing = false
         editorTarget = nil
         fixSelection()
+        resumeSharedSettingsUpload()
     }
 
     /// 편집 완료: 맥에 저장합니다(baseVersion 충돌 검사).
@@ -701,6 +761,7 @@ final class AppState {
             isEditing = false
             showToast("맥에 저장했습니다.")
             await ensureAssets()
+            resumeSharedSettingsUpload()
         } catch ClientError.server(.conflict, _) {
             showToast(ErrorCode.conflict.userMessage)
             hasUnsavedChanges = false
@@ -711,6 +772,154 @@ final class AppState {
             showToast(message ?? code.userMessage)
         } catch {
             showToast("맥에 저장하지 못했습니다. 연결을 확인해 주세요.")
+        }
+    }
+
+    // MARK: 화면 설정 공유(맥 에이전트 1.0.16 이상)
+
+    static let statusAppliedRevisionKey = "statusDisplay.appliedRevision"
+
+    /// 맥 에이전트가 화면 설정 공유(ipadSettings)를 지원하는지. 예전 에이전트(1.0.15 이하)면 기기 값만 씁니다.
+    private(set) var sharedSettingsSupported = false
+    /// 맥에서 받은 값을 화면 설정에 넣는 중(이때 바뀐 값은 맥으로 다시 올리지 않음)
+    @ObservationIgnored private var applyingShared = false
+    /// 아이패드에서 바꾸고 아직 맥에 올리지 못한 항목
+    @ObservationIgnored private var dirtySettingKeys: Set<IPadSettingKey> = []
+    /// 아이패드에서 바꾸고 아직 맥에 올리지 못한 맥 상태 표시줄(크기, 항목)
+    @ObservationIgnored private var statusDirty = false
+    /// 연결 직후 한 번: 맥에 비어 있는 공유 설정을 이 아이패드 값으로 채웁니다.
+    @ObservationIgnored private var pendingSettingsMigration = false
+    @ObservationIgnored private var settingsUploadTask: Task<Void, Never>?
+    @ObservationIgnored private var settingsUploading = false
+
+    /// 지금 이 아이패드의 화면 설정 값
+    var localSettingsValues: IPadSettingsValues {
+        var v = IPadSettingsValues()
+        v.theme = theme.rawValue
+        v.buttonLook = buttonLook.rawValue
+        v.buttonSide = preferredButtonSide
+        v.tapSound = tapSound
+        v.showPinnedBar = showPinnedBar
+        v.keepAwake = keepAwake
+        v.nowPlayingVisibility = nowPlayingVisibility.rawValue
+        v.statAlerts = statAlerts
+        v.statThresholds = statThresholds
+        v.personalize = personalize
+        v.sidebarExpanded = sidebarExpanded
+        return v
+    }
+
+    private func localSettingChanged(_ key: IPadSettingKey) {
+        guard !applyingShared else { return }
+        dirtySettingKeys.insert(key)
+        scheduleSharedSettingsUpload()
+    }
+
+    private func localStatusChanged() {
+        guard !applyingShared else { return }
+        statusDirty = true
+        scheduleSharedSettingsUpload()
+    }
+
+    /// 맥 공유 설정을 화면 설정에 넣습니다. 기기 값(UserDefaults)도 함께 바뀌어 연결이 끊겨도 같은 값을 씁니다.
+    private func applySharedSettings(from cfg: DeckConfig) {
+        guard sharedSettingsSupported, let shared = cfg.ipadSettings else { return }
+        let current = localSettingsValues
+        let target = shared.applied(to: current, except: dirtySettingKeys)
+        guard target != current else { return }
+        applyingShared = true
+        defer { applyingShared = false }
+        if let t = DeckTheme(rawValue: target.theme), t != theme { theme = t }
+        if let b = ButtonLook(rawValue: target.buttonLook), b != buttonLook { buttonLook = b }
+        if target.buttonSide != preferredButtonSide { preferredButtonSide = target.buttonSide }
+        if target.tapSound != tapSound { tapSound = target.tapSound }
+        if target.showPinnedBar != showPinnedBar { showPinnedBar = target.showPinnedBar }
+        if target.keepAwake != keepAwake { keepAwake = target.keepAwake }
+        if let n = NowPlayingVisibility(rawValue: target.nowPlayingVisibility), n != nowPlayingVisibility { nowPlayingVisibility = n }
+        if target.statAlerts != statAlerts { statAlerts = target.statAlerts }
+        if target.statThresholds != statThresholds { statThresholds = target.statThresholds }
+        if target.personalize != personalize { personalize = target.personalize }
+        if target.sidebarExpanded != sidebarExpanded { sidebarExpanded = target.sidebarExpanded }
+    }
+
+    /// 설정 화면에서 값을 바꾸면 잠시 모았다가(슬라이더, 단계 버튼) 맥에 올립니다.
+    private func scheduleSharedSettingsUpload() {
+        guard sharedSettingsSupported, isConnected else { return }
+        settingsUploadTask?.cancel()
+        settingsUploadTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            await self?.uploadSharedSettings()
+        }
+    }
+
+    /// 편집이나 다른 저장이 끝난 뒤 남은 공유 설정을 올립니다.
+    private func resumeSharedSettingsUpload() {
+        if pendingSettingsMigration || !dirtySettingKeys.isEmpty || statusDirty { scheduleSharedSettingsUpload() }
+    }
+
+    /// 바뀐 화면 설정(또는 첫 연결 이전 값)을 맥 공유 설정에 저장합니다. 겹쳐 저장되면 최신 설정을 받아 다시 시도합니다.
+    func uploadSharedSettings() async {
+        guard sharedSettingsSupported, isConnected else { return }
+        // 버튼 편집 중에는 편집 내용이 섞이지 않도록 편집이 끝난 뒤 올립니다.
+        guard !isEditing, !isSaving, !settingsUploading else {
+            if !isEditing {
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    self?.resumeSharedSettingsUpload()
+                }
+            }
+            return
+        }
+        settingsUploading = true
+        isSaving = true
+        defer {
+            settingsUploading = false
+            isSaving = false
+        }
+        for _ in 0..<3 {
+            let keys = dirtySettingKeys
+            let wasStatusDirty = statusDirty
+            let local = localSettingsValues
+            let localStatus = (size: statSize, items: statEntries)
+            let baseStatus = config.statusDisplay
+            guard let next = IPadSettingsSync.upload(base: config, local: local, changedKeys: keys,
+                                                     status: wasStatusDirty ? localStatus : nil,
+                                                     localStatus: localStatus, migration: pendingSettingsMigration) else {
+                // 올릴 것이 없으면(맥에 이미 값이 있음) 맥 값을 따릅니다.
+                pendingSettingsMigration = false
+                dirtySettingKeys.subtract(keys)
+                if wasStatusDirty { statusDirty = false }
+                applySharedSettings(from: config)
+                return
+            }
+            do {
+                let reply = try await connection.request(.configSave, ConfigSavePayload(baseVersion: config.version, config: next),
+                                                         expecting: ConfigVersionPayload.self)
+                var saved = next
+                saved.version = reply.payload.version
+                config = saved
+                ConfigCache.save(saved)
+                pendingSettingsMigration = false
+                // 올리는 동안 다시 바뀐 항목은 남겨 두고 다음에 올립니다.
+                let changedAgain = localSettingsValues.differingKeys(from: local)
+                dirtySettingKeys.subtract(keys.subtracting(changedAgain))
+                if let display = saved.statusDisplay, display != baseStatus {
+                    // 이 아이패드가 올린 맥 상태 표시줄 값은 이미 화면에 있으므로 다시 적용하지 않습니다.
+                    UserDefaults.standard.set(display.revision, forKey: Self.statusAppliedRevisionKey)
+                }
+                if wasStatusDirty, statSize == localStatus.size, statEntries == localStatus.items { statusDirty = false }
+                applySharedSettings(from: saved)
+                if !dirtySettingKeys.isEmpty || statusDirty { scheduleSharedSettingsUpload() }
+                return
+            } catch ClientError.server(.conflict, _) {
+                // 다른 기기나 Claude Code가 먼저 저장했습니다. 최신 설정을 받아 다시 시도합니다.
+                guard let latest = try? await connection.request(.configGet, EmptyPayload(), expecting: DeckConfig.self) else { return }
+                apply(config: latest.payload)
+            } catch {
+                // 연결 문제: 바뀐 항목은 남겨 두고 다음 연결 때 올립니다.
+                return
+            }
         }
     }
 
@@ -757,6 +966,7 @@ final class AppState {
                 self.config = next
                 ConfigCache.save(next)
                 self.showToast("고정 버튼을 바꿨습니다.")
+                self.resumeSharedSettingsUpload()
             } catch ClientError.server(.conflict, _) {
                 self.showToast(ErrorCode.conflict.userMessage)
                 await self.refreshConfig()

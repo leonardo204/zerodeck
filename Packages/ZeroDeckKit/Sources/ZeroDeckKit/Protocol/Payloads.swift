@@ -20,12 +20,15 @@ public struct PairRequestPayload: Codable, Equatable, Sendable {
     public var clientNonce: String
     /// Base64 HMAC-SHA256 (PairingProof 참고)
     public var proof: String
+    /// 아이패드 앱 버전(1.0.16부터 보냄, 예전 맥 에이전트는 읽지 않음)
+    public var appVersion: String?
 
-    public init(deviceId: String, deviceName: String, clientNonce: String, proof: String) {
+    public init(deviceId: String, deviceName: String, clientNonce: String, proof: String, appVersion: String? = nil) {
         self.deviceId = deviceId
         self.deviceName = deviceName
         self.clientNonce = clientNonce
         self.proof = proof
+        self.appVersion = appVersion
     }
 }
 
@@ -46,9 +49,12 @@ public struct PairRejectPayload: Codable, Equatable, Sendable {
 public struct AuthPayload: Codable, Equatable, Sendable {
     public var deviceId: String
     public var token: String
-    public init(deviceId: String, token: String) {
+    /// 아이패드 앱 버전(1.0.16부터 보냄, 예전 맥 에이전트는 읽지 않음)
+    public var appVersion: String?
+    public init(deviceId: String, token: String, appVersion: String? = nil) {
         self.deviceId = deviceId
         self.token = token
+        self.appVersion = appVersion
     }
 }
 
@@ -66,13 +72,18 @@ public struct AuthOkPayload: Codable, Equatable, Sendable {
     public var frontApp: FrontApp?
     public var muted: Bool?
     public var volume: Int?
+    /// 맥 에이전트가 지원하는 기능 이름(1.0.16부터, 예: "ipadSettings"). 예전 에이전트는 보내지 않습니다.
+    public var features: [String]?
 
-    public init(configVersion: Int, frontApp: FrontApp?, muted: Bool? = nil, volume: Int? = nil) {
+    public init(configVersion: Int, frontApp: FrontApp?, muted: Bool? = nil, volume: Int? = nil, features: [String]? = nil) {
         self.configVersion = configVersion
         self.frontApp = frontApp
         self.muted = muted
         self.volume = volume
+        self.features = features
     }
+
+    public func supports(_ feature: String) -> Bool { features?.contains(feature) == true }
 }
 
 public enum AuthFailReason: String, Codable, Sendable {

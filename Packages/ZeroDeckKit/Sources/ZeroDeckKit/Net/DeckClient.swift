@@ -73,6 +73,8 @@ public final class DeckClient: @unchecked Sendable {
     public let endpoint: NWEndpoint
     public let deviceId: String
     public let deviceName: String
+    /// 아이패드 앱 버전(인증, 페어링 요청에 넣어 맥이 기기 버전을 알게 함)
+    public let appVersion: String?
     public let options: Options
     private let queue = DispatchQueue(label: "zerodeck.client")
     private var credentials: ClientCredentials?
@@ -90,8 +92,10 @@ public final class DeckClient: @unchecked Sendable {
 
     public init(endpoint: NWEndpoint, deviceId: String, deviceName: String,
                 credentials: ClientCredentials?, expectedFingerprint: Data? = nil, options: Options = Options(),
+                appVersion: String? = nil,
                 eventHandler: @escaping @Sendable (ClientEvent) -> Void) {
         self.expectedFingerprint = expectedFingerprint
+        self.appVersion = appVersion
         self.endpoint = endpoint
         self.deviceId = deviceId
         self.deviceName = deviceName
@@ -179,7 +183,8 @@ public final class DeckClient: @unchecked Sendable {
             self.sendEnvelope(Envelope(type: .pairRequest,
                                        payload: PairRequestPayload(deviceId: self.deviceId,
                                                                    deviceName: self.deviceName,
-                                                                   clientNonce: clientNonce, proof: proof)))
+                                                                   clientNonce: clientNonce, proof: proof,
+                                                                   appVersion: self.appVersion)))
         }
     }
 
@@ -262,7 +267,8 @@ public final class DeckClient: @unchecked Sendable {
                 guard let payload = try? MessageCoder.decode(HelloPayload.self, from: data).payload else { return }
                 hello = payload
                 if let credentials, credentials.agentId == payload.agentId {
-                    sendEnvelope(Envelope(type: .auth, payload: AuthPayload(deviceId: deviceId, token: credentials.token)))
+                    sendEnvelope(Envelope(type: .auth, payload: AuthPayload(deviceId: deviceId, token: credentials.token,
+                                                                                appVersion: appVersion)))
                 } else {
                     eventHandler(.pairingRequired(payload, fingerprint: seenFingerprint ?? Data()))
                 }

@@ -39,11 +39,14 @@ public struct DeviceStatus: Equatable, Sendable {
     public var name: String
     public var pairedAt: Date
     public var connected: Bool
-    public init(id: String, name: String, pairedAt: Date, connected: Bool) {
+    /// 연결된 아이패드 앱 버전(1.0.16부터 알 수 있음, 모르면 nil)
+    public var appVersion: String?
+    public init(id: String, name: String, pairedAt: Date, connected: Bool, appVersion: String? = nil) {
         self.id = id
         self.name = name
         self.pairedAt = pairedAt
         self.connected = connected
+        self.appVersion = appVersion
     }
 }
 

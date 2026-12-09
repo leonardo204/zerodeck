@@ -24,6 +24,25 @@ public struct StatThresholds: Codable, Equatable, Sendable {
 
     public init() {}
 
+    private enum CodingKeys: String, CodingKey {
+        case cpuPercent, memoryPercent, diskPercent, batteryPercent, loadPerCore, uptimeDays
+    }
+
+    /// 빠진 값은 기본값으로 읽습니다(맥과 공유하는 설정에서 일부만 들어 있어도 읽음).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = StatThresholds()
+        func read(_ key: CodingKeys, _ fallback: Double) -> Double {
+            ((try? c.decodeIfPresent(Double.self, forKey: key)) ?? nil).flatMap { $0.isFinite ? $0 : nil } ?? fallback
+        }
+        cpuPercent = read(.cpuPercent, d.cpuPercent)
+        memoryPercent = read(.memoryPercent, d.memoryPercent)
+        diskPercent = read(.diskPercent, d.diskPercent)
+        batteryPercent = read(.batteryPercent, d.batteryPercent)
+        loadPerCore = read(.loadPerCore, d.loadPerCore)
+        uptimeDays = read(.uptimeDays, d.uptimeDays)
+    }
+
     public func level(_ kind: StatusItemKind, _ s: SystemStatsPayload?) -> StatAlertLevel {
         guard let s else { return .normal }
         func up(_ value: Double, _ warn: Double, _ crit: Double) -> StatAlertLevel {

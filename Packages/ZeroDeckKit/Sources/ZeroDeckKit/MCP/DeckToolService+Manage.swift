@@ -623,8 +623,11 @@ extension DeckToolService {
             let devices = try need(host.devices, "연결된 아이패드 확인")()
             return .object([
                 "operation": .string(operation),
-                "devices": .array(devices.map { d in
-                    .object(["id": .string(d.id), "name": .string(d.name), "pairedAt": .string(Self.iso(d.pairedAt)), "connected": .bool(d.connected)])
+                "devices": .array(devices.map { d -> JSONValue in
+                    var o: [String: JSONValue] = ["id": .string(d.id), "name": .string(d.name),
+                                                  "pairedAt": .string(Self.iso(d.pairedAt)), "connected": .bool(d.connected)]
+                    if d.connected { o["appVersion"] = .string(d.appVersion ?? "1.0.15 이하(버전을 보내지 않음)") }
+                    return .object(o)
                 })
             ])
         case "pair":

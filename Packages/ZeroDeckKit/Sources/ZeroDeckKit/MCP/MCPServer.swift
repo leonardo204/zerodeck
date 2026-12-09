@@ -31,7 +31,7 @@ public final class MCPServerHandler: Sendable {
                 "protocolVersion": .string(negotiated),
                 "capabilities": .object(["tools": .object([:])]),
                 "serverInfo": .object(["name": .string("zerodeck"), "version": .string(Self.serverVersion)]),
-                "instructions": .string("zerodeck 맥 에이전트 설정(프로필, 앱별 버튼, 버튼, 아이콘, 폴더, 페이지, 고정 버튼, 맥 상태 표시줄 항목, 시스템 주의 단계의 원인 앱 표시)을 조회하고 추가·수정·삭제합니다. 맥에서 동작을 바로 실행하거나 검사하고, 맥 정보(앱, Dock, 실행 중인 앱, 단축어, 메뉴 단축키, 맥 상태)를 조회하며, 이용 기록 개인화, 설정 백업·복원·되돌리기, 일괄 편집, 연결 진단도 합니다. 처음이면 zerodeck_help로 할 수 있는 일을 확인하세요.")
+                "instructions": .string("zerodeck 맥 에이전트 설정(프로필, 앱별 버튼, 버튼, 아이콘, 폴더, 페이지, 고정 버튼, 맥 상태 표시줄 항목, 시스템 주의 단계의 원인 앱 표시, 아이패드 화면 설정)을 조회하고 추가·수정·삭제합니다. 맥에서 동작을 바로 실행하거나 검사하고, 맥 정보(앱, Dock, 실행 중인 앱, 단축어, 메뉴 단축키, 맥 상태)를 조회하며, 이용 기록 개인화, 설정 백업·복원·되돌리기, 일괄 편집, 연결 진단도 합니다. 처음이면 zerodeck_help로 할 수 있는 일을 확인하세요.")
             ])
             return encodeResult(id: id, result: result)
 
@@ -80,6 +80,8 @@ public final class MCPServerHandler: Sendable {
                 output = try service.manageProfile(args: arguments)
             case "zerodeck_manage_culprit_apps":
                 output = try service.manageCulpritApps(args: arguments)
+            case "zerodeck_manage_ipad_settings":
+                output = try service.manageIPadSettings(args: arguments)
             case "zerodeck_list_app_presets":
                 output = try service.listAppPresets(bundleId: arguments["bundleId"]?.stringValue)
             case "zerodeck_import_app_preset":
