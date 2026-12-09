@@ -7,10 +7,9 @@ import * as C from "./content";
 
 export const SITE = "https://deck.zerolive.co.kr";
 /**
- * 아이패드 앱 App Store 주소. 앱이 아직 출시 전이라 비워 둡니다.
- * 출시 후 "https://apps.apple.com/app/id<번호>" 형태로 넣으면 버튼이 링크로 바뀝니다.
+ * 아이패드 앱 App Store 주소(국가 코드 없는 형태). 비워 두면 버튼이 출시 준비 중 상태로 바뀝니다.
  */
-export const APP_STORE_URL = "";
+export const APP_STORE_URL = "https://apps.apple.com/app/id6843932557";
 export const REPO_URL = "https://github.com/leonardo204/zerodeck";
 export const AGENT_VERSION = "1.0.11";
 export const RELEASE_ZIP = `${REPO_URL}/releases/download/v${AGENT_VERSION}/zerodeck-agent-${AGENT_VERSION}.zip`;

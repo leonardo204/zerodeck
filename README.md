@@ -51,7 +51,7 @@ brew install --cask leonardo204/zerodeck/zerodeck-agent
 
 ### 아이패드 앱
 
-App Store 출시를 준비하고 있습니다. 지금은 TestFlight 내부 테스트로 배포합니다. 소스에서 직접 설치하려면 아래 "개발"을 참고합니다.
+[App Store에서 받기](https://apps.apple.com/app/id6843932557) (무료, iPadOS 18 이상). 소스에서 직접 설치하려면 아래 "개발"을 참고합니다.
 
 ## 처음 연결
 
@@ -174,7 +174,7 @@ cd Packages/ZeroDeckKit && ZD_E2E_PORT=52520 ZD_E2E_CODE=424242 swift test --fil
 | 단계 | 상태 |
 |---|---|
 | M0~M5(연결, 동작 실행, 편집, 상태 표시, 마무리) | 완료 |
-| 배포 | 맥 에이전트 Homebrew·공증 배포, 아이패드 앱 TestFlight 내부 테스트 |
+| 배포 | 맥 에이전트 Homebrew·공증 배포, 아이패드 앱 App Store 출시(1.0.11) |
 | 이후 추가 | QR 페어링, 테마, 현재 앱 탭, Dock 연동 앱 페이지, 고정 버튼, 기본 버튼 세트, 개인화, 맥 상태 8개와 경고 표시, Claude Code 연동 |
 
 ## 확인하지 못한 항목
