@@ -246,16 +246,17 @@ public enum MCPToolCatalog {
         ),
         tool(
             name: "zerodeck_manage_culprit_apps",
-            description: "맥이 주의 단계(CPU, 부하, 메모리)일 때 원인 앱을 찾아 아이패드 \"현재 앱\" 탭의 자주 쓰는 앱 맨 앞에 빨간 테두리로 보여 주는 기능을 설정하거나 지금 원인 앱을 조회합니다. CPU와 부하는 CPU를 가장 많이 쓰는 앱, 메모리는 메모리를 가장 많이 쓰는 앱을 원인으로 봅니다. 설정은 맥 에이전트 설정 파일에 저장되고 바로 적용됩니다.",
+            description: "맥이 주의 단계(CPU, 부하, 메모리)일 때 원인을 찾아 아이패드 \"현재 앱\" 탭의 자주 쓰는 앱 맨 앞에 빨간 테두리로 보여 주는 기능을 설정하거나 지금 원인을 조회합니다. 사용량은 프로세스 단위로 본 뒤 소속 앱으로 묶습니다. 앱 밖 프로그램(node, python 등)은 부모 프로세스를 따라 그 프로그램을 띄운 앱(터미널, 편집기 등)에 넣고 프로그램 이름을 함께 보여 주며, 부모 앱이 없으면 프로그램 자체를 원인으로 보여 줍니다(누르면 활동 상태 보기). CPU와 부하는 CPU를 가장 많이 쓰는 묶음, 메모리는 메모리를 가장 많이 쓰는 묶음을 원인으로 보고, 1위가 전체 사용량의 최소 비율에 못 미치면 원인 없음으로 봅니다. 설정은 맥 에이전트 설정 파일에 저장되고 바로 적용됩니다.",
             properties: [
-                "operation": prop("string", "수행할 작업: get(설정 조회), set(설정 변경), reset(기본값으로), current(지금 원인 앱과 사용량 상위 앱 조회)."),
+                "operation": prop("string", "수행할 작업: get(설정 조회), set(설정 변경), reset(기본값으로), current(지금 원인, 항목별 후보, 묶음 단위 상위, 프로세스 단위 상위(이름, pid, 소속 앱, CPU%, 메모리) 조회)."),
                 "enabled": prop("boolean", "set 시 기능 켜기(true) 또는 끄기(false)."),
                 "kinds": stringArray("set 시 대상 항목 목록(cpu, load, memory 또는 한국어 이름). 예: [\"cpu\", \"memory\"]"),
                 "cpuPercent": prop("number", "set 시 CPU 주의 기준(사용률 %, 1~100). 기본값 85."),
                 "loadPerCore": prop("number", "set 시 부하 주의 기준(1분 평균 부하 ÷ 코어 수, 0.1~10). 기본값 1.0."),
                 "memoryPercent": prop("number", "set 시 메모리 주의 기준(사용률 %, 1~100). 기본값 88."),
-                "enterDelaySec": prop("number", "set 시 주의 단계가 몇 초 이어지면 원인 앱을 표시할지(0~600). 기본값 15."),
-                "exitDelaySec": prop("number", "set 시 주의 단계가 풀린 뒤 몇 초 지나면 원래 순서로 되돌릴지(0~600). 기본값 30.")
+                "enterDelaySec": prop("number", "set 시 주의 단계가 몇 초 이어지면 원인을 표시할지(0~600, 최근 2회 이상 연속 주의일 때만). 기본값 4."),
+                "exitDelaySec": prop("number", "set 시 주의 단계가 풀린 뒤 몇 초 지나면 원래 순서로 되돌릴지(0~600). 기본값 30."),
+                "minSharePercent": prop("number", "set 시 1위 묶음이 전체 사용량에서 차지해야 하는 최소 비율(%, 1~100). 이보다 작으면 원인 없음으로 봅니다. 기본값 25.")
             ],
             required: ["operation"]
         ),

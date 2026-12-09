@@ -89,7 +89,8 @@ struct DeckCell: View {
                     Label(culprit.explanation, systemImage: "exclamationmark.triangle.fill")
                 }
             }
-            if case .button(let b) = item, b.action.executionClass != .local {
+            // 앱이 아닌 프로그램 원인 버튼(누르면 활동 상태 보기)은 고정하지 않습니다.
+            if case .button(let b) = item, b.action.executionClass != .local, culprit?.isProgram != true {
                 if state.config.isPinned(b) {
                     Button("고정 해제", systemImage: "pin.slash") { state.unpin(b) }
                 } else {

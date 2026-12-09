@@ -38,7 +38,7 @@ struct CulpritAppsTests {
         #expect(CulpritFinder.isUserAppLocation("/Users/me/Applications/Foo.app"))
     }
 
-    @Test("앱 단위로 묶기: 도우미 CPU와 메모리를 합치고, 시스템 프로세스와 에이전트 자신은 제외, CPU 순")
+    @Test("소속 단위로 묶기: 도우미 CPU와 메모리를 합치고, 시스템 프로세스와 에이전트 자신은 제외, CPU 순")
     func aggregate() {
         let chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
         let helper = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
@@ -50,12 +50,14 @@ struct CulpritAppsTests {
             sample(4, "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock", cpu: 5_000_000_000, mem: 9000),
             sample(5, "/usr/sbin/WindowServer", cpu: 5_000_000_000, mem: 9000),
             sample(6, "/Applications/zerodeck Agent.app/Contents/MacOS/zerodeck Agent", cpu: 5_000_000_000, mem: 9000),
-            sample(7, "/Applications/Unknown.app/Contents/MacOS/Unknown", cpu: 5_000_000_000, mem: 9000), // 번들 ID 없음
+            sample(7, "/Applications/Unknown.app/Contents/MacOS/Unknown", cpu: 0, mem: 10), // 번들 ID 없음 → 부모 앱 없는 프로그램
             sample(8, "/System/Applications/Notes.app/Contents/MacOS/Notes", cpu: 7_000_000_000, mem: 100), // 이전 값 없음
         ]
         let usages = CulpritFinder.aggregate(previous: previous, current: current, elapsed: 1,
                                              excluded: ["com.leonardo204.zerodeck.agent"], resolve: resolve)
-        #expect(usages.map(\.bundleId) == ["com.google.Chrome", "com.apple.dt.Xcode", "com.apple.Notes"])
+        // Dock, WindowServer는 사용자가 어쩔 수 없는 시스템 프로세스라 빠지고, 에이전트 자신도 빠짐
+        #expect(usages.map(\.key) == ["com.google.Chrome", "com.apple.dt.Xcode", "com.apple.Notes", "program:Unknown"])
+        #expect(usages[0].cpuProgram == nil)   // 앱 자신(도우미 포함)이 쓴 것
         #expect(usages[0].cpuPercent == 120)
         #expect(usages[0].memoryBytes == 2000)
         #expect(usages[0].processCount == 2)
@@ -86,10 +88,11 @@ struct CulpritAppsTests {
         #expect(config.alertingKinds(stats).isEmpty)
     }
 
-    @Test("대기 시간: 진입 15초, 해제 30초, 잠깐 튀는 값은 무시")
+    @Test("대기 시간: 진입 15초(설정), 해제 30초, 잠깐 튀는 값은 무시")
     func trackerDelays() {
-        let chrome = AppIdentity(bundleId: "com.google.Chrome", name: "Chrome")
-        let config = CulpritAppsConfig()
+        let chrome = CulpritSource(bundleId: "com.google.Chrome", name: "Chrome")
+        var config = CulpritAppsConfig()
+        config.enterDelaySec = 15
         var tracker = CulpritTracker()
         // 10초 튀었다 내려감 → 표시하지 않음
         #expect(tracker.update(now: t0, alerting: [.cpu], top: [.cpu: chrome], config: config).isEmpty)
@@ -111,18 +114,18 @@ struct CulpritAppsTests {
 
     @Test("항목별 원인 앱을 앱 단위로 합치고, 1위가 바뀌어도 진입 대기 시간만큼 이어질 때만 바꿈, 끄면 바로 지움")
     func trackerMergeAndSwitch() {
-        let chrome = AppIdentity(bundleId: "com.google.Chrome", name: "Chrome")
-        let xcode = AppIdentity(bundleId: "com.apple.dt.Xcode", name: "Xcode")
+        let chrome = CulpritSource(bundleId: "com.google.Chrome", name: "Chrome")
+        let xcode = CulpritSource(bundleId: "com.apple.dt.Xcode", name: "Xcode")
         var config = CulpritAppsConfig()
         config.enterDelaySec = 10
         var tracker = CulpritTracker()
-        let top: [StatusItemKind: AppIdentity] = [.cpu: chrome, .load: chrome, .memory: xcode]
+        let top: [StatusItemKind: CulpritSource] = [.cpu: chrome, .load: chrome, .memory: xcode]
         tracker.update(now: t0, alerting: [.cpu, .load, .memory], top: top, config: config)
         let shown = tracker.update(now: t0 + 10, alerting: [.cpu, .load, .memory], top: top, config: config)
         #expect(shown == [CulpritApp(bundleId: "com.google.Chrome", name: "Chrome", kinds: [.cpu, .load]),
                           CulpritApp(bundleId: "com.apple.dt.Xcode", name: "Xcode", kinds: [.memory])])
         // CPU 1위가 Xcode로 바뀜: 5초만으로는 그대로, 10초 이어지면 Xcode 하나로 합쳐짐
-        let swapped: [StatusItemKind: AppIdentity] = [.cpu: xcode, .load: xcode, .memory: xcode]
+        let swapped: [StatusItemKind: CulpritSource] = [.cpu: xcode, .load: xcode, .memory: xcode]
         #expect(tracker.update(now: t0 + 15, alerting: [.cpu, .load, .memory], top: swapped, config: config) == shown)
         #expect(tracker.update(now: t0 + 20, alerting: [.cpu, .load, .memory], top: swapped, config: config) == shown)
         let merged = tracker.update(now: t0 + 25, alerting: [.cpu, .load, .memory], top: swapped, config: config)
@@ -212,7 +215,7 @@ struct CulpritAppsTests {
         let c = try JSONDecoder().decode(CulpritAppsConfig.self, from: Data(partial.utf8))
         #expect(c.enabled == false)
         #expect(c.kinds == [.cpu, .memory])
-        #expect(c.enterDelaySec == 15 && c.exitDelaySec == 30)
+        #expect(c.enterDelaySec == 4 && c.exitDelaySec == 30 && c.minSharePercent == 25)
         config.culpritApps = c
         let reloaded = try JSONDecoder().decode(DeckConfig.self, from: try JSONEncoder().encode(config))
         #expect(reloaded.culpritApps == c)
@@ -271,14 +274,18 @@ struct CulpritMonitorTests {
         for i in 1...4 {
             cpuTime += 4_000_000_000
             reader.set([ProcessSample(pid: 10, path: path, cpuTimeNs: cpuTime, residentBytes: 1000),
-                        ProcessSample(pid: 11, path: "/usr/libexec/busyd", cpuTimeNs: cpuTime * 2, residentBytes: 1000)])
+                        ProcessSample(pid: 11, ppid: 10, path: "/usr/libexec/busyd", cpuTimeNs: cpuTime * 2, residentBytes: 1000)])
             let changed = monitor.tick(now: t0 + Double(i * 5), config: config)
             #expect(changed == (i == 3))
         }
-        #expect(monitor.current == [CulpritApp(bundleId: "com.example.busy", name: "Busy", kinds: [.cpu])])
+        // Busy가 띄운 busyd가 더 많이 써서 Busy 묶음(80 + 160)이 1위, 프로그램 이름은 busyd
+        #expect(monitor.current == [CulpritApp(bundleId: "com.example.busy", name: "Busy", kinds: [.cpu], program: "busyd")])
         let status = monitor.status(fresh: false)
         #expect(status.alerting == [.cpu])
-        #expect(status.topApps.first?.cpuPercent == 80)
+        #expect(status.topApps.first?.cpuPercent == 240)
+        #expect(status.topProcesses.first?.name == "busyd")
+        #expect(status.topProcesses.first?.ownerBundleId == "com.example.busy")
+        #expect(status.readCostMs != nil)
         box.cpu = 20
         #expect(monitor.tick(now: t0 + 25, config: config) == false)
         #expect(monitor.tick(now: t0 + 36, config: config) == true)
@@ -288,15 +295,27 @@ struct CulpritMonitorTests {
     @Test("실제 맥: 앱 단위 사용량 상위가 사람이 아는 앱 이름으로 나옴")
     func realMacRanking() {
         let monitor = CulpritMonitor(excluded: UsageTracker.excluded)
-        let top = monitor.rankNow(interval: 1.0)
-        let lines = top.prefix(8).map { "\($0.name) [\($0.bundleId)] CPU \($0.cpuPercent)% 메모리 \($0.memoryBytes / 1_048_576)MB 프로세스 \($0.processCount)" }
-        print("원인 앱 후보(CPU 순):\n" + lines.joined(separator: "\n"))
+        let start = Date()
+        _ = LibprocProcessReader().snapshot()
+        let once = Date().timeIntervalSince(start) * 1000
+        let ranked = monitor.rankNow(interval: 1.0)
+        let top = ranked.analysis.groups
+        let lines = top.prefix(8).map { "\($0.name) [\($0.bundleId ?? "프로그램")] CPU \($0.cpuPercent)% 메모리 \($0.memoryBytes / 1_048_576)MB 프로세스 \($0.processCount) 프로그램 \($0.cpuProgram ?? "-")" }
+        print("원인 후보(CPU 순):\n" + lines.joined(separator: "\n"))
+        let procs = ranked.analysis.processes.prefix(8).map { "\($0.name)(\($0.pid)) → \($0.ownerName ?? "없음") CPU \($0.cpuPercent)%" }
+        print("프로세스 상위:\n" + procs.joined(separator: "\n"))
+        print("프로세스 목록 1회 읽기: \(String(format: "%.2f", once))ms, 다시 \(ranked.readCostMs)ms, 맥 전체 CPU \(ranked.hostCPUPercent ?? -1)%")
         if let mem = CulpritFinder.topByMemory(top) { print("메모리 1위: \(mem.name) \(mem.memoryBytes / 1_048_576)MB") }
         #expect(!top.isEmpty)
+        #expect(!ranked.analysis.processes.isEmpty)
         for u in top {
             #expect(!u.name.isEmpty)
             #expect(!u.name.hasSuffix(".app"))
-            #expect(!u.appPath.hasPrefix("/System/Library/") || u.bundleId == "com.apple.finder")
+            guard !u.isProgram else {
+                #expect(!CulpritFinder.ignoredSystemPrograms.contains(u.name))
+                continue
+            }
+            #expect(!(u.appPath ?? "").hasPrefix("/System/Library/") || u.bundleId == "com.apple.finder")
             #expect(!u.name.contains("Helper"))
         }
     }

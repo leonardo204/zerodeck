@@ -480,23 +480,45 @@ public final class DeckToolService: Sendable {
             }
             result["available"] = .bool(true)
             result["alerting"] = .array(status.alerting.map { .string($0.rawValue) })
+            func opt(_ v: String?) -> JSONValue { v.map(JSONValue.string) ?? .null }
             result["culprits"] = .array(status.culprits.map { c in
                 .object([
-                    "bundleId": .string(c.bundleId),
+                    "type": .string(c.isProgram ? "program" : "app"),
+                    "bundleId": opt(c.bundleId),
                     "name": .string(c.name),
+                    "program": opt(c.program),
                     "kinds": .array(c.kinds.map { .string($0.rawValue) }),
+                    "badge": .string(c.badgeText),
                     "explanation": .string(c.explanation)
                 ])
             })
+            result["candidates"] = .object(Dictionary(uniqueKeysWithValues: status.candidates.map { kind, src in
+                (kind.rawValue, JSONValue.object(["bundleId": opt(src.bundleId), "name": .string(src.name), "program": opt(src.program)]))
+            }))
             result["topApps"] = .array(status.topApps.map { u in
                 .object([
-                    "bundleId": .string(u.bundleId),
+                    "type": .string(u.isProgram ? "program" : "app"),
+                    "bundleId": opt(u.bundleId),
                     "name": .string(u.name),
                     "cpuPercent": .double(u.cpuPercent),
                     "memoryMB": .int(Int(u.memoryBytes / 1_048_576)),
-                    "processCount": .int(u.processCount)
+                    "processCount": .int(u.processCount),
+                    "cpuProgram": opt(u.cpuProgram),
+                    "memoryProgram": opt(u.memoryProgram)
                 ])
             })
+            result["topProcesses"] = .array(status.topProcesses.map { p in
+                .object([
+                    "name": .string(p.name),
+                    "pid": .int(Int(p.pid)),
+                    "ownerBundleId": opt(p.ownerBundleId),
+                    "ownerName": opt(p.ownerName),
+                    "insideApp": .bool(p.insideApp),
+                    "cpuPercent": .double(p.cpuPercent),
+                    "memoryMB": .int(Int(p.memoryBytes / 1_048_576))
+                ])
+            })
+            if let ms = status.readCostMs { result["processReadMs"] = .double(ms) }
             if let s = status.stats {
                 var stats: [String: JSONValue] = ["cpuPercent": .double((s.cpu * 10).rounded() / 10)]
                 if s.memTotal > 0 { stats["memoryPercent"] = .double((Double(s.memUsed) / Double(s.memTotal) * 1000).rounded() / 10) }
@@ -509,7 +531,7 @@ public final class DeckToolService: Sendable {
             if status.culprits.isEmpty {
                 result["message"] = .string(status.alerting.isEmpty
                     ? "지금은 주의 단계인 항목이 없어 표시 중인 원인 앱이 없습니다."
-                    : "주의 단계인 항목이 있지만 진입 대기 시간이 지나지 않았거나 원인 앱을 찾지 못했습니다.")
+                    : "주의 단계인 항목이 있지만 진입 대기 시간이 지나지 않았거나, 1위 묶음이 전체 사용량의 최소 비율(minSharePercent)에 못 미쳐 원인을 정하지 않았습니다.")
             }
             return .object(result)
         case "set", "update":
@@ -557,8 +579,9 @@ public final class DeckToolService: Sendable {
                 if let d = try number("memoryPercent", 1...100, "메모리 주의 기준") { c.memoryPercent = d }
                 if let d = try number("enterDelaySec", 0...600, "진입 대기 시간") { c.enterDelaySec = d }
                 if let d = try number("exitDelaySec", 0...600, "해제 대기 시간") { c.exitDelaySec = d }
+                if let d = try number("minSharePercent", 1...100, "원인 최소 비율") { c.minSharePercent = d }
                 guard changed else {
-                    throw DeckToolError("바꿀 값이 없습니다. enabled, kinds, cpuPercent, loadPerCore, memoryPercent, enterDelaySec, exitDelaySec 중 하나 이상을 넣어 주세요.")
+                    throw DeckToolError("바꿀 값이 없습니다. enabled, kinds, cpuPercent, loadPerCore, memoryPercent, enterDelaySec, exitDelaySec, minSharePercent 중 하나 이상을 넣어 주세요.")
                 }
                 config.culpritApps = c
                 updated = c
@@ -586,7 +609,8 @@ public final class DeckToolService: Sendable {
             "loadPerCore": .double(c.loadPerCore),
             "memoryPercent": .double(c.memoryPercent),
             "enterDelaySec": .double(c.enterDelaySec),
-            "exitDelaySec": .double(c.exitDelaySec)
+            "exitDelaySec": .double(c.exitDelaySec),
+            "minSharePercent": .double(c.minSharePercent)
         ])
     }
 

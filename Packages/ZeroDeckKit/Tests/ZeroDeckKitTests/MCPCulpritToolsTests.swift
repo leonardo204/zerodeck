@@ -28,7 +28,8 @@ struct MCPCulpritToolsTests {
         #expect(initial["cpuPercent"]?.doubleValue == StatThresholds().cpuPercent)
         #expect(initial["memoryPercent"]?.doubleValue == StatThresholds().memoryPercent)
         #expect(initial["loadPerCore"]?.doubleValue == StatThresholds().loadPerCore)
-        #expect(initial["enterDelaySec"]?.doubleValue == 15)
+        #expect(initial["enterDelaySec"]?.doubleValue == 4)
+        #expect(initial["minSharePercent"]?.doubleValue == 25)
         #expect(initial["exitDelaySec"]?.doubleValue == 30)
         #expect(recorder.all.isEmpty)
 
@@ -70,6 +71,16 @@ struct MCPCulpritToolsTests {
         }
         #expect(try store.loadOrCreate().culpritApps?.cpuPercent == 70)
 
+        // 원인 최소 비율
+        let share = try service.manageCulpritApps(args: ["operation": .string("set"), "minSharePercent": .int(40)]).objectValue ?? [:]
+        #expect(share["minSharePercent"]?.doubleValue == 40)
+        #expect(try store.loadOrCreate().culpritApps?.minSharePercent == 40)
+        for bad in [0, 101] {
+            #expect(throws: DeckToolError.self) {
+                try service.manageCulpritApps(args: ["operation": .string("set"), "minSharePercent": .int(bad)])
+            }
+        }
+
         _ = try service.manageCulpritApps(args: ["operation": .string("reset")])
         #expect(try store.loadOrCreate().culpritApps == CulpritAppsConfig())
     }
@@ -97,6 +108,33 @@ struct MCPCulpritToolsTests {
         #expect(culprit["explanation"]?.stringValue == "CPU 사용이 많아 시스템 부하를 높이는 앱입니다")
         #expect(result["topApps"]?.arrayValue?.first?.objectValue?["memoryMB"]?.intValue == 2048)
         #expect(result["stats"]?.objectValue?["loadPerCore"]?.doubleValue == 1.5)
+
+        // 프로그램 원인과 프로세스 단위 상위 목록
+        let progStatus = CulpritStatus(
+            culprits: [CulpritApp(bundleId: "com.apple.Terminal", name: "터미널", kinds: [.cpu], program: "node"),
+                       CulpritApp(bundleId: nil, name: "mds_stores", kinds: [.memory], program: "mds_stores")],
+            alerting: [.cpu, .memory],
+            topApps: [AppResourceUsage(bundleId: "com.apple.Terminal", name: "터미널", appPath: nil, cpuPercent: 900,
+                                       memoryBytes: 0, processCount: 3, cpuProgram: "node")],
+            topProcesses: [ProcessUsage(pid: 42, name: "node", path: "/opt/homebrew/bin/node", cpuPercent: 880, memoryBytes: 1_048_576 * 3,
+                                        ownerBundleId: "com.apple.Terminal", ownerName: "터미널", insideApp: false)],
+            stats: nil, sampledAt: Date(),
+            candidates: [.cpu: CulpritSource(bundleId: "com.apple.Terminal", name: "터미널", program: "node")],
+            readCostMs: 2.5)
+        let prog = try DeckToolService(configStore: store, culpritStatusProvider: { progStatus })
+            .manageCulpritApps(args: ["operation": .string("current")]).objectValue ?? [:]
+        let pc = prog["culprits"]?.arrayValue?.compactMap(\.objectValue) ?? []
+        #expect(pc.count == 2)
+        #expect(pc[0]["program"]?.stringValue == "node" && pc[0]["type"]?.stringValue == "app")
+        #expect(pc[0]["badge"]?.stringValue == "node · CPU")
+        #expect(pc[1]["bundleId"] == .null && pc[1]["type"]?.stringValue == "program")
+        #expect(pc[1]["explanation"]?.stringValue == "앱이 아닌 프로그램 mds_stores가 메모리를 많이 쓰고 있습니다")
+        let proc = try #require(prog["topProcesses"]?.arrayValue?.first?.objectValue)
+        #expect(proc["name"]?.stringValue == "node" && proc["pid"]?.intValue == 42 && proc["ownerName"]?.stringValue == "터미널")
+        #expect(proc["cpuPercent"]?.doubleValue == 880 && proc["memoryMB"]?.intValue == 3)
+        #expect(prog["topApps"]?.arrayValue?.first?.objectValue?["cpuProgram"]?.stringValue == "node")
+        #expect(prog["candidates"]?.objectValue?["cpu"]?.objectValue?["program"]?.stringValue == "node")
+        #expect(prog["processReadMs"]?.doubleValue == 2.5)
 
         // MCP 처리기 경유: 도구 목록에 있고 호출 결과가 오류가 아님
         let handler = MCPServerHandler(service: service)

@@ -13,13 +13,29 @@ public struct UsagePayload: Codable, Equatable, Sendable {
     public var apps: [AppUsage]
     /// 버튼 ID(UUID 문자열) → 점수
     public var buttons: [String: Double]
-    /// 시스템 주의 단계의 원인 앱(1.0.13부터, 예전 에이전트는 보내지 않아 nil). 이 앱들은 apps 맨 앞에도 들어 있습니다.
+    /// 시스템 주의 단계의 원인(1.0.13부터, 예전 에이전트는 보내지 않아 nil). 원인 앱은 apps 맨 앞에도 들어 있습니다.
+    /// 1.0.14부터 앱에서 띄운 프로그램 이름(program)과 앱이 아닌 프로그램 원인(bundleId 없음)이 들어올 수 있습니다.
     public var culprits: [CulpritApp]?
 
     public init(apps: [AppUsage] = [], buttons: [String: Double] = [:], culprits: [CulpritApp]? = nil) {
         self.apps = apps
         self.buttons = buttons
         self.culprits = culprits
+    }
+
+    private enum CodingKeys: String, CodingKey { case apps, buttons, culprits }
+
+    /// 원인 항목 중 읽지 못하는 것(이후 버전에서 형식이 바뀐 것)은 건너뛰고 나머지를 읽습니다.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        apps = try c.decode([AppUsage].self, forKey: .apps)
+        buttons = try c.decode([String: Double].self, forKey: .buttons)
+        culprits = (try? c.decodeIfPresent([LossyCulprit].self, forKey: .culprits))?.flatMap { list in list.compactMap(\.value) }
+    }
+
+    private struct LossyCulprit: Decodable {
+        let value: CulpritApp?
+        init(from decoder: Decoder) throws { value = try? CulpritApp(from: decoder) }
     }
 
     public func appScore(_ bundleId: String) -> Double {
@@ -234,25 +250,43 @@ public enum Personalizer {
         guard let usage else { return base }
         let present = Set(base.compactMap(appBundleId))
         let culprits = usage.culprits ?? []
-        let culpritIds = Set(culprits.map(\.bundleId))
+        let programs = culprits.filter(\.isProgram).compactMap { c in c.program.map { (program: $0, culprit: c) } }
+        let appCulprits = culprits.compactMap { c in c.bundleId.map { (bundleId: $0, name: c.name) } }
+        let culpritIds = Set(appCulprits.map(\.bundleId))
+        let used = programs.count + appCulprits.count
         let others = usage.apps
             .filter { !culpritIds.contains($0.bundleId) && $0.bundleId != frontBundleId && !present.contains($0.bundleId) }
-            .prefix(max(0, frequentAppCount - culprits.count))
+            .filter { programs.isEmpty || $0.bundleId != activityMonitorBundleId }
+            .prefix(max(0, frequentAppCount - used))
             .map { (bundleId: $0.bundleId, name: $0.name) }
-        let frequent = (culprits.map { (bundleId: $0.bundleId, name: $0.name) } + others).map { app in
+        // 앱이 아닌 프로그램 원인: 누르면 맥에서 활동 상태 보기를 엽니다.
+        let programItems = programs.map { p in
+            DeckItem.button(DeckButton(id: programButtonId(p.program), title: p.program,
+                                       icon: .symbol("terminal"), style: ButtonStyle(colorIndex: 0),
+                                       action: .appOpen(bundleId: activityMonitorBundleId)))
+        }
+        let appItems = (appCulprits + others).map { app in
             DeckItem.button(DeckButton(id: frequentAppButtonId(app.bundleId), title: app.name,
                                        icon: .appIcon(bundleId: app.bundleId), style: ButtonStyle(colorIndex: 0),
                                        action: .appOpen(bundleId: app.bundleId)))
         }
-        return base + frequent
+        return base + programItems + appItems
     }
+
+    /// 맥 활동 상태 보기(Activity Monitor). 앱이 아닌 프로그램 원인 버튼이 엽니다.
+    public static let activityMonitorBundleId = "com.apple.ActivityMonitor"
 
     /// "현재 앱" 탭의 자주 쓰는 앱 바로가기 버튼 ID
     public static func frequentAppButtonId(_ bundleId: String) -> UUID { stableId("app:" + bundleId) }
 
-    /// 이 항목이 원인 앱 바로가기이면 원인 앱 정보(빨간 테두리와 원인 항목 표시용). 예전 에이전트처럼 정보가 없으면 nil
+    /// "현재 앱" 탭의 앱이 아닌 프로그램 원인 버튼 ID
+    public static func programButtonId(_ program: String) -> UUID { stableId("program:" + program) }
+
+    /// 이 항목이 원인 바로가기이면 원인 정보(빨간 테두리와 원인 항목 표시용). 예전 에이전트처럼 정보가 없으면 nil
     public static func culprit(for item: DeckItem, in culprits: [CulpritApp]?) -> CulpritApp? {
-        guard let culprits, !culprits.isEmpty, let id = appBundleId(item),
+        guard let culprits, !culprits.isEmpty else { return nil }
+        if let c = culprits.first(where: { c in c.isProgram && c.program.map(programButtonId) == item.id }) { return c }
+        guard let id = appBundleId(item),
               let c = culprits.first(where: { $0.bundleId == id }), item.id == frequentAppButtonId(id) else { return nil }
         return c
     }

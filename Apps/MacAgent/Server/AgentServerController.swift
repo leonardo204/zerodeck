@@ -16,11 +16,12 @@ final class AgentServerController: @unchecked Sendable {
     private var usageBroadcastPending = false
     private let usageQueue = DispatchQueue(label: "zerodeck.usage")
     lazy var status = StatusHub(assets: assets)
-    /// 시스템 주의 단계일 때 원인 앱(CPU, 부하, 메모리를 많이 쓰는 앱)을 찾습니다. 5초마다 재고, 바뀌면 이용 기록을 바로 보냅니다.
+    /// 시스템 주의 단계일 때 원인 앱(CPU, 부하, 메모리를 많이 쓰는 앱이나 프로그램)을 찾습니다. 2초마다 재고(프로세스 목록은 주의 단계일 때만 읽음),
+    /// 바뀌면 이용 기록 전송 주기와 상관없이 바로 보냅니다.
     let culprits = CulpritMonitor(excluded: UsageTracker.excluded)
     private let culpritQueue = DispatchQueue(label: "zerodeck.culprit", qos: .utility)
     private var culpritTimer: DispatchSourceTimer?
-    static let culpritInterval: TimeInterval = 5
+    static let culpritInterval: TimeInterval = 2
     private(set) var server: DeckServer?
     private(set) var localAPI: LocalAPIServer?
     private let agentId: String
@@ -130,7 +131,11 @@ final class AgentServerController: @unchecked Sendable {
                 // 원인 앱 설정이 바뀌었을 수 있으니 바로 다시 판단합니다.
                 self?.culpritTickSoon()
             },
-            culpritStatusProvider: { [weak self] in self?.culprits.status(fresh: true) }
+            culpritStatusProvider: { [weak self] in
+                guard let self else { return nil }
+                let config = (try? self.configStore.loadOrCreate())?.culpritApps ?? CulpritAppsConfig()
+                return self.culprits.status(fresh: true, config: config)
+            }
         )
         let api = LocalAPIServer(handler: MCPServerHandler(service: service))
         do {
@@ -412,7 +417,7 @@ final class AgentServerController: @unchecked Sendable {
         culpritQueue.async {
             guard self.culpritTimer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: self.culpritQueue)
-            timer.schedule(deadline: .now() + 1, repeating: Self.culpritInterval, leeway: .seconds(1))
+            timer.schedule(deadline: .now() + 1, repeating: Self.culpritInterval, leeway: .milliseconds(200))
             timer.setEventHandler { [weak self] in self?.culpritTick() }
             timer.resume()
             self.culpritTimer = timer
@@ -428,7 +433,9 @@ final class AgentServerController: @unchecked Sendable {
     private func culpritTick() {
         let config = (try? configStore.loadOrCreate())?.culpritApps ?? CulpritAppsConfig()
         if culprits.tick(config: config) {
-            let names = culprits.current.map { "\($0.name)(\($0.kinds.map(\.rawValue).joined(separator: ",")))" }
+            let names = culprits.current.map { c in
+                "\(c.name)\(c.program.map { p in c.isProgram ? "" : "/" + p } ?? "")(\(c.kinds.map(\.rawValue).joined(separator: ",")))"
+            }
             NSLog("zerodeck: 원인 앱 \(names.isEmpty ? "없음" : names.joined(separator: ", "))")
             scheduleUsageBroadcast(immediately: true)
         }
