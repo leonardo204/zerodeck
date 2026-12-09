@@ -9,10 +9,17 @@ struct PageGridView: View {
     var body: some View {
         GeometryReader { geo in
             let layout = (state.openFolder == nil && !state.showingCurrent) ? (state.selectedPage?.layout ?? .auto) : .auto
-            let options = GridCalculator.Options(preferredSide: state.preferredButtonSide)
+            // 기본 묶음은 한 화면에 모두 보여 줍니다. 버튼 크기는 최소 크기까지 줄일 수 있습니다.
+            // 2페이지 이상은 사용자가 프로필을 만들어 버튼을 늘렸을 때만 생깁니다.
+            let builtIn = state.showingBuiltInSet
+            let options: GridCalculator.Options = {
+                var o = GridCalculator.Options(preferredSide: state.preferredButtonSide)
+                if builtIn { o.preferredSide = min(o.preferredSide, o.minSide) }
+                return o
+            }()
             let dotsHeight: Double = 20
             // 고정 버튼 줄에 같은 동작이 있으면 편집 중이 아닐 때 격자에서 숨깁니다.
-            let base: [DeckItem] = {
+            let filtered: [DeckItem] = {
                 let all = state.visibleItems
                 guard state.showPinnedBar, !state.isEditing, !state.config.pinned.isEmpty else { return all }
                 let pinnedActions = state.config.pinned.map(\.action)
@@ -20,6 +27,13 @@ struct PageGridView: View {
                     if case .button(let b) = item { return !pinnedActions.contains(b.action) }
                     return true
                 }
+            }()
+            // 최소 크기로도 한 화면에 다 들어가지 않으면(아주 작은 창) 뒤쪽의 자주 쓰는 앱 바로가기부터 줄입니다.
+            let base: [DeckItem] = {
+                guard builtIn else { return filtered }
+                let probe = GridCalculator.compute(width: geo.size.width, height: geo.size.height - dotsHeight,
+                                                   layout: .auto, itemCount: filtered.count, options: options)
+                return Array(filtered.prefix(probe.slotsPerScreen))
             }()
             // 버튼이 적으면 화면을 크게 채우고, 많아지면 설정 크기까지 줄인 뒤 여러 화면으로 나눕니다.
             // 편집 중에는 "+" 칸 자리를 두기 위해 설정 크기 격자를 씁니다.

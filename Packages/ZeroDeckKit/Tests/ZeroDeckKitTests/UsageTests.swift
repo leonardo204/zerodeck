@@ -112,6 +112,26 @@ struct AppButtonCatalogTests {
         #expect(!titles.contains("새로 만들기"))
     }
 
+    @Test("사용자 프로필 여부: 브라우저는 있음, Naby는 없음")
+    func userProfileCheck() {
+        let config = DefaultConfig.make()
+        #expect(Personalizer.hasUserProfile(config: config, frontBundleId: "com.apple.Safari"))
+        #expect(!Personalizer.hasUserProfile(config: config, frontBundleId: "dev.naby.app"))
+        #expect(!Personalizer.hasUserProfile(config: config, frontBundleId: nil))
+    }
+
+    @Test("기본 묶음은 아이패드 최소 버튼 크기에서 작은 창 한 화면에 모두 들어감")
+    func presetFitsOneScreen() {
+        // 아이패드 mini 가로 화면에서 위쪽 막대와 고정 버튼 줄을 뺀 영역 정도
+        var o = GridCalculator.Options(preferredSide: 120)
+        o.preferredSide = o.minSide
+        for id in AppButtonCatalog.bundleIds {
+            let n = (AppButtonCatalog.buttons(for: id) ?? []).count + Personalizer.frequentAppCount
+            let m = GridCalculator.compute(width: 1100, height: 460, layout: .auto, itemCount: n, options: o)
+            #expect(m.screenCount(itemCount: n) == 1, "\(id) \(n)개")
+        }
+    }
+
     @Test("설정 프로필이 있으면 묶음보다 프로필이 먼저")
     func profileWins() {
         let config = DefaultConfig.make()

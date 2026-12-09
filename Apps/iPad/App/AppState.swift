@@ -481,6 +481,13 @@ final class AppState {
                                   usage: personalize ? appliedUsage : nil, personalize: personalize)
     }
 
+    /// "현재 앱" 탭이 기본 묶음(앱별 기본 묶음 또는 기본 단축키)을 보여 주는지.
+    /// 기본 묶음은 한 화면에 모두 보여야 하므로 버튼 크기를 최소 크기까지 줄여 맞춥니다.
+    var showingBuiltInSet: Bool {
+        showingCurrent && openFolderId == nil && !isEditing
+            && !Personalizer.hasUserProfile(config: config, frontBundleId: frontApp?.bundleId)
+    }
+
     /// 빈칸을 앱으로 채울 화면인지: 편집 중이 아니고, "현재 앱" 탭이거나 앱 바로가기 위주 페이지
     func fillsEmptySlots(_ items: [DeckItem]) -> Bool {
         guard personalize, !isEditing, openFolderId == nil else { return false }

@@ -198,6 +198,12 @@ public enum Personalizer {
 
     public static let frequentAppCount = 4
 
+    /// 앞에 있는 앱에 사용자가 만든 프로필이 있는지(없으면 앱별 기본 묶음이나 기본 단축키를 씁니다)
+    public static func hasUserProfile(config: DeckConfig, frontBundleId: String?) -> Bool {
+        guard let id = frontBundleId else { return false }
+        return config.profiles.contains { $0.id != config.defaultProfileId && $0.bundleIds.contains(id) }
+    }
+
     /// "현재 앱" 탭에 보일 버튼
     /// 1) 지금 앞에 있는 앱에 맞춘 버튼(설정의 앱별 프로필 → 앱별 기본 묶음(AppButtonCatalog) → 대부분의 앱에서 쓰는 기본 단축키 순서)
     /// 2) 자주 쓰는 앱 바로가기(지금 앱 제외, 최대 4개)
