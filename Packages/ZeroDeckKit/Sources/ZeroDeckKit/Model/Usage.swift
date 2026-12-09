@@ -75,44 +75,63 @@ public struct UsageStore: Codable, Equatable, Sendable {
 
     public init() {}
 
-    static func decayed(_ e: Entry, at now: Date) -> Double {
+    static func decayed(_ e: Entry, at now: Date, halfLife: TimeInterval = UsageStore.halfLife) -> Double {
         let dt = max(0, now.timeIntervalSince(e.updated))
         return e.value * pow(0.5, dt / halfLife)
     }
 
-    public mutating func addApp(bundleId: String, name: String, amount: Double, at now: Date) {
+    public mutating func addApp(bundleId: String, name: String, amount: Double, at now: Date,
+                                halfLife: TimeInterval = UsageStore.halfLife) {
         var e = apps[bundleId] ?? Entry(value: 0, updated: now)
-        e.value = Self.decayed(e, at: now) + amount
+        e.value = Self.decayed(e, at: now, halfLife: halfLife) + amount
         e.updated = now
         e.name = name
         e.lastUsed = now
         apps[bundleId] = e
-        Self.prune(&apps, max: Self.maxApps, at: now)
+        Self.prune(&apps, max: Self.maxApps, at: now, halfLife: halfLife)
     }
 
-    public mutating func addButton(id: String, at now: Date) {
+    public mutating func addButton(id: String, at now: Date, halfLife: TimeInterval = UsageStore.halfLife) {
         var e = buttons[id] ?? Entry(value: 0, updated: now)
-        e.value = Self.decayed(e, at: now) + 1
+        e.value = Self.decayed(e, at: now, halfLife: halfLife) + 1
         e.updated = now
         e.lastUsed = now
         buttons[id] = e
-        Self.prune(&buttons, max: Self.maxButtons, at: now)
+        Self.prune(&buttons, max: Self.maxButtons, at: now, halfLife: halfLife)
     }
 
-    private static func prune(_ dict: inout [String: Entry], max: Int, at now: Date) {
+    private static func prune(_ dict: inout [String: Entry], max: Int, at now: Date, halfLife: TimeInterval) {
         guard dict.count > max else { return }
-        let keep = dict.sorted { decayed($0.value, at: now) > decayed($1.value, at: now) }.prefix(max)
+        let keep = dict.sorted { decayed($0.value, at: now, halfLife: halfLife) > decayed($1.value, at: now, halfLife: halfLife) }.prefix(max)
         dict = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
     }
 
     public func payload(at now: Date) -> UsagePayload {
-        let apps = self.apps.map { id, e in
-            AppUsage(bundleId: id, name: e.name ?? id, score: Self.decayed(e, at: now), lastUsed: e.lastUsed ?? e.updated)
+        payload(at: now, personalization: nil)
+    }
+
+    /// 개인화(제외 앱, 고정 가중치, 반감 주기)를 반영한 점수 요약
+    public func payload(at now: Date, personalization: UsagePersonalization?) -> UsagePayload {
+        let halfLife = personalization?.halfLife ?? Self.halfLife
+        let excluded = Set(personalization?.excludedApps ?? [])
+        var apps = self.apps.filter { !excluded.contains($0.key) }.map { id, e in
+            AppUsage(bundleId: id, name: e.name ?? id, score: Self.decayed(e, at: now, halfLife: halfLife), lastUsed: e.lastUsed ?? e.updated)
         }
-        .filter { $0.score > 0.05 }
-        .sorted { $0.score > $1.score }
-        let buttons = self.buttons.mapValues { Self.decayed($0, at: now) }.filter { $0.value > 0.05 }
-        return UsagePayload(apps: Array(apps.prefix(60)), buttons: buttons)
+        for pin in personalization?.pinnedApps ?? [] where !excluded.contains(pin.bundleId) {
+            if let idx = apps.firstIndex(where: { $0.bundleId == pin.bundleId }) {
+                apps[idx].score += pin.weight
+            } else {
+                apps.append(AppUsage(bundleId: pin.bundleId, name: pin.name, score: pin.weight, lastUsed: now))
+            }
+        }
+        let sorted = apps.filter { $0.score > 0.05 }.sorted { $0.score > $1.score }
+        let buttons = self.buttons.mapValues { Self.decayed($0, at: now, halfLife: halfLife) }.filter { $0.value > 0.05 }
+        return UsagePayload(apps: Array(sorted.prefix(60)), buttons: buttons)
+    }
+
+    /// 지금 점수(줄어든 값)
+    public func score(of entry: Entry, at now: Date, halfLife: TimeInterval = UsageStore.halfLife) -> Double {
+        Self.decayed(entry, at: now, halfLife: halfLife)
     }
 }
 
@@ -128,6 +147,7 @@ public final class UsageTracker: @unchecked Sendable {
     private let fileURL: URL?
     private var store: UsageStore
     private var current: (bundleId: String, name: String, since: Date)?
+    private var _personalization = UsagePersonalization()
 
     public init(fileURL: URL?) {
         self.fileURL = fileURL
@@ -139,33 +159,74 @@ public final class UsageTracker: @unchecked Sendable {
         }
     }
 
+    /// 개인화 설정(맥 에이전트 설정 파일 agent-settings.json에서 읽어 넣음)
+    public var personalization: UsagePersonalization {
+        get { lock.withLock { _personalization } }
+        set { lock.withLock { _personalization = newValue } }
+    }
+
     public func frontChanged(bundleId: String, name: String, at now: Date = Date()) {
         lock.withLock {
             closeSegment(at: now)
-            guard !Self.excluded.contains(bundleId) else { current = nil; return }
+            guard !Self.excluded.contains(bundleId), !_personalization.excludedApps.contains(bundleId) else { current = nil; return }
             // 앞으로 올 때마다 1점
-            store.addApp(bundleId: bundleId, name: name, amount: 1, at: now)
+            store.addApp(bundleId: bundleId, name: name, amount: 1, at: now, halfLife: _personalization.halfLife)
             current = (bundleId, name, now)
         }
     }
 
     public func buttonPressed(_ id: UUID, at now: Date = Date()) {
-        lock.withLock { store.addButton(id: id.uuidString, at: now) }
+        lock.withLock { store.addButton(id: id.uuidString, at: now, halfLife: _personalization.halfLife) }
     }
 
     /// 앞에 있던 시간: 1분에 0.5점
     private func closeSegment(at now: Date) {
         guard let c = current else { return }
         let seconds = min(max(0, now.timeIntervalSince(c.since)), Self.maxSegment)
-        if seconds >= 5 { store.addApp(bundleId: c.bundleId, name: c.name, amount: seconds / 60 * 0.5, at: now) }
+        if seconds >= 5 {
+            store.addApp(bundleId: c.bundleId, name: c.name, amount: seconds / 60 * 0.5, at: now, halfLife: _personalization.halfLife)
+        }
         current = (c.bundleId, c.name, now)
     }
 
     public func payload(at now: Date = Date()) -> UsagePayload {
         lock.withLock {
             closeSegment(at: now)
-            return store.payload(at: now)
+            return store.payload(at: now, personalization: _personalization)
         }
+    }
+
+    /// 저장된 원본 기록(조회용)
+    public func snapshot(at now: Date = Date()) -> UsageStore {
+        lock.withLock {
+            closeSegment(at: now)
+            return store
+        }
+    }
+
+    /// 지정한 앱의 점수를 지웁니다. 지운 개수를 돌려줍니다.
+    @discardableResult
+    public func removeApps(_ bundleIds: [String]) -> Int {
+        let removed: Int = lock.withLock {
+            var n = 0
+            for id in bundleIds where store.apps.removeValue(forKey: id) != nil { n += 1 }
+            if let c = current, bundleIds.contains(c.bundleId) { current = (c.bundleId, c.name, Date()) }
+            return n
+        }
+        save()
+        return removed
+    }
+
+    /// 지정한 버튼(UUID 문자열)의 누른 횟수 점수를 지웁니다. 지운 개수를 돌려줍니다.
+    @discardableResult
+    public func removeButtons(_ ids: [String]) -> Int {
+        let removed: Int = lock.withLock {
+            var n = 0
+            for id in ids where store.buttons.removeValue(forKey: id) != nil { n += 1 }
+            return n
+        }
+        save()
+        return removed
     }
 
     public func reset() {

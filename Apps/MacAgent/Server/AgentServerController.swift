@@ -22,6 +22,13 @@ final class AgentServerController: @unchecked Sendable {
     private let culpritQueue = DispatchQueue(label: "zerodeck.culprit", qos: .utility)
     private var culpritTimer: DispatchSourceTimer?
     static let culpritInterval: TimeInterval = 2
+    /// 맥 에이전트 전용 설정(agent-settings.json): 이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수
+    let agentSettings = AgentSettingsStore.defaultStore(directory: ConfigStore.defaultDirectory)
+    /// 마지막 서버 상태 문구(진단 도구용)
+    private(set) var lastServerState = "시작 중"
+    /// 마지막으로 발급한 페어링 번호의 만료 시각
+    private(set) var pairingExpiresAt: Date?
+    let startedAt = Date()
     private(set) var server: DeckServer?
     private(set) var localAPI: LocalAPIServer?
     private let agentId: String
@@ -71,7 +78,17 @@ final class AgentServerController: @unchecked Sendable {
                            code: code, fingerprint: fingerprint)
     }
 
+    /// 맥 에이전트 전용 설정을 이용 기록, 원인 앱 판단, 변경 이력 보관에 적용합니다.
+    func applyAgentSettings(_ settings: AgentSettings) {
+        usage.personalization = settings.usage
+        culprits.setExclusions(apps: settings.culprit.effectiveApps, programs: settings.culprit.effectivePrograms)
+        configStore.historyLimit = min(max(settings.historyLimit, AgentSettings.historyLimitRange.lowerBound),
+                                       AgentSettings.historyLimitRange.upperBound)
+    }
+
     func start() {
+        applyAgentSettings(agentSettings.load())
+        AgentLog.shared.log("맥 에이전트 시작(\(MCPServerHandler.serverVersion))", alsoNSLog: false)
         migrateVolumeButtonsOnce()
         upgradeDefaultsOnce()
         moveSystemPageFirstOnce()
@@ -135,7 +152,10 @@ final class AgentServerController: @unchecked Sendable {
                 guard let self else { return nil }
                 let config = (try? self.configStore.loadOrCreate())?.culpritApps ?? CulpritAppsConfig()
                 return self.culprits.status(fresh: true, config: config)
-            }
+            },
+            host: makeHostHooks(),
+            usageTracker: usage,
+            agentSettings: agentSettings
         )
         let api = LocalAPIServer(handler: MCPServerHandler(service: service))
         do {
@@ -181,7 +201,7 @@ final class AgentServerController: @unchecked Sendable {
         if config.syncDockApps(DockReader.apps(), state: &state) { changed = true }
         do {
             if changed {
-                let version = try configStore.save(config, baseVersion: base)
+                let version = try configStore.save(config, baseVersion: base, source: "Dock 동기화")
                 server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
             }
             if state != before { defaults.set(try JSONEncoder().encode(state), forKey: "dockSyncState") }
@@ -215,7 +235,7 @@ final class AgentServerController: @unchecked Sendable {
         guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
         let base = config.version
         if config.upgradeDefaults() {
-            _ = try? configStore.save(config, baseVersion: base)
+            _ = try? configStore.save(config, baseVersion: base, source: "기본 설정 업그레이드")
         }
         UserDefaults.standard.set(true, forKey: key)
     }
@@ -225,7 +245,7 @@ final class AgentServerController: @unchecked Sendable {
         let key = "migration.defaults.v3"
         guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
         let base = config.version
-        if config.upgradeDefaultsV3() { _ = try? configStore.save(config, baseVersion: base) }
+        if config.upgradeDefaultsV3() { _ = try? configStore.save(config, baseVersion: base, source: "기본 설정 업그레이드") }
         UserDefaults.standard.set(true, forKey: key)
     }
 
@@ -234,7 +254,7 @@ final class AgentServerController: @unchecked Sendable {
         let key = "migration.systemPageFirst.v1"
         guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
         let base = config.version
-        if config.moveSystemPageFirst() { _ = try? configStore.save(config, baseVersion: base) }
+        if config.moveSystemPageFirst() { _ = try? configStore.save(config, baseVersion: base, source: "기본 설정 업그레이드") }
         UserDefaults.standard.set(true, forKey: key)
     }
 
@@ -244,12 +264,21 @@ final class AgentServerController: @unchecked Sendable {
         guard !UserDefaults.standard.bool(forKey: key), var config = try? configStore.loadOrCreate() else { return }
         let base = config.version
         if config.moveVolumeButtonsOutOfMediaPage() > 0 {
-            _ = try? configStore.save(config, baseVersion: base)
+            _ = try? configStore.save(config, baseVersion: base, source: "기본 설정 업그레이드")
         }
         UserDefaults.standard.set(true, forKey: key)
     }
 
     func issuePairingCode(_ fixed: String? = nil) { server?.issuePairingCode(fixed) }
+
+    /// 페어링 번호를 새로 발급하고 번호, 만료 시각, QR 내용을 돌려줍니다(MCP 진단 도구용).
+    func issuePairingInfo() -> PairingCodeInfo? {
+        guard let server else { return nil }
+        let code = server.issuePairingCode()
+        return PairingCodeInfo(code: code, expiresAt: pairingExpiresAt,
+                               link: pairingLink(code: code)?.url.absoluteString,
+                               shortFingerprint: fingerprint.map(Pairing.shortFingerprint))
+    }
     func cancelPairingCode() { server?.cancelPairingCode() }
 
     func revoke(deviceId: String) {
@@ -271,6 +300,7 @@ final class AgentServerController: @unchecked Sendable {
             self?.report(text)
         }
         server.onPairingCodeChange = { [weak self] code, expires in
+            self?.pairingExpiresAt = expires
             Task { @MainActor in self?.onPairingCode?(code, expires) }
         }
         server.onSessionsChange = { [weak self] ids in
@@ -316,7 +346,7 @@ final class AgentServerController: @unchecked Sendable {
         case .configSave:
             do {
                 let payload = try request.decode(ConfigSavePayload.self)
-                let version = try configStore.save(payload.config, baseVersion: payload.baseVersion)
+                let version = try configStore.save(payload.config, baseVersion: payload.baseVersion, source: "아이패드")
                 request.reply(.configSaved, ConfigVersionPayload(version: version))
                 server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
                 culpritTickSoon()
@@ -436,7 +466,7 @@ final class AgentServerController: @unchecked Sendable {
             let names = culprits.current.map { c in
                 "\(c.name)\(c.program.map { p in c.isProgram ? "" : "/" + p } ?? "")(\(c.kinds.map(\.rawValue).joined(separator: ",")))"
             }
-            NSLog("zerodeck: 원인 앱 \(names.isEmpty ? "없음" : names.joined(separator: ", "))")
+            AgentLog.shared.log("원인 앱 \(names.isEmpty ? "없음" : names.joined(separator: ", "))")
             scheduleUsageBroadcast(immediately: true)
         }
     }
@@ -453,7 +483,8 @@ final class AgentServerController: @unchecked Sendable {
     }
 
     private func report(_ text: String) {
-        NSLog("zerodeck: \(text)")
+        AgentLog.shared.log(text)
+        lastServerState = text
         Task { @MainActor in self.onServerState?(text) }
     }
 }

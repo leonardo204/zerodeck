@@ -377,8 +377,10 @@ public enum CulpritFinder {
     ///   - previous: 이전 측정의 pid → 누적 CPU 시간(나노초). 이전 값이 없는 프로세스의 CPU는 0으로 셉니다.
     ///   - elapsed: 이전 측정과의 간격(초)
     ///   - excluded: 원인으로 보지 않을 번들 ID(에이전트 자신 등). 이 앱과 이 앱에서 띄운 프로그램은 빠집니다.
+    ///   - ignoredPrograms: 부모 앱이 없어도 원인으로 보지 않을 프로그램 이름(기본값은 시스템 프로세스 목록, 맥 에이전트 설정에서 바꿀 수 있음)
     public static func analyze(previous: [Int32: UInt64], current: [ProcessSample], elapsed: TimeInterval,
                                excluded: Set<String> = [],
+                               ignoredPrograms: Set<String> = CulpritFinder.ignoredSystemPrograms,
                                resolve: (String) -> AppIdentity?) -> CulpritAnalysis {
         var appCache: [String: AppIdentity?] = [:]
         let byPid = Dictionary(current.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
@@ -454,7 +456,7 @@ public enum CulpritFinder {
             case .program:
                 processes.append(ProcessUsage(pid: p.pid, name: name, path: p.path, cpuPercent: percent(delta), memoryBytes: p.residentBytes,
                                               ownerBundleId: nil, ownerName: nil, insideApp: false))
-                guard !ignoredSystemPrograms.contains(name) else { continue }
+                guard !ignoredPrograms.contains(name) else { continue }
                 key = "program:" + name
                 initial = AppResourceUsage(bundleId: nil, name: name, appPath: nil, cpuPercent: 0, memoryBytes: 0, processCount: 0)
             }

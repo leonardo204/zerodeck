@@ -135,6 +135,15 @@ public struct ActionTarget: Codable, Equatable, Sendable {
         self.bundleId = bundleId
         self.returnToPrevious = returnToPrevious
     }
+
+    private enum CodingKeys: String, CodingKey { case bundleId, returnToPrevious }
+
+    /// returnToPrevious가 빠진 JSON(Claude Code가 만든 동작 등)도 읽습니다. 저장할 때는 늘 함께 씁니다.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        bundleId = try c.decode(String.self, forKey: .bundleId)
+        returnToPrevious = try c.decodeIfPresent(Bool.self, forKey: .returnToPrevious) ?? false
+    }
 }
 
 public enum KeyModifier: String, Codable, CaseIterable, Sendable {

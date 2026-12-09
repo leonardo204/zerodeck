@@ -8,22 +8,34 @@ public struct DeckToolError: Error, LocalizedError, Sendable {
 
 /// Claude Code(MCP)에서 맥 에이전트의 버튼, 페이지, 고정 버튼, 상태 표시줄 항목을 조회/추가/편집/삭제하는 서비스
 public final class DeckToolService: Sendable {
-    private let configStore: ConfigStore
-    private let appsProvider: @Sendable () -> [AppInfo]
-    private let shortcutsProvider: @Sendable () async -> [String]
-    private let onConfigSaved: @Sendable (Int) -> Void
-    private let culpritStatusProvider: @Sendable () -> CulpritStatus?
+    let configStore: ConfigStore
+    let appsProvider: @Sendable () -> [AppInfo]
+    let shortcutsProvider: @Sendable () async -> [String]
+    let onConfigSaved: @Sendable (Int) -> Void
+    let culpritStatusProvider: @Sendable () -> CulpritStatus?
+    /// 맥 에이전트 연결점(즉시 실행, 맥 정보, 연결 상태 등)
+    let host: AgentHostHooks
+    /// 이용 기록(맥 에이전트에서만 있음)
+    let usageTracker: UsageTracker?
+    /// 맥 에이전트 전용 설정(agent-settings.json). 없으면 설정 폴더의 파일을 씁니다.
+    let agentSettings: AgentSettingsStore
 
     public init(configStore: ConfigStore,
                 appsProvider: @escaping @Sendable () -> [AppInfo] = { [] },
                 shortcutsProvider: @escaping @Sendable () async -> [String] = { [] },
                 onConfigSaved: @escaping @Sendable (Int) -> Void = { _ in },
-                culpritStatusProvider: @escaping @Sendable () -> CulpritStatus? = { nil }) {
+                culpritStatusProvider: @escaping @Sendable () -> CulpritStatus? = { nil },
+                host: AgentHostHooks = AgentHostHooks(),
+                usageTracker: UsageTracker? = nil,
+                agentSettings: AgentSettingsStore? = nil) {
         self.configStore = configStore
         self.appsProvider = appsProvider
         self.shortcutsProvider = shortcutsProvider
         self.onConfigSaved = onConfigSaved
         self.culpritStatusProvider = culpritStatusProvider
+        self.host = host
+        self.usageTracker = usageTracker
+        self.agentSettings = agentSettings ?? AgentSettingsStore.defaultStore(directory: configStore.directory)
     }
 
     // MARK: - 조회
@@ -142,13 +154,13 @@ public final class DeckToolService: Sendable {
         ])
     }
 
-    private struct PlacedButton {
+    struct PlacedButton {
         var slot: Int
         var location: String
     }
 
     /// 추가 도구 인자에서 버튼을 만듭니다(저장하지 않음).
-    private func buildButton(from args: [String: JSONValue]) throws -> DeckButton {
+    func buildButton(from args: [String: JSONValue]) throws -> DeckButton {
         guard let title = args["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !title.isEmpty else {
             throw DeckToolError("버튼 이름(title)이 필요합니다.")
@@ -167,7 +179,7 @@ public final class DeckToolService: Sendable {
     }
 
     /// 인자(pinned, pageNameOrId, folderNameOrId, slot)에 따라 버튼을 설정에 배치합니다.
-    private func placeButton(_ button: DeckButton, args: [String: JSONValue], profileQuery: String?,
+    func placeButton(_ button: DeckButton, args: [String: JSONValue], profileQuery: String?,
                              in config: inout DeckConfig) throws -> PlacedButton {
         let slot = args["slot"]?.intValue
         if args["pinned"]?.boolValue ?? false {
@@ -200,62 +212,10 @@ public final class DeckToolService: Sendable {
     }
 
     public func updateButton(args: [String: JSONValue]) throws -> JSONValue {
-        guard let query = args["buttonIdOrTitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !query.isEmpty else {
-            throw DeckToolError("수정할 버튼의 ID 또는 이름(buttonIdOrTitle)이 필요합니다.")
-        }
-        let pageQuery = args["pageNameOrId"]?.stringValue
-        let pinnedFlag = args["pinned"]?.boolValue
-
         var updatedButton: DeckButton?
         var locationDesc = ""
-
         let version = try mutateConfig { config in
-            let match = try locateButton(in: config, query: query, pageQuery: pageQuery, pinnedOnly: pinnedFlag,
-                                         profileQuery: args["profileNameOrId"]?.stringValue)
-            var button = match.button
-            if let newTitle = args["newTitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !newTitle.isEmpty {
-                button.title = newTitle
-            }
-            if args["action"] != nil {
-                button.action = try decodeAction(from: args["action"]!)
-            }
-            if args["color"] != nil {
-                guard let idx = try parseColor(args["color"]) else {
-                    throw DeckToolError("올바르지 않은 색상 값입니다.")
-                }
-                button.style.colorIndex = idx
-            }
-            if args["iconType"] != nil || args["iconValue"] != nil {
-                button.icon = try parseIcon(type: args["iconType"]?.stringValue,
-                                            value: args["iconValue"]?.stringValue,
-                                            fallbackAction: button.action)
-            }
-            if args["clearStateBinding"]?.boolValue == true {
-                button.stateBinding = nil
-            } else if args["stateBinding"] != nil {
-                button.stateBinding = try parseStateBinding(args["stateBinding"])
-            }
-
-            switch match.location {
-            case .pinned(let idx):
-                config.pinned[idx] = button
-                if let newSlot = args["newSlot"]?.intValue {
-                    let clamped = min(max(newSlot, 0), max(0, config.pinned.count - 1))
-                    config.pinned.remove(at: idx)
-                    config.pinned.insert(button, at: clamped)
-                }
-                locationDesc = "고정 버튼"
-            case .container(let container, let pageName):
-                config.replaceItem(.button(button), in: container)
-                if let newSlot = args["newSlot"]?.intValue {
-                    guard newSlot >= 0 else { throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.") }
-                    config.moveItem(id: button.id, toSlot: newSlot, in: container)
-                }
-                locationDesc = pageName
-            }
-            updatedButton = button
+            (updatedButton, locationDesc) = try applyUpdate(args, profileQuery: args["profileNameOrId"]?.stringValue, in: &config)
         }
 
         return .object([
@@ -266,54 +226,112 @@ public final class DeckToolService: Sendable {
         ])
     }
 
-    public func deleteButton(args: [String: JSONValue]) throws -> JSONValue {
+    /// 버튼 수정을 설정에 적용합니다(저장하지 않음). 일괄 작업에서도 씁니다.
+    func applyUpdate(_ args: [String: JSONValue], profileQuery: String?, in config: inout DeckConfig) throws -> (DeckButton, String) {
         guard let query = args["buttonIdOrTitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !query.isEmpty else {
-            throw DeckToolError("삭제할 버튼의 ID 또는 이름(buttonIdOrTitle)이 필요합니다.")
+            throw DeckToolError("수정할 버튼의 ID 또는 이름(buttonIdOrTitle)이 필요합니다.")
         }
-        let pageQuery = args["pageNameOrId"]?.stringValue
-        let pinnedFlag = args["pinned"]?.boolValue
-
-        var deletedTitle = ""
-        var deletedId = ""
-        var locationDesc = ""
-
-        let version = try mutateConfig { config in
-            let match = try locateButton(in: config, query: query, pageQuery: pageQuery, pinnedOnly: pinnedFlag,
-                                         profileQuery: args["profileNameOrId"]?.stringValue)
-            deletedTitle = match.button.title
-            deletedId = match.button.id.uuidString
-            switch match.location {
-            case .pinned(let idx):
-                config.pinned.remove(at: idx)
-                locationDesc = "고정 버튼"
-            case .container(let container, let pageName):
-                config.removeItem(id: match.button.id, in: container)
-                locationDesc = pageName
+        let match = try locateButton(in: config, query: query, pageQuery: args["pageNameOrId"]?.stringValue,
+                                     pinnedOnly: args["pinned"]?.boolValue, profileQuery: profileQuery)
+        var button = match.button
+        if let newTitle = args["newTitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !newTitle.isEmpty {
+            button.title = newTitle
+        }
+        if let actionValue = args["action"] {
+            button.action = try decodeAction(from: actionValue)
+        }
+        if args["color"] != nil {
+            guard let idx = try parseColor(args["color"]) else {
+                throw DeckToolError("올바르지 않은 색상 값입니다.")
             }
+            button.style.colorIndex = idx
+        }
+        if args["iconType"] != nil || args["iconValue"] != nil {
+            button.icon = try parseIcon(type: args["iconType"]?.stringValue,
+                                        value: args["iconValue"]?.stringValue,
+                                        fallbackAction: button.action)
+        }
+        if args["clearStateBinding"]?.boolValue == true {
+            button.stateBinding = nil
+        } else if args["stateBinding"] != nil {
+            button.stateBinding = try parseStateBinding(args["stateBinding"])
+        }
+
+        switch match.location {
+        case .pinned(let idx):
+            config.pinned[idx] = button
+            if let newSlot = args["newSlot"]?.intValue {
+                let clamped = min(max(newSlot, 0), max(0, config.pinned.count - 1))
+                config.pinned.remove(at: idx)
+                config.pinned.insert(button, at: clamped)
+            }
+            return (button, "고정 버튼")
+        case .container(let container, let pageName):
+            config.replaceItem(.button(button), in: container)
+            if let newSlot = args["newSlot"]?.intValue {
+                guard newSlot >= 0 else { throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.") }
+                config.moveItem(id: button.id, toSlot: newSlot, in: container)
+            }
+            return (button, pageName)
+        }
+    }
+
+    public func deleteButton(args: [String: JSONValue]) throws -> JSONValue {
+        var deleted: DeckButton?
+        var locationDesc = ""
+        let version = try mutateConfig { config in
+            (deleted, locationDesc) = try applyDelete(args, profileQuery: args["profileNameOrId"]?.stringValue, in: &config)
         }
 
         return .object([
             "ok": .bool(true),
             "configVersion": .int(version),
-            "deletedId": .string(deletedId),
-            "deletedTitle": .string(deletedTitle),
+            "deletedId": .string(deleted?.id.uuidString ?? ""),
+            "deletedTitle": .string(deleted?.title ?? ""),
             "location": .string(locationDesc)
         ])
+    }
+
+    /// 버튼 삭제를 설정에 적용합니다(저장하지 않음).
+    func applyDelete(_ args: [String: JSONValue], profileQuery: String?, in config: inout DeckConfig) throws -> (DeckButton, String) {
+        guard let query = args["buttonIdOrTitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !query.isEmpty else {
+            throw DeckToolError("삭제할 버튼의 ID 또는 이름(buttonIdOrTitle)이 필요합니다.")
+        }
+        let match = try locateButton(in: config, query: query, pageQuery: args["pageNameOrId"]?.stringValue,
+                                     pinnedOnly: args["pinned"]?.boolValue, profileQuery: profileQuery)
+        switch match.location {
+        case .pinned(let idx):
+            config.pinned.remove(at: idx)
+            return (match.button, "고정 버튼")
+        case .container(let container, let pageName):
+            config.removeItem(id: match.button.id, in: container)
+            return (match.button, pageName)
+        }
     }
 
     // MARK: - 페이지 관리
 
     public func managePage(args: [String: JSONValue]) throws -> JSONValue {
         guard let operation = args["operation"]?.stringValue else {
-            throw DeckToolError("작업 종류(operation: add, rename, delete, move)가 필요합니다.")
+            throw DeckToolError("작업 종류(operation: add, rename, delete, move, duplicate, copy_items)가 필요합니다.")
+        }
+        if operation == "copy_items" {
+            var outcome = (from: "", to: "", count: 0)
+            let version = try mutateConfig { config in outcome = try copyPageItems(args: args, in: &config) }
+            return .object([
+                "ok": .bool(true), "configVersion": .int(version), "operation": .string(operation),
+                "from": .string(outcome.from), "to": .string(outcome.to), "copiedCount": .int(outcome.count)
+            ])
         }
         var affectedPage: Page?
         var pageIndex: Int?
         var profileName = ""
 
         let version = try mutateConfig { config in
-            let profile = try findProfile(in: config, query: args["profileNameOrId"]?.stringValue)
+            var profile = try findProfile(in: config, query: args["profileNameOrId"]?.stringValue)
             profileName = profile.name
             defer {
                 pageIndex = affectedPage.flatMap { p in
@@ -370,8 +388,13 @@ public final class DeckToolService: Sendable {
                 // movePages는 옮기기 전 기준 위치를 받으므로, 뒤로 옮길 때는 1을 더합니다.
                 config.movePages(in: profile.id, from: IndexSet(integer: from), to: target > from ? target + 1 : target)
                 affectedPage = page
+            case "duplicate":
+                let (targetProfile, copy) = try duplicatePage(args: args, in: &config)
+                profile = targetProfile
+                profileName = targetProfile.name
+                affectedPage = copy
             default:
-                throw DeckToolError("지원하지 않는 페이지 작업입니다: \(operation)")
+                throw DeckToolError("지원하지 않는 페이지 작업입니다: \(operation). add, rename, delete, move, duplicate, copy_items 중 하나를 써 주세요.")
             }
         }
 
@@ -590,16 +613,63 @@ public final class DeckToolService: Sendable {
         case "reset":
             let version = try mutateConfig { $0.culpritApps = CulpritAppsConfig() }
             return serializeCulpritConfig(CulpritAppsConfig(), configVersion: version)
+        case "list_exclusions", "add_exclusions", "remove_exclusions", "reset_exclusions":
+            return try manageCulpritExclusions(operation: operation, args: args)
         default:
-            throw DeckToolError("지원하지 않는 원인 앱 작업입니다: \(operation). get, set, reset, current 중 하나를 써 주세요.")
+            throw DeckToolError("지원하지 않는 원인 앱 작업입니다: \(operation). get, set, reset, current, list_exclusions, add_exclusions, remove_exclusions, reset_exclusions 중 하나를 써 주세요.")
         }
     }
 
-    private static func format(_ d: Double) -> String {
+    func serializeExclusions(_ e: CulpritExclusions) -> JSONValue {
+        .object([
+            "ok": .bool(true),
+            "programs": .array(e.effectivePrograms.sorted().map(JSONValue.string)),
+            "programsCustomized": .bool(e.programs != nil),
+            "defaultPrograms": .array(CulpritFinder.ignoredSystemPrograms.sorted().map(JSONValue.string)),
+            "apps": .array(e.apps.map(JSONValue.string)),
+            "builtinExcludedApps": .array(UsageTracker.excluded.sorted().map(JSONValue.string)),
+            "note": .string("programs는 부모 앱이 없어도 원인으로 보지 않는 프로그램(실행 파일 이름), apps는 원인으로 보지 않는 앱(그 앱에서 띄운 프로그램 포함)입니다. 맥 에이전트 설정 파일(agent-settings.json)에 저장하고 바로 적용합니다.")
+        ])
+    }
+
+    func manageCulpritExclusions(operation: String, args: [String: JSONValue]) throws -> JSONValue {
+        if operation == "list_exclusions" { return serializeExclusions(agentSettings.load().culprit) }
+        let programs = stringList(args["programs"])
+        let apps = stringList(args["bundleIds"])
+        if operation != "reset_exclusions", programs.isEmpty, apps.isEmpty {
+            throw DeckToolError("제외 목록에 넣거나 뺄 프로그램 이름(programs) 또는 앱 bundleId(bundleIds)가 필요합니다.")
+        }
+        let settings = try agentSettings.update { s in
+            switch operation {
+            case "add_exclusions":
+                var current = s.culprit.programs ?? CulpritFinder.ignoredSystemPrograms.sorted()
+                current += programs.filter { !current.contains($0) }
+                if !programs.isEmpty { s.culprit.programs = current }
+                s.culprit.apps += apps.filter { !s.culprit.apps.contains($0) }
+            case "remove_exclusions":
+                if !programs.isEmpty {
+                    s.culprit.programs = (s.culprit.programs ?? CulpritFinder.ignoredSystemPrograms.sorted()).filter { !programs.contains($0) }
+                }
+                let builtin = apps.filter { UsageTracker.excluded.contains($0) }
+                guard builtin.isEmpty else {
+                    throw DeckToolError("기본 제외 앱은 뺄 수 없습니다: \(builtin.joined(separator: ", "))")
+                }
+                s.culprit.apps.removeAll { apps.contains($0) }
+            default:
+                s.culprit = CulpritExclusions()
+            }
+        }
+        host.onAgentSettingsChanged?(settings)
+        var result = serializeExclusions(settings.culprit).objectValue ?? [:]
+        result["operation"] = .string(operation)
+        return .object(result)
+    }
+
+    static func format(_ d: Double) -> String {
         d == d.rounded() ? String(Int(d)) : String(d)
     }
 
-    private func serializeCulpritConfig(_ c: CulpritAppsConfig, configVersion: Int) -> JSONValue {
+    func serializeCulpritConfig(_ c: CulpritAppsConfig, configVersion: Int) -> JSONValue {
         .object([
             "ok": .bool(true),
             "configVersion": .int(configVersion),
@@ -616,7 +686,8 @@ public final class DeckToolService: Sendable {
 
     // MARK: - 내부 도우미
 
-    private func mutateConfig(_ edit: (inout DeckConfig) throws -> Void) throws -> Int {
+    func mutateConfig(source: String = "Claude Code", restoredFrom: Int? = nil,
+                      _ edit: (inout DeckConfig) throws -> Void) throws -> Int {
         var config = try configStore.loadOrCreate()
         let base = config.version
         try edit(&config)
@@ -627,13 +698,13 @@ public final class DeckToolService: Sendable {
         }
         let version: Int
         do {
-            version = try configStore.save(config, baseVersion: base)
+            version = try configStore.save(config, baseVersion: base, source: source, restoredFrom: restoredFrom)
         } catch ConfigStoreError.conflict {
             // 다른 요청과 겹쳤으면 최신 설정에서 한 번 다시 시도합니다.
             var retried = try configStore.loadOrCreate()
             let retryBase = retried.version
             try edit(&retried)
-            version = try configStore.save(retried, baseVersion: retryBase)
+            version = try configStore.save(retried, baseVersion: retryBase, source: source, restoredFrom: restoredFrom)
         } catch ConfigStoreError.invalid(let message) {
             throw DeckToolError(message)
         }
@@ -642,7 +713,7 @@ public final class DeckToolService: Sendable {
     }
 
     /// 프로필 찾기: UUID → 이름 일치(대소문자 무시) → 연결 앱 bundleId 일치 → 이름 일부 일치. 비우면 기본 프로필입니다.
-    private func findProfile(in config: DeckConfig, query: String?) throws -> Profile {
+    func findProfile(in config: DeckConfig, query: String?) throws -> Profile {
         let q = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if q.isEmpty {
             guard let profile = config.defaultProfile else {
@@ -665,7 +736,7 @@ public final class DeckToolService: Sendable {
         throw DeckToolError("프로필을 찾지 못했습니다: \(q)")
     }
 
-    private func resolvePage(in config: DeckConfig, query: String?, profileQuery: String? = nil) throws -> (Profile, Page) {
+    func resolvePage(in config: DeckConfig, query: String?, profileQuery: String? = nil) throws -> (Profile, Page) {
         let profile = try findProfile(in: config, query: profileQuery)
         if let query, !query.isEmpty {
             guard let page = findPage(in: profile, query: query) else {
@@ -679,7 +750,7 @@ public final class DeckToolService: Sendable {
         return (profile, first)
     }
 
-    private func findPage(in profile: Profile, query: String) -> Page? {
+    func findPage(in profile: Profile, query: String) -> Page? {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if let uuid = UUID(uuidString: q), let byId = profile.pages.first(where: { $0.id == uuid }) {
             return byId
@@ -690,7 +761,7 @@ public final class DeckToolService: Sendable {
         return profile.pages.first { $0.name.localizedCaseInsensitiveContains(q) }
     }
 
-    private func findFolder(in page: Page, query: String) -> Folder? {
+    func findFolder(in page: Page, query: String) -> Folder? {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let folders = page.items.compactMap { item -> Folder? in
             if case .folder(let f) = item { return f } else { return nil }
@@ -702,17 +773,17 @@ public final class DeckToolService: Sendable {
             ?? folders.first { $0.title.localizedCaseInsensitiveContains(q) }
     }
 
-    private enum ButtonLocation {
+    enum ButtonLocation {
         case pinned(index: Int)
         case container(ItemContainer, pageName: String)
     }
 
-    private struct LocatedButton {
+    struct LocatedButton {
         let button: DeckButton
         let location: ButtonLocation
     }
 
-    private func locateButton(in config: DeckConfig, query: String, pageQuery: String?, pinnedOnly: Bool?,
+    func locateButton(in config: DeckConfig, query: String, pageQuery: String?, pinnedOnly: Bool?,
                               profileQuery: String? = nil) throws -> LocatedButton {
         let uuid = UUID(uuidString: query)
         func matches(_ b: DeckButton) -> Bool {
@@ -790,14 +861,14 @@ public final class DeckToolService: Sendable {
         throw DeckToolError("'\(query)' 버튼을 찾지 못했습니다.")
     }
 
-    private func nextAvailableSlot(in items: [DeckItem]) -> Int {
+    func nextAvailableSlot(in items: [DeckItem]) -> Int {
         if let firstSpacer = items.firstIndex(where: { $0.isSpacer }) {
             return firstSpacer
         }
         return items.count
     }
 
-    private func decodeAction(from value: JSONValue) throws -> Action {
+    func decodeAction(from value: JSONValue) throws -> Action {
         let data = try value.encodeData()
         do {
             let action = try JSONDecoder().decode(Action.self, from: data)
@@ -808,7 +879,7 @@ public final class DeckToolService: Sendable {
         }
     }
 
-    private func parseColor(_ value: JSONValue?) throws -> Int? {
+    func parseColor(_ value: JSONValue?) throws -> Int? {
         guard let value, value != .null else { return nil }
         if let idx = value.intValue {
             guard (0..<Palette.colors.count).contains(idx) else {
@@ -827,7 +898,7 @@ public final class DeckToolService: Sendable {
         throw DeckToolError("알 수 없는 색상입니다. 0~11 또는 색상 이름(\(Palette.names.joined(separator: ", ")))을 쓰세요.")
     }
 
-    private func defaultColorIndex(for action: Action) -> Int {
+    func defaultColorIndex(for action: Action) -> Int {
         switch action {
         case .appOpen, .appQuit: 2
         case .openURL, .openPath: 3
@@ -840,7 +911,7 @@ public final class DeckToolService: Sendable {
         }
     }
 
-    private func parseIcon(type: String?, value: String?, fallbackAction: Action) throws -> Icon {
+    func parseIcon(type: String?, value: String?, fallbackAction: Action) throws -> Icon {
         let kind = type?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         switch kind {
         case nil, "":
@@ -869,7 +940,7 @@ public final class DeckToolService: Sendable {
         }
     }
 
-    private func inferredIcon(for action: Action) -> Icon {
+    func inferredIcon(for action: Action) -> Icon {
         switch action {
         case .appOpen(let id), .appQuit(let id): .appIcon(bundleId: id)
         case .hotkey: .symbol("command")
@@ -896,7 +967,7 @@ public final class DeckToolService: Sendable {
         }
     }
 
-    private func parseStateBinding(_ value: JSONValue?) throws -> StateBinding? {
+    func parseStateBinding(_ value: JSONValue?) throws -> StateBinding? {
         guard let value, value != .null else { return nil }
         if let str = value.stringValue {
             switch str.lowercased() {
@@ -921,7 +992,7 @@ public final class DeckToolService: Sendable {
         }
     }
 
-    private func parseStatusSize(_ raw: String) throws -> StatusDisplaySize {
+    func parseStatusSize(_ raw: String) throws -> StatusDisplaySize {
         switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "small", "작게", "작은 아이콘": return .small
         case "large", "big", "크게", "큰 아이콘": return .large
@@ -929,7 +1000,7 @@ public final class DeckToolService: Sendable {
         }
     }
 
-    private func serializeStatusDisplay(_ display: StatusDisplayConfig, configVersion: Int) -> JSONValue {
+    func serializeStatusDisplay(_ display: StatusDisplayConfig, configVersion: Int) -> JSONValue {
         .object([
             "ok": .bool(true),
             "configVersion": .int(configVersion),
@@ -947,7 +1018,7 @@ public final class DeckToolService: Sendable {
         ])
     }
 
-    private func serializeItem(_ item: DeckItem, slot: Int) -> JSONValue {
+    func serializeItem(_ item: DeckItem, slot: Int) -> JSONValue {
         switch item {
         case .button(let b):
             return serializeButton(b, slot: slot)
@@ -964,7 +1035,7 @@ public final class DeckToolService: Sendable {
         }
     }
 
-    private func serializeButton(_ b: DeckButton, slot: Int?) -> JSONValue {
+    func serializeButton(_ b: DeckButton, slot: Int?) -> JSONValue {
         var obj: [String: JSONValue] = [
             "kind": .string("button"),
             "id": .string(b.id.uuidString),
@@ -981,7 +1052,7 @@ public final class DeckToolService: Sendable {
         return .object(obj)
     }
 
-    private func serializeIcon(_ icon: Icon) -> JSONValue {
+    func serializeIcon(_ icon: Icon) -> JSONValue {
         switch icon {
         case .none: .object(["type": .string("none")])
         case .symbol(let name): .object(["type": .string("symbol"), "value": .string(name)])
@@ -1091,25 +1162,25 @@ extension DeckToolService {
         return .object(result)
     }
 
-    private func requiredProfileQuery(_ args: [String: JSONValue]) throws -> String {
+    func requiredProfileQuery(_ args: [String: JSONValue]) throws -> String {
         guard let q = nonEmpty(args["profileNameOrId"]?.stringValue) else {
             throw DeckToolError("대상 프로필 이름 또는 ID(profileNameOrId)가 필요합니다.")
         }
         return q
     }
 
-    private func nonEmpty(_ value: String?) -> String? {
+    func nonEmpty(_ value: String?) -> String? {
         guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
         return v
     }
 
-    private func normalizedBundleIds(_ value: JSONValue?) -> [String] {
+    func normalizedBundleIds(_ value: JSONValue?) -> [String] {
         var seen = Set<String>()
         return (value?.arrayValue ?? []).compactMap { nonEmpty($0.stringValue) }.filter { seen.insert($0).inserted }
     }
 
     /// 다른 앱별(기본이 아닌) 프로필에 이미 연결된 앱이면 거절합니다.
-    private func checkBundleConflicts(_ bundleIds: [String], excluding profileId: UUID?, in config: DeckConfig) throws {
+    func checkBundleConflicts(_ bundleIds: [String], excluding profileId: UUID?, in config: DeckConfig) throws {
         for id in bundleIds {
             if let other = config.profiles.first(where: {
                 $0.id != profileId && $0.id != config.defaultProfileId && $0.bundleIds.contains(id)
@@ -1119,7 +1190,7 @@ extension DeckToolService {
         }
     }
 
-    private func serializeProfile(_ profile: Profile, in config: DeckConfig) -> JSONValue {
+    func serializeProfile(_ profile: Profile, in config: DeckConfig) -> JSONValue {
         .object([
             "id": .string(profile.id.uuidString),
             "name": .string(profile.name),
@@ -1139,15 +1210,22 @@ extension DeckToolService {
     // MARK: 앱별 기본 버튼 묶음
 
     public func listAppPresets(bundleId: String?) throws -> JSONValue {
+        let userPresets = agentSettings.load().userPresets
         if let bundleId = nonEmpty(bundleId) {
-            guard let items = AppButtonCatalog.buttons(for: bundleId) else {
+            let user = userPresets.first { $0.bundleId == bundleId }
+            guard let items = AppButtonCatalog.buttons(for: bundleId) ?? user?.items else {
                 throw DeckToolError("이 앱의 기본 버튼 묶음이 없습니다: \(bundleId)")
             }
-            return .object([
+            var result: [String: JSONValue] = [
                 "bundleId": .string(bundleId),
                 "buttonCount": .int(items.count),
-                "buttons": .array(items.enumerated().map { serializeItem($1, slot: $0) })
-            ])
+                "buttons": .array(items.enumerated().map { serializeItem($1, slot: $0) }),
+                "source": .string(AppButtonCatalog.buttons(for: bundleId) != nil ? "builtin" : "user")
+            ]
+            if let user, AppButtonCatalog.buttons(for: bundleId) != nil {
+                result["userPreset"] = serializePreset(user, full: true)
+            }
+            return .object(result)
         }
         let presets: [JSONValue] = AppButtonCatalog.bundleIds.sorted().map { id in
             let items = AppButtonCatalog.buttons(for: id) ?? []
@@ -1158,16 +1236,17 @@ extension DeckToolService {
             }
             return .object(["bundleId": .string(id), "buttonCount": .int(titles.count), "titles": .array(titles)])
         }
-        return .object(["presets": .array(presets)])
+        return .object([
+            "presets": .array(presets),
+            "userPresets": .array(userPresets.map { serializePreset($0, full: false) })
+        ])
     }
 
     public func importAppPreset(args: [String: JSONValue]) throws -> JSONValue {
         guard let bundleId = nonEmpty(args["bundleId"]?.stringValue) else {
             throw DeckToolError("앱 bundleId가 필요합니다.")
         }
-        guard AppButtonCatalog.buttons(for: bundleId) != nil else {
-            throw DeckToolError("이 앱의 기본 버튼 묶음이 없습니다: \(bundleId)")
-        }
+        let preset = try presetItems(bundleId: bundleId, source: nonEmpty(args["source"]?.stringValue))
         let replace = args["replace"]?.boolValue ?? false
         let profileQuery = nonEmpty(args["profileNameOrId"]?.stringValue)
         let explicitName = nonEmpty(args["name"]?.stringValue)
@@ -1181,7 +1260,7 @@ extension DeckToolService {
         let version = try mutateConfig { config in
             created = false
             addedTitles = []
-            let items = (AppButtonCatalog.buttons(for: bundleId) ?? []).map(freshCopy)
+            let items = preset.items.map(freshCopy)
             let profile: Profile
             if let profileQuery {
                 profile = try findProfile(in: config, query: profileQuery)
@@ -1221,6 +1300,7 @@ extension DeckToolService {
             "configVersion": .int(version),
             "createdProfile": .bool(created),
             "replaced": .bool(replace),
+            "presetSource": .string(preset.source),
             "page": .string(pageName),
             "addedCount": .int(addedTitles.count),
             "addedTitles": .array(addedTitles.map(JSONValue.string)),
@@ -1229,7 +1309,7 @@ extension DeckToolService {
     }
 
     /// 새 UUID로 항목을 복사합니다(폴더 안 항목 포함).
-    private func freshCopy(_ item: DeckItem) -> DeckItem {
+    func freshCopy(_ item: DeckItem) -> DeckItem {
         switch item {
         case .button(var b):
             b.id = UUID()
@@ -1246,131 +1326,147 @@ extension DeckToolService {
     // MARK: 버튼 이동
 
     public func moveButton(args: [String: JSONValue]) throws -> JSONValue {
-        guard let query = nonEmpty(args["buttonIdOrTitle"]?.stringValue) else {
-            throw DeckToolError("옮길 버튼의 ID 또는 이름(buttonIdOrTitle)이 필요합니다.")
-        }
-        let toSlot = args["toSlot"]?.intValue
-        if let toSlot, toSlot < 0 { throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.") }
-        var fromDesc = ""
-        var toDesc = ""
-        var finalSlot = 0
-        var moved: DeckButton?
-
+        var result = MoveResult()
         let version = try mutateConfig { config in
-            let match = try locateButton(in: config, query: query,
-                                         pageQuery: args["pageNameOrId"]?.stringValue,
-                                         pinnedOnly: args["pinned"]?.boolValue,
-                                         profileQuery: args["profileNameOrId"]?.stringValue)
-            moved = match.button
-
-            enum Destination: Equatable { case pinned, container(ItemContainer) }
-            let destination: Destination
-            var destName = "고정 버튼"
-            let hasContainerTarget = [args["toProfileNameOrId"], args["toPageNameOrId"], args["toFolderNameOrId"]]
-                .contains { nonEmpty($0?.stringValue) != nil }
-            if args["toPinned"]?.boolValue == true {
-                destination = .pinned
-            } else if hasContainerTarget {
-                var sourceContainer: ItemContainer?
-                if case .container(let c, _) = match.location { sourceContainer = c }
-                let profile: Profile
-                if let q = nonEmpty(args["toProfileNameOrId"]?.stringValue) {
-                    profile = try findProfile(in: config, query: q)
-                } else if let sc = sourceContainer, let p = config.profiles.first(where: { $0.id == sc.profileId }) {
-                    profile = p
-                } else {
-                    profile = try findProfile(in: config, query: nil)
-                }
-                let page: Page
-                if let q = nonEmpty(args["toPageNameOrId"]?.stringValue) {
-                    guard let found = findPage(in: profile, query: q) else {
-                        throw DeckToolError("옮길 페이지를 찾지 못했습니다: \(q)")
-                    }
-                    page = found
-                } else if let sc = sourceContainer, sc.profileId == profile.id, let p = config.page(profile.id, sc.pageId) {
-                    page = p
-                } else {
-                    guard let first = profile.pages.first else {
-                        throw DeckToolError("'\(profile.name)' 프로필에 페이지가 없습니다.")
-                    }
-                    page = first
-                }
-                var container = ItemContainer(profileId: profile.id, pageId: page.id)
-                destName = page.name
-                if let q = nonEmpty(args["toFolderNameOrId"]?.stringValue) {
-                    guard let folder = findFolder(in: page, query: q) else {
-                        throw DeckToolError("옮길 폴더를 찾지 못했습니다: \(q)")
-                    }
-                    container.folderId = folder.id
-                    destName = "\(page.name) > \(folder.title)"
-                }
-                destination = .container(container)
-            } else {
-                switch match.location {
-                case .pinned: destination = .pinned
-                case .container(let c, let name): destination = .container(c); destName = name
-                }
-            }
-
-            switch match.location {
-            case .pinned: fromDesc = "고정 버튼"
-            case .container(_, let name): fromDesc = name
-            }
-            toDesc = destName
-
-            let source: Destination = {
-                switch match.location {
-                case .pinned: return .pinned
-                case .container(let c, _): return .container(c)
-                }
-            }()
-
-            if source == destination {
-                guard let toSlot else {
-                    throw DeckToolError("같은 위치 안에서 순서를 바꾸려면 toSlot이 필요합니다.")
-                }
-                switch match.location {
-                case .pinned(let idx):
-                    config.pinned.remove(at: idx)
-                    let clamped = min(toSlot, config.pinned.count)
-                    config.pinned.insert(match.button, at: clamped)
-                    finalSlot = clamped
-                case .container(let c, _):
-                    config.moveItem(id: match.button.id, toSlot: toSlot, in: c)
-                    finalSlot = config.items(in: c)?.firstIndex { $0.id == match.button.id } ?? toSlot
-                }
-                return
-            }
-
-            if case .pinned = destination, config.pinned.count >= DeckConfig.maxPinned {
-                throw DeckToolError("고정 버튼은 최대 \(DeckConfig.maxPinned)개까지 둘 수 있습니다.")
-            }
-            switch match.location {
-            case .pinned(let idx): config.pinned.remove(at: idx)
-            case .container(let c, _): config.removeItem(id: match.button.id, in: c)
-            }
-            switch destination {
-            case .pinned:
-                let index = min(toSlot ?? config.pinned.count, config.pinned.count)
-                config.pinned.insert(match.button, at: index)
-                finalSlot = index
-            case .container(let c):
-                let slot = toSlot ?? (config.items(in: c)?.count ?? 0)
-                guard config.place(.button(match.button), atSlot: slot, in: c) else {
-                    throw DeckToolError("버튼을 옮길 수 없습니다.")
-                }
-                finalSlot = config.items(in: c)?.firstIndex { $0.id == match.button.id } ?? slot
-            }
+            result = try applyMove(args, profileQuery: args["profileNameOrId"]?.stringValue, copy: false, in: &config)
         }
 
         return .object([
             "ok": .bool(true),
             "configVersion": .int(version),
-            "from": .string(fromDesc),
-            "to": .string(toDesc),
-            "slot": .int(finalSlot),
-            "button": moved.map { serializeButton($0, slot: finalSlot) } ?? .null
+            "from": .string(result.from),
+            "to": .string(result.to),
+            "slot": .int(result.slot),
+            "button": result.button.map { serializeButton($0, slot: result.slot) } ?? .null
         ])
+    }
+
+    struct MoveResult {
+        var from = ""
+        var to = ""
+        var slot = 0
+        var button: DeckButton?
+    }
+
+    /// 버튼 이동(copy가 true이면 새 ID로 복사)을 설정에 적용합니다(저장하지 않음).
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
+    func applyMove(_ args: [String: JSONValue], profileQuery: String?, copy: Bool, in config: inout DeckConfig) throws -> MoveResult {
+        guard let query = nonEmpty(args["buttonIdOrTitle"]?.stringValue) else {
+            throw DeckToolError("\(copy ? "복사할" : "옮길") 버튼의 ID 또는 이름(buttonIdOrTitle)이 필요합니다.")
+        }
+        let toSlot = args["toSlot"]?.intValue
+        if let toSlot, toSlot < 0 { throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.") }
+        var out = MoveResult()
+        let match = try locateButton(in: config, query: query,
+                                     pageQuery: args["pageNameOrId"]?.stringValue,
+                                     pinnedOnly: args["pinned"]?.boolValue,
+                                     profileQuery: profileQuery)
+        var moving = match.button
+        if copy { moving.id = UUID() }
+        out.button = moving
+
+        enum Destination: Equatable { case pinned, container(ItemContainer) }
+        let destination: Destination
+        var destName = "고정 버튼"
+        let hasContainerTarget = [args["toProfileNameOrId"], args["toPageNameOrId"], args["toFolderNameOrId"]]
+            .contains { nonEmpty($0?.stringValue) != nil }
+        if args["toPinned"]?.boolValue == true {
+            destination = .pinned
+        } else if hasContainerTarget {
+            var sourceContainer: ItemContainer?
+            if case .container(let c, _) = match.location { sourceContainer = c }
+            let profile: Profile
+            if let q = nonEmpty(args["toProfileNameOrId"]?.stringValue) {
+                profile = try findProfile(in: config, query: q)
+            } else if let sc = sourceContainer, let p = config.profiles.first(where: { $0.id == sc.profileId }) {
+                profile = p
+            } else {
+                profile = try findProfile(in: config, query: nil)
+            }
+            let page: Page
+            if let q = nonEmpty(args["toPageNameOrId"]?.stringValue) {
+                guard let found = findPage(in: profile, query: q) else {
+                    throw DeckToolError("대상 페이지를 찾지 못했습니다: \(q)")
+                }
+                page = found
+            } else if let sc = sourceContainer, sc.profileId == profile.id, let p = config.page(profile.id, sc.pageId) {
+                page = p
+            } else {
+                guard let first = profile.pages.first else {
+                    throw DeckToolError("'\(profile.name)' 프로필에 페이지가 없습니다.")
+                }
+                page = first
+            }
+            var container = ItemContainer(profileId: profile.id, pageId: page.id)
+            destName = page.name
+            if let q = nonEmpty(args["toFolderNameOrId"]?.stringValue) {
+                guard let folder = findFolder(in: page, query: q) else {
+                    throw DeckToolError("대상 폴더를 찾지 못했습니다: \(q)")
+                }
+                container.folderId = folder.id
+                destName = "\(page.name) > \(folder.title)"
+            }
+            destination = .container(container)
+        } else {
+            switch match.location {
+            case .pinned: destination = .pinned
+            case .container(let c, let name): destination = .container(c); destName = name
+            }
+        }
+
+        switch match.location {
+        case .pinned: out.from = "고정 버튼"
+        case .container(_, let name): out.from = name
+        }
+        out.to = destName
+
+        let source: Destination = {
+            switch match.location {
+            case .pinned: return .pinned
+            case .container(let c, _): return .container(c)
+            }
+        }()
+
+        if source == destination, !copy {
+            guard let toSlot else {
+                throw DeckToolError("같은 위치 안에서 순서를 바꾸려면 toSlot이 필요합니다.")
+            }
+            switch match.location {
+            case .pinned(let idx):
+                config.pinned.remove(at: idx)
+                let clamped = min(toSlot, config.pinned.count)
+                config.pinned.insert(match.button, at: clamped)
+                out.slot = clamped
+            case .container(let c, _):
+                config.moveItem(id: match.button.id, toSlot: toSlot, in: c)
+                out.slot = config.items(in: c)?.firstIndex { $0.id == match.button.id } ?? toSlot
+            }
+            return out
+        }
+
+        if case .pinned = destination, config.pinned.count >= DeckConfig.maxPinned {
+            throw DeckToolError("고정 버튼은 최대 \(DeckConfig.maxPinned)개까지 둘 수 있습니다.")
+        }
+        if !copy {
+            switch match.location {
+            case .pinned(let idx): config.pinned.remove(at: idx)
+            case .container(let c, _): config.removeItem(id: match.button.id, in: c)
+            }
+        }
+        switch destination {
+        case .pinned:
+            let index = min(toSlot ?? config.pinned.count, config.pinned.count)
+            config.pinned.insert(moving, at: index)
+            out.slot = index
+        case .container(let c):
+            let items = config.items(in: c) ?? []
+            let slot = toSlot ?? (copy ? DeckEditing.trimmingTrailingSpacers(items).count : items.count)
+            guard config.place(.button(moving), atSlot: slot, in: c) else {
+                throw DeckToolError("버튼을 \(copy ? "복사할" : "옮길") 수 없습니다.")
+            }
+            out.slot = config.items(in: c)?.firstIndex { $0.id == moving.id } ?? slot
+        }
+        return out
     }
 
     // MARK: 폴더 관리
@@ -1483,7 +1579,7 @@ extension DeckToolService {
         ])
     }
 
-    private func locateFolder(in config: DeckConfig, profileQuery: String?, pageQuery: String?,
+    func locateFolder(in config: DeckConfig, profileQuery: String?, pageQuery: String?,
                               args: [String: JSONValue]) throws -> (Profile, Page, Folder) {
         guard let folderQuery = nonEmpty(args["folderNameOrId"]?.stringValue) else {
             throw DeckToolError("대상 폴더 이름 또는 ID(folderNameOrId)가 필요합니다.")
@@ -1508,7 +1604,7 @@ extension DeckToolService {
         return (profile, first.0, first.1)
     }
 
-    private func serializeFolder(_ f: Folder, slot: Int, pageName: String) -> JSONValue {
+    func serializeFolder(_ f: Folder, slot: Int, pageName: String) -> JSONValue {
         .object([
             "kind": .string("folder"),
             "id": .string(f.id.uuidString),

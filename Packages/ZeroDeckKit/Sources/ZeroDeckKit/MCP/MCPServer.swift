@@ -31,7 +31,7 @@ public final class MCPServerHandler: Sendable {
                 "protocolVersion": .string(negotiated),
                 "capabilities": .object(["tools": .object([:])]),
                 "serverInfo": .object(["name": .string("zerodeck"), "version": .string(Self.serverVersion)]),
-                "instructions": .string("zerodeck 맥 에이전트 설정(프로필, 앱별 버튼, 버튼, 아이콘, 폴더, 페이지, 고정 버튼, 맥 상태 표시줄 항목, 시스템 주의 단계의 원인 앱 표시)을 조회하고 추가·수정·삭제합니다.")
+                "instructions": .string("zerodeck 맥 에이전트 설정(프로필, 앱별 버튼, 버튼, 아이콘, 폴더, 페이지, 고정 버튼, 맥 상태 표시줄 항목, 시스템 주의 단계의 원인 앱 표시)을 조회하고 추가·수정·삭제합니다. 맥에서 동작을 바로 실행하거나 검사하고, 맥 정보(앱, Dock, 실행 중인 앱, 단축어, 메뉴 단축키, 맥 상태)를 조회하며, 이용 기록 개인화, 설정 백업·복원·되돌리기, 일괄 편집, 연결 진단도 합니다. 처음이면 zerodeck_help로 할 수 있는 일을 확인하세요.")
             ])
             return encodeResult(id: id, result: result)
 
@@ -94,14 +94,39 @@ public final class MCPServerHandler: Sendable {
                 output = service.describeActions()
             case "zerodeck_export_config":
                 output = try service.exportConfig()
+            case "zerodeck_action":
+                output = try await service.action(args: arguments)
+            case "zerodeck_mac_info":
+                output = try await service.macInfo(args: arguments)
+            case "zerodeck_manage_usage":
+                output = try service.manageUsage(args: arguments)
+            case "zerodeck_manage_config":
+                output = try service.manageConfig(args: arguments)
+            case "zerodeck_bulk_edit":
+                output = try service.bulkEdit(args: arguments)
+            case "zerodeck_agent":
+                output = try await service.agent(args: arguments)
+            case "zerodeck_manage_user_presets":
+                output = try service.manageUserPresets(args: arguments)
+            case "zerodeck_help":
+                output = MCPHelp.render(topic: arguments["topic"]?.stringValue)
             default:
-                return toolResponse(text: "알 수 없는 도구입니다: \(name)", isError: true)
+                return toolResponse(text: "알 수 없는 도구입니다: \(name). zerodeck_help로 도구 목록을 확인해 주세요.", isError: true)
             }
             let json = String(decoding: try output.encodeData(), as: UTF8.self)
+            Self.record(name, arguments, ok: true)
             return toolResponse(text: json, isError: false)
         } catch {
+            Self.record(name, arguments, ok: false, error.localizedDescription)
             return toolResponse(text: error.localizedDescription, isError: true)
         }
+    }
+
+    /// 도구 호출 기록(진단용, 메모리에만 남김)
+    private static func record(_ name: String, _ args: [String: JSONValue], ok: Bool, _ message: String? = nil) {
+        let op = args["operation"]?.stringValue.map { "(\($0))" } ?? ""
+        let tail = message.map { ": " + String($0.prefix(160)) } ?? ""
+        AgentLog.shared.log("MCP \(name)\(op) \(ok ? "성공" : "실패")\(tail)", alsoNSLog: false)
     }
 
     public func toolResponse(text: String, isError: Bool) -> JSONValue {
@@ -217,13 +242,16 @@ public enum MCPToolCatalog {
         ),
         tool(
             name: "zerodeck_manage_page",
-            description: "페이지를 추가하거나 이름을 바꾸거나 삭제하거나 순서를 바꿉니다.",
+            description: "페이지를 추가하거나 이름을 바꾸거나 삭제하거나 순서를 바꿉니다. 페이지를 통째로 복제(duplicate)하거나 한 페이지의 버튼을 다른 페이지로 모두 복사(copy_items)할 수도 있습니다.",
             properties: [
-                "operation": prop("string", "수행할 작업: add, rename, delete, move."),
+                "operation": prop("string", "수행할 작업: add, rename, delete, move, duplicate(페이지 복제, 버튼은 새 ID), copy_items(pageNameOrId의 항목을 toPageNameOrId 끝에 복사)."),
+                "toProfileNameOrId": prop("string", "duplicate, copy_items 대상 프로필(생략하면 같은 프로필)."),
+                "toPageNameOrId": prop("string", "copy_items 대상 페이지."),
+                "replace": prop("boolean", "copy_items 시 대상 페이지의 기존 항목을 지우고 넣을지(기본값 false, 끝에 추가)."),
                 "profileNameOrId": prop("string", "대상 프로필 이름, UUID 또는 연결된 앱 bundleId. 생략하면 기본 프로필입니다."),
                 "pageNameOrId": prop("string", "rename, delete, move 대상 페이지 이름 또는 UUID."),
-                "position": prop("integer", "move 시 옮길 위치(0부터 시작)."),
-                "name": prop("string", "새 페이지 이름(add, rename 시 필수)."),
+                "position": prop("integer", "move 시 옮길 위치, duplicate 시 넣을 위치(0부터 시작, 생략하면 원본 바로 뒤)."),
+                "name": prop("string", "새 페이지 이름(add, rename 시 필수, duplicate 시 생략하면 '원본 이름 사본')."),
                 "symbol": prop("string", "페이지 SF Symbols 아이콘 이름(선택).")
             ],
             required: ["operation"]
@@ -248,7 +276,9 @@ public enum MCPToolCatalog {
             name: "zerodeck_manage_culprit_apps",
             description: "맥이 주의 단계(CPU, 부하, 메모리)일 때 원인을 찾아 아이패드 \"현재 앱\" 탭의 자주 쓰는 앱 맨 앞에 빨간 테두리로 보여 주는 기능을 설정하거나 지금 원인을 조회합니다. 사용량은 프로세스 단위로 본 뒤 소속 앱으로 묶습니다. 앱 밖 프로그램(node, python 등)은 부모 프로세스를 따라 그 프로그램을 띄운 앱(터미널, 편집기 등)에 넣고 프로그램 이름을 함께 보여 주며, 부모 앱이 없으면 프로그램 자체를 원인으로 보여 줍니다(누르면 활동 상태 보기). CPU와 부하는 CPU를 가장 많이 쓰는 묶음, 메모리는 메모리를 가장 많이 쓰는 묶음을 원인으로 보고, 1위가 전체 사용량의 최소 비율에 못 미치면 원인 없음으로 봅니다. 설정은 맥 에이전트 설정 파일에 저장되고 바로 적용됩니다.",
             properties: [
-                "operation": prop("string", "수행할 작업: get(설정 조회), set(설정 변경), reset(기본값으로), current(지금 원인, 항목별 후보, 묶음 단위 상위, 프로세스 단위 상위(이름, pid, 소속 앱, CPU%, 메모리) 조회)."),
+                "operation": prop("string", "수행할 작업: get(설정 조회), set(설정 변경), reset(기본값으로), current(지금 원인, 항목별 후보, 묶음 단위 상위, 프로세스 단위 상위(이름, pid, 소속 앱, CPU%, 메모리) 조회), list_exclusions(제외 목록 조회), add_exclusions, remove_exclusions(제외할 프로그램 이름이나 앱 넣고 빼기), reset_exclusions(기본 제외 목록으로)."),
+                "programs": stringArray("add_exclusions, remove_exclusions 시 프로그램(실행 파일) 이름 목록. 예: [\"node\", \"mds_stores\"]. 기본 목록(kernel_task, WindowServer 등)도 뺄 수 있습니다."),
+                "bundleIds": stringArray("add_exclusions, remove_exclusions 시 원인으로 보지 않을 앱 bundleId 목록."),
                 "enabled": prop("boolean", "set 시 기능 켜기(true) 또는 끄기(false)."),
                 "kinds": stringArray("set 시 대상 항목 목록(cpu, load, memory 또는 한국어 이름). 예: [\"cpu\", \"memory\"]"),
                 "cpuPercent": prop("number", "set 시 CPU 주의 기준(사용률 %, 1~100). 기본값 85."),
@@ -276,7 +306,7 @@ public enum MCPToolCatalog {
         ),
         tool(
             name: "zerodeck_list_app_presets",
-            description: "앱에 내장된 앱별 기본 버튼 묶음을 조회합니다. bundleId를 생략하면 묶음이 있는 앱 목록과 버튼 이름을, 지정하면 그 묶음의 버튼(이름, 아이콘, 동작)을 반환합니다.",
+            description: "앱에 내장된 앱별 기본 버튼 묶음과 사용자가 만든 앱 묶음(userPresets)을 조회합니다. bundleId를 생략하면 묶음이 있는 앱 목록과 버튼 이름을, 지정하면 그 묶음의 버튼(이름, 아이콘, 동작)을 반환합니다.",
             properties: [
                 "bundleId": prop("string", "조회할 앱 bundleId(선택).")
             ],
@@ -289,7 +319,8 @@ public enum MCPToolCatalog {
                 "bundleId": prop("string", "기본 묶음을 가져올 앱 bundleId."),
                 "profileNameOrId": prop("string", "복사할 대상 프로필 이름, UUID 또는 연결 앱 bundleId(선택)."),
                 "name": prop("string", "새 프로필을 만들 때 쓸 이름(선택). 생략하면 앱 이름을 씁니다."),
-                "replace": prop("boolean", "true이면 첫 페이지의 기존 항목을 지우고 넣습니다. 기본값은 끝에 추가입니다.")
+                "replace": prop("boolean", "true이면 첫 페이지의 기존 항목을 지우고 넣습니다. 기본값은 끝에 추가입니다."),
+                "source": prop("string", "가져올 묶음: user(사용자 묶음), builtin(내장 기본 묶음), auto(기본값, 사용자 묶음이 있으면 그것).")
             ],
             required: ["bundleId"]
         ),
@@ -350,17 +381,17 @@ public enum MCPToolCatalog {
             properties: [:],
             required: []
         )
-    ]
+    ] + extendedDefinitions
 
-    private static func prop(_ type: String, _ description: String) -> JSONValue {
+    static func prop(_ type: String, _ description: String) -> JSONValue {
         .object(["type": .string(type), "description": .string(description)])
     }
 
-    private static func stringArray(_ description: String) -> JSONValue {
+    static func stringArray(_ description: String) -> JSONValue {
         .object(["type": .string("array"), "description": .string(description), "items": .object(["type": .string("string")])])
     }
 
-    private static func tool(name: String, description: String,
+    static func tool(name: String, description: String,
                              properties: [String: JSONValue], required: [String]) -> JSONValue {
         .object([
             "name": .string(name),

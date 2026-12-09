@@ -279,6 +279,10 @@ public enum MCPStdioBridge {
         if method != "tools/call" {
             return await fallbackHandler.handle(line)
         }
+        // 도구 안내는 에이전트 없이도 답합니다.
+        if obj["params"]?.objectValue?["name"]?.stringValue == "zerodeck_help" {
+            return await fallbackHandler.handle(line)
+        }
         guard let id = obj["id"] else { return nil }
         guard let infoData = try? Data(contentsOf: infoFileURL),
               let info = try? JSONDecoder().decode(LocalAPIInfo.self, from: infoData),
@@ -291,7 +295,8 @@ public enum MCPStdioBridge {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(info.token)", forHTTPHeaderField: "Authorization")
         request.httpBody = line
-        request.timeoutInterval = 15
+        // 셸 동작(최대 120초)이나 단축어 실행을 기다릴 수 있게 넉넉히 둡니다.
+        request.timeoutInterval = 150
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)

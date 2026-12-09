@@ -93,7 +93,8 @@ public final class BundleAppResolver: AppBundleResolving, @unchecked Sendable {
 public final class CulpritMonitor: @unchecked Sendable {
     private let reader: ProcessReading
     private let resolver: AppBundleResolving
-    private let excluded: Set<String>
+    private var excluded: Set<String>
+    private var ignoredPrograms: Set<String> = CulpritFinder.ignoredSystemPrograms
     private let statsProvider: () -> SystemStatsPayload
     private let lock = NSLock()
     private var tracker = CulpritTracker()
@@ -137,6 +138,18 @@ public final class CulpritMonitor: @unchecked Sendable {
 
     public var current: [CulpritApp] { lock.withLock { tracker.culprits } }
 
+    /// 원인으로 보지 않을 앱(번들 ID)과 프로그램(실행 파일 이름)을 바꿉니다. 다음 측정부터 적용됩니다.
+    public func setExclusions(apps: Set<String>, programs: Set<String>) {
+        lock.withLock {
+            excluded = apps
+            ignoredPrograms = programs
+        }
+    }
+
+    public var exclusions: (apps: Set<String>, programs: Set<String>) {
+        lock.withLock { (excluded, ignoredPrograms) }
+    }
+
     /// 한 번 측정합니다. 표시할 원인이 바뀌었으면 true
     @discardableResult
     public func tick(now: Date = Date(), config: CulpritAppsConfig) -> Bool {
@@ -176,8 +189,10 @@ public final class CulpritMonitor: @unchecked Sendable {
         if let cpuBefore, let cpuAfter = SystemStatsSampler.readCPU() {
             host = SystemStatsSampler.cpuPercent(previous: cpuBefore, current: cpuAfter) * Double(ProcessInfo.processInfo.activeProcessorCount)
         }
+        let (excludedNow, ignoredNow) = lock.withLock { (excluded, ignoredPrograms) }
         let analysis = CulpritFinder.analyze(previous: Dictionary(first.map { ($0.pid, $0.cpuTimeNs) }, uniquingKeysWith: { a, _ in a }),
-                                             current: second, elapsed: elapsed, excluded: excluded,
+                                             current: second, elapsed: elapsed, excluded: excludedNow,
+                                             ignoredPrograms: ignoredNow,
                                              resolve: resolver.identity(forAppPath:))
         return (analysis, host, (readCost * 100).rounded() / 100)
     }
@@ -213,7 +228,8 @@ public final class CulpritMonitor: @unchecked Sendable {
         defer { lastProcesses = (cpu, now) }
         guard let last = lastProcesses else { return nil }
         let analysis = CulpritFinder.analyze(previous: last.cpu, current: samples, elapsed: now.timeIntervalSince(last.time),
-                                             excluded: excluded, resolve: resolver.identity(forAppPath:))
+                                             excluded: excluded, ignoredPrograms: ignoredPrograms,
+                                             resolve: resolver.identity(forAppPath:))
         lastAnalysis = analysis
         lastSampled = now
         return analysis
