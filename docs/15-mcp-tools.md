@@ -19,6 +19,7 @@
 | `zerodeck_help` | 도구와 예시 요청, 아이패드 기기에만 저장되는 설정 안내 | `topic`(선택) |
 | `zerodeck_get_overview` | 프로필, 페이지, 고정 버튼, 맥 상태 항목, 색상 한눈에 보기 | |
 | `zerodeck_list_buttons` | 페이지나 고정 줄의 버튼 목록 | |
+| `zerodeck_list_apps_and_shortcuts` | 맥에 설치된 앱과 단축어 목록(버튼 만들 때 이름 확인용) | |
 | `zerodeck_add_button`, `zerodeck_add_buttons` | 버튼 하나 또는 여러 개 추가 | |
 | `zerodeck_update_button`, `zerodeck_delete_button`, `zerodeck_move_button` | 버튼 수정, 삭제, 이동 | |
 | `zerodeck_bulk_edit` | 여러 버튼을 한 번에 추가, 수정, 삭제, 이동, 복사(한 번 저장, 실패하면 아무것도 안 바꿈) | `add`, `update`, `delete`, `move`, `copy` |
@@ -168,7 +169,7 @@
 
 예시 요청
 - "지금 Xcode 프로필 버튼을 내 묶음으로 저장해 줘"
-- "Chrome 기본 묶음을 복사해서 내 묶음으로 만들고 적용해 줘"
+- "Finder 기본 묶음을 복사해서 내 묶음으로 만들고 적용해 줘"
 
 ### zerodeck_agent: 연결과 진단
 
