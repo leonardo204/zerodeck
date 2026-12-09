@@ -1,6 +1,6 @@
 # zerodeck 1.0.16 App Store 제출 문서(1.0.12 심사 취소 후 교체)
 
-- 상태: 초안. 1.0.12(21)는 App Store Connect에서 WAITING_FOR_REVIEW(2026-12-09 API 조회). App Store Connect 입력 전입니다.
+- 상태: 심사 대기(WAITING_FOR_REVIEW). 2026-12-09 18:06(한국 시간) 제출, 빌드 25 연결 확인
 - 대상: 아이패드 앱 zerodeck(Apple ID 6843932557, 번들 ID com.zerolive.zerodeck)
 - 빌드 후보: 1.0.16(25). TestFlight 내부 테스트 VALID, 사용자가 실기기에서 설치와 설정 공유를 확인함
 - 직전 출시 버전: 1.0.11(18). 1.0.12는 출시되지 않으므로 달라진 사항은 1.0.11 이후 통합본입니다.
@@ -122,4 +122,6 @@ Contact: zerolive7@gmail.com
 ```
 
 ## 6. 제출과 심사 기록
-- 아직 없습니다.
+- 2026-12-09 13:31(한국 시간): 1.0.12(21) 제출 취소(reviewSubmission afdd8068, CANCELING 후 COMPLETE). 심사 시작 전이었음
+- 같은 버전 기록의 versionString을 1.0.16으로 바꾸고 빌드 25 연결, whatsNew와 notes 교체(입력 @naby, 원문과 글자 단위 일치 확인)
+- 2026-12-09 18:06(한국 시간): 사용자가 제출. reviewSubmission 03ea279c WAITING_FOR_REVIEW, 버전 1.0.16, 빌드 25, 출시 방식 MANUAL(API 조회로 확인)
