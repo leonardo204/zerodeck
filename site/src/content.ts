@@ -57,8 +57,8 @@ export const COMPARE: { tag: string; title: string; body: string; list: string[]
 ];
 
 export const FEAT_SUB = "버튼 편집은 아이패드에서 하고, 설정은 맥에 보관합니다. 아이패드가 여러 대여도 같은 설정을 씁니다.";
-/** 아이패드 앱 다음 버전(App Store 심사 중)에서만 되는 기능 표시. 출시되면 문구를 지우고 본문에 합칩니다. */
-export const NEXT_IPAD = "아이패드 앱 1.0.16부터(App Store 심사 중)";
+/** 아이패드 앱 다음 버전에서만 되는 기능 표시. 출시되면 문구를 지우고 본문에 합칩니다. */
+export const NEXT_IPAD = "아이패드 앱 1.0.16부터";
 export const FEATURES: { ic: string; title: string; body: string; next?: string }[] = [
 	{
 		ic: "swap",
@@ -191,7 +191,7 @@ export const CLAUDE_CASES: { title: string; prompt: string; does: string[] }[] =
 	{
 		title: "아이패드 화면 설정 바꾸기",
 		prompt: "아이패드 테마를 청록으로 바꾸고 버튼을 조금 작게 해 줘. CPU 경고 기준은 80%로.",
-		does: ["테마, 버튼 크기, 맥 상태 경고 기준을 한 번에 변경", "연결된 아이패드 모두에 바로 적용", "아이패드 앱 1.0.16(App Store 심사 중)부터 적용"],
+		does: ["테마, 버튼 크기, 맥 상태 경고 기준을 한 번에 변경", "연결된 아이패드 모두에 바로 적용", "아이패드 앱 1.0.16부터 적용"],
 	},
 ];
 export const CLAUDE_NOTE =
@@ -341,7 +341,7 @@ export const FAQS: { q: string; a: string }[] = [
 	},
 	{
 		q: "자주 쓰는 앱 맨 앞에 빨간 테두리 버튼이 생깁니다.",
-		a: "맥의 CPU, 부하, 메모리가 주의 단계일 때 원인으로 보이는 앱입니다. 버튼을 길게 누르면 원인 설명이 나오고, 주의 단계가 풀리면 원래 순서로 돌아갑니다. 앱이 아닌 프로그램이 원인이면 터미널 모양 버튼으로 보이고, 누르면 맥의 활동 상태 보기가 열립니다. 아이패드 앱 1.0.16(App Store 심사 중)부터 보입니다. 표시를 끄거나 기준을 바꾸려면 Claude Code에 부탁합니다.",
+		a: "맥의 CPU, 부하, 메모리가 주의 단계일 때 원인으로 보이는 앱입니다. 버튼을 길게 누르면 원인 설명이 나오고, 주의 단계가 풀리면 원래 순서로 돌아갑니다. 앱이 아닌 프로그램이 원인이면 터미널 모양 버튼으로 보이고, 누르면 맥의 활동 상태 보기가 열립니다. 아이패드 앱 1.0.16부터 보입니다. 표시를 끄거나 기준을 바꾸려면 Claude Code에 부탁합니다.",
 	},
 ];
 

@@ -81,7 +81,7 @@ function llms(): string {
 - App Store: ${APP_STORE_URL || "출시 준비 중"}
 - Source code: ${REPO_URL}
 - Contact: ${CONTACT_EMAIL}
-- iPad app version (App Store): ${APP_VERSION} (1.0.16은 App Store 심사 중)
+- iPad app version (App Store): ${APP_VERSION}
 - Mac agent version: ${AGENT_VERSION}
 - MCP tools guide: ${REPO_URL}/blob/main/docs/15-mcp-tools.md
 - Requirements: iPadOS 18 이상, macOS 15 이상
@@ -91,8 +91,8 @@ function llms(): string {
 - 대상 앱 단축키: 지정한 앱을 앞으로 불러온 뒤 키를 보내고, 앞으로 오지 않으면 보내지 않음
 - 현재 앱 탭: 맥에서 앞에 있는 앱의 이름과 아이콘, 그 앱에 맞춘 단축키, 자주 쓰는 앱 바로가기
 - 기본 페이지: 시스템, 미디어, 앱(맥 Dock 연동), AI, 회의, 매크로, 화면 아래 고정 버튼 막대(최대 8개)
-- 맥 앱별 기본 버튼 묶음 15개 앱(Finder, 캘린더, 메모, 미리보기, 음악, iTerm, Claude, Gemini, cmux, CotEditor, UltraEdit, MarkdownEditor, Rex, Aside, Naby)과 공통 창 제어 버튼, 한 화면 표시: 아이패드 앱 1.0.16부터(심사 중)
-- 맥이 CPU, 부하, 메모리 주의 단계일 때 원인 앱을 자주 쓰는 앱 맨 앞에 빨간 테두리로 표시(터미널에서 띄운 node, python 같은 프로그램은 실행한 앱에 묶어 표시): 아이패드 앱 1.0.16부터(심사 중), 설정은 MCP
+- 맥 앱별 기본 버튼 묶음 15개 앱(Finder, 캘린더, 메모, 미리보기, 음악, iTerm, Claude, Gemini, cmux, CotEditor, UltraEdit, MarkdownEditor, Rex, Aside, Naby)과 공통 창 제어 버튼, 한 화면 표시: 아이패드 앱 1.0.16부터
+- 맥이 CPU, 부하, 메모리 주의 단계일 때 원인 앱을 자주 쓰는 앱 맨 앞에 빨간 테두리로 표시(터미널에서 띄운 node, python 같은 프로그램은 실행한 앱에 묶어 표시): 아이패드 앱 1.0.16부터, 설정은 MCP
 - 자주 쓰는 순서로 정렬(앱 이용 기록은 맥 안에만 보관)
 - 맥 상태 8개(CPU, 메모리, 디스크, 배터리, 켜진 시간, 부하, 받기, 보내기), 큰 아이콘과 작은 아이콘, 기준을 넘으면 주의·위험 색 표시
 - Claude Code 연동(MCP, 도구 26개): 버튼·페이지·폴더·프로필 편집, 일괄 편집, 동작 바로 실행과 검사, 맥 정보(설치 앱, Dock, 실행 중 앱, 단축어, 앱 메뉴 단축키, 맥 상태), 이용 기록 개인화, 설정 백업·검사·변경 이력·되돌리기, 사용자 앱 묶음, 원인 앱 설정, 아이패드 화면 설정, 연결 진단과 페어링 번호, 도움말. 이 맥 안(127.0.0.1)에서만 받음
