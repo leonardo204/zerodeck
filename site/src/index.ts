@@ -101,6 +101,15 @@ function llms(): string {
 2. 맥 에이전트: ${BREW_CMD} (또는 ${RELEASE_ZIP})
 3. 맥 메뉴 막대 아이콘 > "새 아이패드 연결"의 QR 코드를 아이패드 앱 "QR 코드로 페어링"으로 스캔
 4. 시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 zerodeck Agent 허용
+
+## 같은 사람이 만든 다른 사이트 (related sites)
+- 포트폴리오: https://me.zerolive.co.kr/ko
+- LnHud (macOS 입력기 표시): https://lnhud.zerolive.co.kr/
+- MarkChartEditor (macOS 마크다운 편집기): https://md-editor.zerolive.co.kr/
+- 라운드온 RoundOn (Apple Watch 골프 스코어): https://golf.zerolive.co.kr/
+- Wandery (사진으로 만드는 여행 기록): https://wander.zerolive.co.kr/
+- 햄찌 다이어트 (사진 한 장으로 식단 기록): https://hamzzi-diet.zerolive.co.kr/
+- zeroPlayer (상황에 맞는 인터넷 라디오·팟캐스트): https://zeroplayer.zerolive.co.kr/
 `;
 }
 
