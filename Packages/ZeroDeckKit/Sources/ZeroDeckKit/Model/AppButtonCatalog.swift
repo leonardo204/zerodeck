@@ -7,9 +7,34 @@ import Foundation
 /// 앱 소스에서 확인한 것만 넣습니다(Naby).
 public enum AppButtonCatalog {
     /// 이 앱에 맞춘 버튼 묶음. 등록되지 않은 앱이면 nil
+    /// 앱 버튼 뒤에 공통 창 제어 버튼을 붙입니다. 앱 버튼과 같은 단축키인 창 제어 버튼은 뺍니다.
     public static func buttons(for bundleId: String) -> [DeckItem]? {
         guard let make = entries[bundleId] else { return nil }
-        return make(Builder(bundleId: bundleId))
+        let builder = Builder(bundleId: bundleId)
+        let own = make(builder)
+        let used = Set(own.compactMap(hotkeySignature))
+        return own + windowControls(builder).filter { item in
+            guard let sig = hotkeySignature(item) else { return true }
+            return !used.contains(sig)
+        }
+    }
+
+    /// 모든 앱 묶음에 공통으로 붙는 창 제어 버튼(기본 프로필 "창 관리" 폴더와 같은 단축키)
+    static func windowControls(_ b: Builder) -> [DeckItem] {
+        [
+            b.key("창 닫기", "xmark.square", 0, "w"),
+            b.key("최소화", "minus.square", 0, "m"),
+            b.key("앱 전환", "arrow.left.arrow.right.square", 0, "tab"),
+            b.key("왼쪽 절반", "rectangle.lefthalf.filled", 2, "left", [.control, .fn]),
+            b.key("오른쪽 절반", "rectangle.righthalf.filled", 2, "right", [.control, .fn]),
+            b.key("화면 채우기", "rectangle.inset.filled", 2, "f", [.control, .fn]),
+            b.key("가운데", "rectangle.center.inset.filled", 2, "c", [.control, .fn]),
+        ]
+    }
+
+    static func hotkeySignature(_ item: DeckItem) -> String? {
+        guard case .button(let b) = item, case .hotkey(let h) = b.action else { return nil }
+        return h.key.lowercased() + ":" + h.modifiers.map(\.rawValue).sorted().joined(separator: "+")
     }
 
     /// 묶음이 등록된 앱의 번들 ID

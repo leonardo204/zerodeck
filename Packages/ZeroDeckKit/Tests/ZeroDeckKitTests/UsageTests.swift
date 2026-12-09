@@ -119,11 +119,16 @@ struct AppButtonCatalogTests {
         #expect(items.contains { if case .button(let b) = $0 { b.title == "주소창" } else { false } })
     }
 
-    @Test("모든 묶음: 키 이름이 키코드 표에 있고, 제목과 ID가 겹치지 않으며 12개 이하")
+    @Test("모든 묶음: 키 이름이 키코드 표에 있고, 제목과 ID가 겹치지 않으며 19개 이하, 창 제어 포함")
     func catalogIsValid() {
         for id in AppButtonCatalog.bundleIds {
             let items = AppButtonCatalog.buttons(for: id) ?? []
-            #expect(!items.isEmpty && items.count <= 12, "\(id)")
+            #expect(!items.isEmpty && items.count <= 19, "\(id)")
+            let titles = items.compactMap { if case .button(let b) = $0 { b.title } else { nil } }
+            #expect(titles.contains("왼쪽 절반") && titles.contains("최소화"), "\(id)")
+            #expect(Set(titles).count == titles.count, "\(id) 제목 중복")
+            let sigs = items.compactMap(AppButtonCatalog.hotkeySignature)
+            #expect(Set(sigs).count == sigs.count, "\(id) 단축키 중복")
             #expect(Set(items.map(\.id)).count == items.count, "\(id)")
             for item in items {
                 guard case .button(let b) = item else { Issue.record("\(id): 버튼이 아님"); continue }
