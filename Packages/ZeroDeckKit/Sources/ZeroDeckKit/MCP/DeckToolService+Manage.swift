@@ -322,6 +322,16 @@ extension DeckToolService {
         for item in Personalizer.genericAppButtons() {
             if case .button(let b) = item { result[b.id.uuidString] = (b.title, "현재 앱 탭 기본 단축키") }
         }
+        for id in AppButtonCatalog.bundleIds {
+            for case .button(let b) in AppButtonCatalog.buttons(for: id) ?? [] where result[b.id.uuidString] == nil {
+                result[b.id.uuidString] = (b.title, "현재 앱 탭 앱별 기본 묶음(\(appName(id) ?? id))")
+            }
+        }
+        if let store = usageTracker?.snapshot() {
+            for (id, e) in store.apps {
+                result[Personalizer.frequentAppButtonId(id).uuidString] = (e.name ?? id, "현재 앱 탭 자주 쓰는 앱")
+            }
+        }
         return result
     }
 
