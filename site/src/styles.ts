@@ -108,6 +108,22 @@ code,kbd{font-family:var(--mono);font-size:.9em;white-space:nowrap}
   .callouts{grid-template-columns:1fr}
 }
 
+/* Claude Code 연동 사례 */
+.cc-steps{list-style:none;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin:30px auto 0;max-width:980px}
+.cc-steps li{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:8px 16px 8px 8px;font-size:14px;color:var(--text)}
+.cc-steps .num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:13px;flex:none}
+.cc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:32px}
+.card.cc{padding:22px 20px;display:flex;flex-direction:column;gap:12px}
+.card.cc h3{font-size:16.5px;color:var(--dark)}
+.cc-prompt{position:relative;background:var(--acc-bg);border-radius:14px 14px 14px 4px;padding:12px 14px;font-size:14.5px;color:var(--dark);line-height:1.6}
+.cc-who{display:block;font-size:12px;font-weight:800;color:var(--acc-dark);margin-bottom:4px}
+.card.cc ul{list-style:none;display:flex;flex-direction:column;gap:6px}
+.card.cc li{position:relative;padding-left:18px;font-size:14px;color:var(--mid)}
+.card.cc li::before{content:"";position:absolute;left:2px;top:.62em;width:8px;height:8px;border-radius:50%;background:var(--teal)}
+.cc-note{margin:24px auto 0;max-width:780px;text-align:center;font-size:13px;color:var(--light)}
+@media (max-width:900px){.cc-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.cc-grid{grid-template-columns:1fr}.cc-steps{flex-direction:column;align-items:stretch}.cc-steps li{border-radius:14px}}
+
 /* 히어로 */
 .hero{padding:128px 0 84px;background:radial-gradient(110% 80% at 80% 0%,var(--acc-bg) 0%,#fff 60%)}
 .hero-grid{display:grid;grid-template-columns:1fr 1.08fr;gap:48px;align-items:center}

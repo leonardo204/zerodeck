@@ -268,6 +268,7 @@ ${ld}
     <div class="nav-links">
       <a href="/#screen">화면</a>
       <a href="/#features">기능</a>
+      <a href="/#claude">Claude Code</a>
       <a href="/#install">설치 가이드</a>
       <a href="/#security">보안</a>
       <a href="/#faq">자주 묻는 질문</a>
@@ -388,7 +389,24 @@ export function renderLanding(): string {
   </div>
 </section>
 
-<section id="actions" class="section">
+<section id="claude" class="section">
+  <div class="container">
+    <div class="text-center">
+      <div class="eyebrow">Claude Code 연동</div>
+      <h2 class="section-title">말로 부탁하면 버튼이 만들어지는 덱</h2>
+      <p class="section-sub mx-auto">${esc(C.CLAUDE_SUB)}</p>
+    </div>
+    <ol class="cc-steps">
+      ${C.CLAUDE_STEPS.map((t, i) => `<li><span class="num">${i + 1}</span>${esc(t)}</li>`).join("")}
+    </ol>
+    <div class="cc-grid">
+      ${C.CLAUDE_CASES.map((c) => `<article class="card cc"><h3>${esc(c.title)}</h3><p class="cc-prompt"><span class="cc-who">요청</span>${esc(c.prompt)}</p><ul>${c.does.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></article>`).join("\n      ")}
+    </div>
+    <p class="cc-note">${esc(C.CLAUDE_NOTE)}</p>
+  </div>
+</section>
+
+<section id="actions" class="section alt">
   <div class="container">
     <div class="text-center">
       <div class="eyebrow">버튼 동작 14종</div>
@@ -401,7 +419,7 @@ export function renderLanding(): string {
   </div>
 </section>
 
-<section id="how" class="section alt">
+<section id="how" class="section">
   <div class="container">
     <div class="text-center">
       <div class="eyebrow">구성</div>
@@ -416,7 +434,7 @@ export function renderLanding(): string {
   </div>
 </section>
 
-<section id="install" class="section">
+<section id="install" class="section alt">
   <div class="container">
     <div class="text-center">
       <div class="eyebrow">설치 가이드</div>
@@ -480,7 +498,7 @@ export function renderLanding(): string {
   </div>
 </section>
 
-<section id="sizes" class="section alt">
+<section id="sizes" class="section">
   <div class="container">
     <div class="text-center">
       <div class="eyebrow">화면 크기 대응</div>
@@ -496,7 +514,7 @@ export function renderLanding(): string {
   </div>
 </section>
 
-<section id="security" class="section">
+<section id="security" class="section alt">
   <div class="container">
     <div class="text-center">
       <div class="eyebrow">보안과 개인정보</div>
@@ -509,7 +527,7 @@ export function renderLanding(): string {
   </div>
 </section>
 
-<section id="spec" class="section alt">
+<section id="spec" class="section">
   <div class="container">
     <div class="text-center">
       <div class="eyebrow">사용 환경</div>
@@ -523,7 +541,7 @@ export function renderLanding(): string {
   </div>
 </section>
 
-<section id="faq" class="section">
+<section id="faq" class="section alt">
   <div class="container">
     <div class="text-center">
       <div class="eyebrow">자주 묻는 질문</div>
