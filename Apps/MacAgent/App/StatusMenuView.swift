@@ -3,9 +3,11 @@ import ZeroDeckKit
 
 struct StatusMenuView: View {
     @Environment(AgentModel.self) private var model
+    @Environment(UpdateChecker.self) private var updater
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var updater = updater
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage)
@@ -170,6 +172,20 @@ struct StatusMenuView: View {
             .font(.caption2).foregroundStyle(.tertiary)
 
             HStack {
+                Text(updateText).font(.caption).foregroundStyle(updateIsError ? .orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if case .available = updater.state {
+                    Button("업데이트") { Task { await updater.install() } }.controlSize(.small)
+                }
+            }
+            Toggle("자동으로 업데이트 확인", isOn: $updater.autoCheck)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+            HStack {
+                Button("업데이트 확인") { Task { await updater.check() } }
+                    .buttonStyle(.link).font(.caption)
                 Button("인증서 다시 만들기") { model.recreateIdentity() }
                     .buttonStyle(.link).font(.caption)
                 Spacer()
@@ -181,6 +197,25 @@ struct StatusMenuView: View {
         .onAppear {
             model.refreshPermissions()
             model.refreshClaudeStatus()
+        }
+    }
+}
+
+extension StatusMenuView {
+    fileprivate var updateIsError: Bool {
+        if case .failed = updater.state { return true }
+        return false
+    }
+
+    fileprivate var updateText: String {
+        switch updater.state {
+        case .idle: return "현재 버전 \(updater.currentVersion)"
+        case .checking: return "확인 중입니다"
+        case .upToDate(let v): return "최신 버전입니다 (\(v))"
+        case .available(let v, _): return "새 버전 \(v)이 있습니다"
+        case .downloading: return "내려받는 중입니다"
+        case .installing: return "설치 중입니다"
+        case .failed(let m): return m
         }
     }
 }

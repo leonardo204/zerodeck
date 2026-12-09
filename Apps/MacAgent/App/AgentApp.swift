@@ -6,9 +6,11 @@ import ZeroDeckKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var model = AgentModel()
+    lazy var updater = UpdateChecker()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = model
+        updater.startAutoCheck()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -23,6 +25,7 @@ struct AgentApp: App {
         MenuBarExtra {
             StatusMenuView()
                 .environment(delegate.model)
+                .environment(delegate.updater)
         } label: {
             Image(delegate.model.menuBarImageName)
                 .accessibilityLabel("zerodeck Agent")
