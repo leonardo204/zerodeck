@@ -3,6 +3,10 @@ import Foundation
 /// MCP (Model Context Protocol) JSON-RPC 2.0 요청/응답 처리기
 public final class MCPServerHandler: Sendable {
     public static let protocolVersion = "2024-11-05"
+    /// 서버 버전. 앱 번들의 버전을 쓰고, 번들 정보가 없으면(테스트, 개발 실행) "dev"입니다.
+    public static var serverVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    }
     private let service: DeckToolService
 
     public init(service: DeckToolService) {
@@ -26,8 +30,8 @@ public final class MCPServerHandler: Sendable {
             let result: JSONValue = .object([
                 "protocolVersion": .string(negotiated),
                 "capabilities": .object(["tools": .object([:])]),
-                "serverInfo": .object(["name": .string("zerodeck"), "version": .string("1.0.9")]),
-                "instructions": .string("zerodeck 맥 에이전트 설정(버튼, 아이콘, 페이지, 고정 버튼, 맥 상태 표시줄 항목)을 조회하고 추가·수정·삭제합니다.")
+                "serverInfo": .object(["name": .string("zerodeck"), "version": .string(Self.serverVersion)]),
+                "instructions": .string("zerodeck 맥 에이전트 설정(프로필, 앱별 버튼, 버튼, 아이콘, 폴더, 페이지, 고정 버튼, 맥 상태 표시줄 항목)을 조회하고 추가·수정·삭제합니다.")
             ])
             return encodeResult(id: id, result: result)
 
@@ -58,7 +62,8 @@ public final class MCPServerHandler: Sendable {
                 output = try service.overview()
             case "zerodeck_list_buttons":
                 output = try service.listButtons(pageNameOrId: arguments["pageNameOrId"]?.stringValue,
-                                                   pinnedOnly: arguments["pinnedOnly"]?.boolValue ?? false)
+                                                   pinnedOnly: arguments["pinnedOnly"]?.boolValue ?? false,
+                                                   profileNameOrId: arguments["profileNameOrId"]?.stringValue)
             case "zerodeck_add_button":
                 output = try service.addButton(args: arguments)
             case "zerodeck_update_button":
@@ -71,6 +76,22 @@ public final class MCPServerHandler: Sendable {
                 output = await service.listAppsAndShortcuts(query: arguments["query"]?.stringValue)
             case "zerodeck_manage_status_items":
                 output = try service.manageStatusItems(args: arguments)
+            case "zerodeck_manage_profile":
+                output = try service.manageProfile(args: arguments)
+            case "zerodeck_list_app_presets":
+                output = try service.listAppPresets(bundleId: arguments["bundleId"]?.stringValue)
+            case "zerodeck_import_app_preset":
+                output = try service.importAppPreset(args: arguments)
+            case "zerodeck_move_button":
+                output = try service.moveButton(args: arguments)
+            case "zerodeck_manage_folder":
+                output = try service.manageFolder(args: arguments)
+            case "zerodeck_add_buttons":
+                output = try service.addButtons(args: arguments)
+            case "zerodeck_describe_actions":
+                output = service.describeActions()
+            case "zerodeck_export_config":
+                output = try service.exportConfig()
             default:
                 return toolResponse(text: "알 수 없는 도구입니다: \(name)", isError: true)
             }
@@ -125,7 +146,8 @@ public enum MCPToolCatalog {
             description: "지정한 페이지(또는 전체 페이지)와 고정 버튼 줄에 배치된 버튼·아이콘 목록을 조회합니다.",
             properties: [
                 "pageNameOrId": prop("string", "페이지 이름(예: 시스템, 미디어, 앱, AI, 회의, 매크로) 또는 UUID. 비우면 전체 페이지를 반환합니다."),
-                "pinnedOnly": prop("boolean", "true이면 하단 고정 버튼 목록만 반환합니다.")
+                "pinnedOnly": prop("boolean", "true이면 하단 고정 버튼 목록만 반환합니다."),
+                "profileNameOrId": prop("string", "대상 프로필 이름, UUID 또는 연결된 앱 bundleId. 생략하면 기본 프로필입니다.")
             ],
             required: []
         ),
@@ -142,6 +164,7 @@ public enum MCPToolCatalog {
             description: "zerodeck 페이지, 폴더 또는 하단 고정 줄에 새 버튼(아이콘)을 추가합니다. 저장 후 연결된 아이패드에 즉시 반영됩니다.",
             properties: [
                 "title": prop("string", "버튼에 표시할 이름."),
+                "profileNameOrId": prop("string", "대상 프로필 이름, UUID 또는 연결된 앱 bundleId. 생략하면 기본 프로필입니다."),
                 "pageNameOrId": prop("string", "추가할 페이지 이름 또는 UUID. 생략하면 첫 페이지에 추가합니다."),
                 "folderNameOrId": prop("string", "페이지 안 폴더에 추가할 때 폴더 이름 또는 UUID."),
                 "pinned": prop("boolean", "true이면 하단 고정 버튼 줄에 추가합니다(최대 8개)."),
@@ -165,6 +188,7 @@ public enum MCPToolCatalog {
             description: "기존 버튼(아이콘)의 이름, 아이콘, 색상, 동작, 상태 표시 조건 또는 위치를 수정합니다.",
             properties: [
                 "buttonIdOrTitle": prop("string", "수정할 버튼의 UUID 또는 이름."),
+                "profileNameOrId": prop("string", "대상 프로필 이름, UUID 또는 연결된 앱 bundleId. 생략하면 기본 프로필입니다."),
                 "pageNameOrId": prop("string", "동일한 이름의 버튼이 여러 페이지에 있을 때 구분용 페이지 이름 또는 UUID."),
                 "pinned": prop("boolean", "고정 버튼 줄에서만 찾을 때 true."),
                 "newTitle": prop("string", "새 버튼 이름."),
@@ -183,6 +207,7 @@ public enum MCPToolCatalog {
             description: "지정한 버튼(아이콘)을 페이지, 폴더 또는 고정 버튼 줄에서 삭제합니다.",
             properties: [
                 "buttonIdOrTitle": prop("string", "삭제할 버튼의 UUID 또는 이름."),
+                "profileNameOrId": prop("string", "대상 프로필 이름, UUID 또는 연결된 앱 bundleId. 생략하면 기본 프로필입니다."),
                 "pageNameOrId": prop("string", "동일한 이름의 버튼이 여러 페이지에 있을 때 구분용 페이지 이름 또는 UUID."),
                 "pinned": prop("boolean", "고정 버튼 줄에서만 삭제할 때 true.")
             ],
@@ -190,10 +215,12 @@ public enum MCPToolCatalog {
         ),
         tool(
             name: "zerodeck_manage_page",
-            description: "페이지를 추가하거나 이름을 바꾸거나 삭제합니다.",
+            description: "페이지를 추가하거나 이름을 바꾸거나 삭제하거나 순서를 바꿉니다.",
             properties: [
-                "operation": prop("string", "수행할 작업: add, rename, delete."),
-                "pageNameOrId": prop("string", "rename 또는 delete 대상 페이지 이름 또는 UUID."),
+                "operation": prop("string", "수행할 작업: add, rename, delete, move."),
+                "profileNameOrId": prop("string", "대상 프로필 이름, UUID 또는 연결된 앱 bundleId. 생략하면 기본 프로필입니다."),
+                "pageNameOrId": prop("string", "rename, delete, move 대상 페이지 이름 또는 UUID."),
+                "position": prop("integer", "move 시 옮길 위치(0부터 시작)."),
                 "name": prop("string", "새 페이지 이름(add, rename 시 필수)."),
                 "symbol": prop("string", "페이지 SF Symbols 아이콘 이름(선택).")
             ],
@@ -214,11 +241,105 @@ public enum MCPToolCatalog {
                 ])
             ],
             required: ["operation"]
+        ),
+        tool(
+            name: "zerodeck_manage_profile",
+            description: "프로필(앱별 버튼 묶음)을 조회, 추가, 이름 변경, 삭제하고 연결 앱(bundleId)과 자동 전환 여부를 설정합니다. 아이패드 \"현재 앱\" 탭은 앞에 있는 앱이 연결된 프로필의 버튼을 앱 기본 묶음보다 먼저 보여 줍니다.",
+            properties: [
+                "operation": prop("string", "수행할 작업: list, add, rename, delete, set_apps, add_apps, remove_apps, set_auto_switch."),
+                "profileNameOrId": prop("string", "rename, delete, set_apps, add_apps, remove_apps 대상 프로필 이름, UUID 또는 연결 앱 bundleId."),
+                "name": prop("string", "add 시 프로필 이름, rename 시 새 이름."),
+                "bundleIds": stringArray("연결할 앱 bundleId 목록(add, set_apps, add_apps, remove_apps). 기본 프로필에는 연결할 수 없고, 다른 앱별 프로필에 이미 연결된 앱은 거절합니다."),
+                "pageName": prop("string", "add 시 만들 첫 페이지 이름(기본값: 버튼)."),
+                "symbol": prop("string", "add 시 첫 페이지 SF Symbols 아이콘(기본값: square.grid.2x2)."),
+                "enabled": prop("boolean", "set_auto_switch 시 앞에 있는 앱에 따라 프로필 자동 전환 여부.")
+            ],
+            required: ["operation"]
+        ),
+        tool(
+            name: "zerodeck_list_app_presets",
+            description: "앱에 내장된 앱별 기본 버튼 묶음을 조회합니다. bundleId를 생략하면 묶음이 있는 앱 목록과 버튼 이름을, 지정하면 그 묶음의 버튼(이름, 아이콘, 동작)을 반환합니다.",
+            properties: [
+                "bundleId": prop("string", "조회할 앱 bundleId(선택).")
+            ],
+            required: []
+        ),
+        tool(
+            name: "zerodeck_import_app_preset",
+            description: "앱별 기본 버튼 묶음을 프로필 첫 페이지에 복사합니다. 프로필을 지정하지 않으면 그 앱이 연결된 프로필을 쓰고, 없으면 그 앱을 연결한 새 프로필을 만듭니다. 복사 후에는 버튼을 자유롭게 고칠 수 있습니다.",
+            properties: [
+                "bundleId": prop("string", "기본 묶음을 가져올 앱 bundleId."),
+                "profileNameOrId": prop("string", "복사할 대상 프로필 이름, UUID 또는 연결 앱 bundleId(선택)."),
+                "name": prop("string", "새 프로필을 만들 때 쓸 이름(선택). 생략하면 앱 이름을 씁니다."),
+                "replace": prop("boolean", "true이면 첫 페이지의 기존 항목을 지우고 넣습니다. 기본값은 끝에 추가입니다.")
+            ],
+            required: ["bundleId"]
+        ),
+        tool(
+            name: "zerodeck_move_button",
+            description: "버튼을 같은 위치 안에서 순서를 바꾸거나 다른 페이지, 폴더, 프로필 또는 고정 버튼 줄로 옮깁니다.",
+            properties: [
+                "buttonIdOrTitle": prop("string", "옮길 버튼의 UUID 또는 이름."),
+                "profileNameOrId": prop("string", "버튼을 찾을 프로필(생략하면 기본 프로필)."),
+                "pageNameOrId": prop("string", "버튼을 찾을 페이지 이름 또는 UUID."),
+                "pinned": prop("boolean", "고정 버튼 줄에서만 찾을 때 true."),
+                "toProfileNameOrId": prop("string", "옮길 대상 프로필(생략하면 버튼이 있던 프로필)."),
+                "toPageNameOrId": prop("string", "옮길 대상 페이지(생략하면 같은 페이지, 다른 프로필이면 첫 페이지)."),
+                "toFolderNameOrId": prop("string", "옮길 대상 폴더 이름 또는 UUID."),
+                "toPinned": prop("boolean", "true이면 고정 버튼 줄로 옮깁니다(최대 8개)."),
+                "toSlot": prop("integer", "옮길 칸 번호(0부터 시작). 같은 위치 안에서 순서를 바꿀 때는 필수이고, 다른 위치로 옮길 때 생략하면 끝에 추가합니다.")
+            ],
+            required: ["buttonIdOrTitle"]
+        ),
+        tool(
+            name: "zerodeck_manage_folder",
+            description: "페이지 안 폴더를 조회, 추가, 이름 변경, 삭제합니다. 폴더 안에 폴더는 둘 수 없습니다.",
+            properties: [
+                "operation": prop("string", "수행할 작업: list, add, rename, delete."),
+                "profileNameOrId": prop("string", "대상 프로필(생략하면 기본 프로필)."),
+                "pageNameOrId": prop("string", "대상 페이지 이름 또는 UUID. add에서 생략하면 첫 페이지, list에서 생략하면 전체 페이지입니다."),
+                "folderNameOrId": prop("string", "rename, delete 대상 폴더 이름 또는 UUID."),
+                "title": prop("string", "add 시 폴더 이름, rename 시 새 이름."),
+                "iconValue": prop("string", "폴더 SF Symbols 아이콘 이름(기본값: folder.fill)."),
+                "color": prop("string", "색상 번호(0~11) 또는 이름(회색, 남색, 파랑, 청록, 초록, 노랑, 주황, 빨강, 분홍, 보라, 갈색, 흑연)."),
+                "slot": prop("integer", "add, rename 시 놓을 칸 번호(0부터 시작)."),
+                "keepItems": prop("boolean", "delete 시 폴더 안 버튼을 폴더 자리에 꺼내 둘지 여부(기본값 true). false이면 함께 삭제합니다.")
+            ],
+            required: ["operation"]
+        ),
+        tool(
+            name: "zerodeck_add_buttons",
+            description: "여러 버튼을 한 번에 추가하고 한 번만 저장합니다. 항목 하나라도 잘못되면 아무것도 저장하지 않고 오류에 항목 번호를 알려 줍니다.",
+            properties: [
+                "profileNameOrId": prop("string", "기본 대상 프로필(항목별 profileNameOrId가 우선합니다). 생략하면 기본 프로필입니다."),
+                "buttons": .object([
+                    "type": .string("array"),
+                    "description": .string("추가할 버튼 목록. 각 항목은 zerodeck_add_button과 같은 필드(title, action, pageNameOrId, folderNameOrId, pinned, slot, iconType, iconValue, color, stateBinding)를 씁니다."),
+                    "items": .object(["type": .string("object")])
+                ])
+            ],
+            required: ["buttons"]
+        ),
+        tool(
+            name: "zerodeck_describe_actions",
+            description: "버튼 추가·수정 도구가 받는 모든 동작 종류(필수 필드와 예시), 상태 표시 조건, 아이콘 형식, 색상 팔레트를 JSON으로 반환합니다.",
+            properties: [:],
+            required: []
+        ),
+        tool(
+            name: "zerodeck_export_config",
+            description: "현재 zerodeck 설정 전체(DeckConfig JSON)를 반환합니다. 조회 전용입니다.",
+            properties: [:],
+            required: []
         )
     ]
 
     private static func prop(_ type: String, _ description: String) -> JSONValue {
         .object(["type": .string(type), "description": .string(description)])
+    }
+
+    private static func stringArray(_ description: String) -> JSONValue {
+        .object(["type": .string("array"), "description": .string(description), "items": .object(["type": .string("string")])])
     }
 
     private static func tool(name: String, description: String,

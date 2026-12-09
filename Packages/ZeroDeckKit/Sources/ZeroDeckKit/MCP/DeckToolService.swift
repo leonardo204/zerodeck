@@ -72,16 +72,14 @@ public final class DeckToolService: Sendable {
         ])
     }
 
-    public func listButtons(pageNameOrId: String?, pinnedOnly: Bool = false) throws -> JSONValue {
+    public func listButtons(pageNameOrId: String?, pinnedOnly: Bool = false, profileNameOrId: String? = nil) throws -> JSONValue {
         let config = try configStore.loadOrCreate()
         if pinnedOnly {
             return .object([
                 "pinned": .array(config.pinned.enumerated().map { serializeButton($1, slot: $0) })
             ])
         }
-        guard let profile = config.defaultProfile else {
-            throw DeckToolError("기본 프로필을 찾지 못했습니다.")
-        }
+        let profile = try findProfile(in: config, query: profileNameOrId)
         let pages: [Page]
         if let pageNameOrId, !pageNameOrId.isEmpty {
             guard let found = findPage(in: profile, query: pageNameOrId) else {
@@ -126,6 +124,28 @@ public final class DeckToolService: Sendable {
     // MARK: - 버튼 추가 / 편집 / 삭제
 
     public func addButton(args: [String: JSONValue]) throws -> JSONValue {
+        let button = try buildButton(from: args)
+        var placed = PlacedButton(slot: 0, location: "고정 버튼")
+        let version = try mutateConfig { config in
+            placed = try placeButton(button, args: args, profileQuery: args["profileNameOrId"]?.stringValue, in: &config)
+        }
+
+        return .object([
+            "ok": .bool(true),
+            "configVersion": .int(version),
+            "location": .string(placed.location),
+            "slot": .int(placed.slot),
+            "button": serializeButton(button, slot: placed.slot)
+        ])
+    }
+
+    private struct PlacedButton {
+        var slot: Int
+        var location: String
+    }
+
+    /// 추가 도구 인자에서 버튼을 만듭니다(저장하지 않음).
+    private func buildButton(from args: [String: JSONValue]) throws -> DeckButton {
         guard let title = args["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !title.isEmpty else {
             throw DeckToolError("버튼 이름(title)이 필요합니다.")
@@ -139,53 +159,41 @@ public final class DeckToolService: Sendable {
                                  value: args["iconValue"]?.stringValue,
                                  fallbackAction: action)
         let stateBinding = try parseStateBinding(args["stateBinding"])
-        let button = DeckButton(title: title, icon: icon, style: ButtonStyle(colorIndex: colorIndex),
-                                action: action, stateBinding: stateBinding)
+        return DeckButton(title: title, icon: icon, style: ButtonStyle(colorIndex: colorIndex),
+                          action: action, stateBinding: stateBinding)
+    }
 
-        let pinned = args["pinned"]?.boolValue ?? false
+    /// 인자(pinned, pageNameOrId, folderNameOrId, slot)에 따라 버튼을 설정에 배치합니다.
+    private func placeButton(_ button: DeckButton, args: [String: JSONValue], profileQuery: String?,
+                             in config: inout DeckConfig) throws -> PlacedButton {
         let slot = args["slot"]?.intValue
-
-        var resultSlot = 0
-        var targetPageName = "고정 버튼"
-
-        let version = try mutateConfig { config in
-            if pinned {
-                guard config.pinned.count < DeckConfig.maxPinned else {
-                    throw DeckToolError("고정 버튼은 최대 \(DeckConfig.maxPinned)개까지 둘 수 있습니다.")
-                }
-                let index = slot.map { min(max($0, 0), config.pinned.count) } ?? config.pinned.count
-                config.pinned.insert(button, at: index)
-                resultSlot = index
-                return
+        if args["pinned"]?.boolValue ?? false {
+            guard config.pinned.count < DeckConfig.maxPinned else {
+                throw DeckToolError("고정 버튼은 최대 \(DeckConfig.maxPinned)개까지 둘 수 있습니다.")
             }
-            let (profile, page) = try resolvePage(in: config, query: args["pageNameOrId"]?.stringValue)
-            targetPageName = page.name
-            var container = ItemContainer(profileId: profile.id, pageId: page.id)
-            if let folderQuery = args["folderNameOrId"]?.stringValue, !folderQuery.isEmpty {
-                guard let folder = findFolder(in: page, query: folderQuery) else {
-                    throw DeckToolError("폴더를 찾지 못했습니다: \(folderQuery)")
-                }
-                container.folderId = folder.id
-                targetPageName = "\(page.name) > \(folder.title)"
-            }
-            let currentItems = config.items(in: container) ?? []
-            let targetSlot = slot ?? nextAvailableSlot(in: currentItems)
-            guard targetSlot >= 0 else {
-                throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.")
-            }
-            guard config.place(.button(button), atSlot: targetSlot, in: container) else {
-                throw DeckToolError("버튼을 배치할 수 없습니다.")
-            }
-            resultSlot = targetSlot
+            let index = slot.map { min(max($0, 0), config.pinned.count) } ?? config.pinned.count
+            config.pinned.insert(button, at: index)
+            return PlacedButton(slot: index, location: "고정 버튼")
         }
-
-        return .object([
-            "ok": .bool(true),
-            "configVersion": .int(version),
-            "location": .string(targetPageName),
-            "slot": .int(resultSlot),
-            "button": serializeButton(button, slot: resultSlot)
-        ])
+        let (profile, page) = try resolvePage(in: config, query: args["pageNameOrId"]?.stringValue, profileQuery: profileQuery)
+        var targetPageName = page.name
+        var container = ItemContainer(profileId: profile.id, pageId: page.id)
+        if let folderQuery = args["folderNameOrId"]?.stringValue, !folderQuery.isEmpty {
+            guard let folder = findFolder(in: page, query: folderQuery) else {
+                throw DeckToolError("폴더를 찾지 못했습니다: \(folderQuery)")
+            }
+            container.folderId = folder.id
+            targetPageName = "\(page.name) > \(folder.title)"
+        }
+        let currentItems = config.items(in: container) ?? []
+        let targetSlot = slot ?? nextAvailableSlot(in: currentItems)
+        guard targetSlot >= 0 else {
+            throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.")
+        }
+        guard config.place(.button(button), atSlot: targetSlot, in: container) else {
+            throw DeckToolError("버튼을 배치할 수 없습니다.")
+        }
+        return PlacedButton(slot: targetSlot, location: targetPageName)
     }
 
     public func updateButton(args: [String: JSONValue]) throws -> JSONValue {
@@ -200,7 +208,8 @@ public final class DeckToolService: Sendable {
         var locationDesc = ""
 
         let version = try mutateConfig { config in
-            let match = try locateButton(in: config, query: query, pageQuery: pageQuery, pinnedOnly: pinnedFlag)
+            let match = try locateButton(in: config, query: query, pageQuery: pageQuery, pinnedOnly: pinnedFlag,
+                                         profileQuery: args["profileNameOrId"]?.stringValue)
             var button = match.button
             if let newTitle = args["newTitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
                !newTitle.isEmpty {
@@ -267,7 +276,8 @@ public final class DeckToolService: Sendable {
         var locationDesc = ""
 
         let version = try mutateConfig { config in
-            let match = try locateButton(in: config, query: query, pageQuery: pageQuery, pinnedOnly: pinnedFlag)
+            let match = try locateButton(in: config, query: query, pageQuery: pageQuery, pinnedOnly: pinnedFlag,
+                                         profileQuery: args["profileNameOrId"]?.stringValue)
             deletedTitle = match.button.title
             deletedId = match.button.id.uuidString
             switch match.location {
@@ -293,13 +303,19 @@ public final class DeckToolService: Sendable {
 
     public func managePage(args: [String: JSONValue]) throws -> JSONValue {
         guard let operation = args["operation"]?.stringValue else {
-            throw DeckToolError("작업 종류(operation: add, rename, delete)가 필요합니다.")
+            throw DeckToolError("작업 종류(operation: add, rename, delete, move)가 필요합니다.")
         }
         var affectedPage: Page?
+        var pageIndex: Int?
+        var profileName = ""
 
         let version = try mutateConfig { config in
-            guard let profile = config.defaultProfile else {
-                throw DeckToolError("기본 프로필을 찾지 못했습니다.")
+            let profile = try findProfile(in: config, query: args["profileNameOrId"]?.stringValue)
+            profileName = profile.name
+            defer {
+                pageIndex = affectedPage.flatMap { p in
+                    config.profiles.first { $0.id == profile.id }?.pages.firstIndex { $0.id == p.id }
+                }
             }
             switch operation {
             case "add":
@@ -338,6 +354,19 @@ public final class DeckToolService: Sendable {
                 }
                 affectedPage = page
                 config.removePage(page.id, from: profile.id)
+            case "move":
+                guard let pageQuery = args["pageNameOrId"]?.stringValue,
+                      let page = findPage(in: profile, query: pageQuery),
+                      let from = profile.pages.firstIndex(where: { $0.id == page.id }) else {
+                    throw DeckToolError("옮길 페이지를 찾지 못했습니다.")
+                }
+                guard let position = args["position"]?.intValue else {
+                    throw DeckToolError("옮길 위치(position, 0부터 시작)가 필요합니다.")
+                }
+                let target = min(max(position, 0), profile.pages.count - 1)
+                // movePages는 옮기기 전 기준 위치를 받으므로, 뒤로 옮길 때는 1을 더합니다.
+                config.movePages(in: profile.id, from: IndexSet(integer: from), to: target > from ? target + 1 : target)
+                affectedPage = page
             default:
                 throw DeckToolError("지원하지 않는 페이지 작업입니다: \(operation)")
             }
@@ -347,6 +376,8 @@ public final class DeckToolService: Sendable {
             "ok": .bool(true),
             "configVersion": .int(version),
             "operation": .string(operation),
+            "profileName": .string(profileName),
+            "pageIndex": pageIndex.map(JSONValue.int) ?? .null,
             "page": affectedPage.map {
                 .object(["id": .string($0.id.uuidString), "name": .string($0.name), "symbol": .string($0.symbol)])
             } ?? .null
@@ -453,10 +484,32 @@ public final class DeckToolService: Sendable {
         return version
     }
 
-    private func resolvePage(in config: DeckConfig, query: String?) throws -> (Profile, Page) {
-        guard let profile = config.defaultProfile else {
-            throw DeckToolError("기본 프로필을 찾지 못했습니다.")
+    /// 프로필 찾기: UUID → 이름 일치(대소문자 무시) → 연결 앱 bundleId 일치 → 이름 일부 일치. 비우면 기본 프로필입니다.
+    private func findProfile(in config: DeckConfig, query: String?) throws -> Profile {
+        let q = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if q.isEmpty {
+            guard let profile = config.defaultProfile else {
+                throw DeckToolError("기본 프로필을 찾지 못했습니다.")
+            }
+            return profile
         }
+        if let uuid = UUID(uuidString: q), let byId = config.profiles.first(where: { $0.id == uuid }) {
+            return byId
+        }
+        if let exact = config.profiles.first(where: { $0.name.caseInsensitiveCompare(q) == .orderedSame }) {
+            return exact
+        }
+        if let byApp = config.profiles.first(where: { $0.bundleIds.contains(q) }) {
+            return byApp
+        }
+        if let partial = config.profiles.first(where: { $0.name.localizedCaseInsensitiveContains(q) }) {
+            return partial
+        }
+        throw DeckToolError("프로필을 찾지 못했습니다: \(q)")
+    }
+
+    private func resolvePage(in config: DeckConfig, query: String?, profileQuery: String? = nil) throws -> (Profile, Page) {
+        let profile = try findProfile(in: config, query: profileQuery)
         if let query, !query.isEmpty {
             guard let page = findPage(in: profile, query: query) else {
                 throw DeckToolError("페이지를 찾지 못했습니다: \(query)")
@@ -464,7 +517,7 @@ public final class DeckToolService: Sendable {
             return (profile, page)
         }
         guard let first = profile.pages.first else {
-            throw DeckToolError("기본 프로필에 페이지가 없습니다.")
+            throw DeckToolError("'\(profile.name)' 프로필에 페이지가 없습니다.")
         }
         return (profile, first)
     }
@@ -502,7 +555,8 @@ public final class DeckToolService: Sendable {
         let location: ButtonLocation
     }
 
-    private func locateButton(in config: DeckConfig, query: String, pageQuery: String?, pinnedOnly: Bool?) throws -> LocatedButton {
+    private func locateButton(in config: DeckConfig, query: String, pageQuery: String?, pinnedOnly: Bool?,
+                              profileQuery: String? = nil) throws -> LocatedButton {
         let uuid = UUID(uuidString: query)
         func matches(_ b: DeckButton) -> Bool {
             if let uuid, b.id == uuid { return true }
@@ -519,9 +573,7 @@ public final class DeckToolService: Sendable {
             throw DeckToolError("고정 버튼에서 '\(query)' 버튼을 찾지 못했습니다.")
         }
 
-        guard let profile = config.defaultProfile else {
-            throw DeckToolError("기본 프로필을 찾지 못했습니다.")
-        }
+        let profile = try findProfile(in: config, query: profileQuery)
 
         let searchPages: [Page]
         if let pageQuery, !pageQuery.isEmpty {
@@ -779,5 +831,666 @@ public final class DeckToolService: Sendable {
         case .appIcon(let id): .object(["type": .string("appIcon"), "value": .string(id)])
         case .image(let sha): .object(["type": .string("image"), "value": .string(sha)])
         }
+    }
+}
+
+// MARK: - 프로필, 앱별 버튼 묶음, 버튼 이동, 폴더, 일괄 추가, 동작 설명, 설정 내보내기
+
+extension DeckToolService {
+    // MARK: 프로필 관리
+
+    public func manageProfile(args: [String: JSONValue]) throws -> JSONValue {
+        guard let operation = args["operation"]?.stringValue else {
+            throw DeckToolError("작업 종류(operation: list, add, rename, delete, set_apps, add_apps, remove_apps, set_auto_switch)가 필요합니다.")
+        }
+        if operation == "list" {
+            let config = try configStore.loadOrCreate()
+            return .object([
+                "configVersion": .int(config.version),
+                "autoSwitch": .bool(config.autoSwitch),
+                "profiles": .array(config.profiles.map { serializeProfile($0, in: config) })
+            ])
+        }
+
+        var affectedId: UUID?
+        var deletedName: String?
+        let version = try mutateConfig { config in
+            switch operation {
+            case "add":
+                guard let name = args["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !name.isEmpty else {
+                    throw DeckToolError("추가할 프로필 이름(name)이 필요합니다.")
+                }
+                guard !config.profiles.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+                    throw DeckToolError("같은 이름의 프로필이 이미 있습니다: \(name)")
+                }
+                let bundleIds = normalizedBundleIds(args["bundleIds"])
+                try checkBundleConflicts(bundleIds, excluding: nil, in: config)
+                let pageName = nonEmpty(args["pageName"]?.stringValue) ?? "버튼"
+                let symbol = nonEmpty(args["symbol"]?.stringValue) ?? "square.grid.2x2"
+                let profile = Profile(name: name, bundleIds: bundleIds,
+                                      pages: [Page(name: pageName, symbol: symbol, items: [])])
+                config.profiles.append(profile)
+                affectedId = profile.id
+            case "rename":
+                let profile = try findProfile(in: config, query: try requiredProfileQuery(args))
+                guard let name = args["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !name.isEmpty else {
+                    throw DeckToolError("새 프로필 이름(name)이 필요합니다.")
+                }
+                guard !config.profiles.contains(where: { $0.id != profile.id && $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+                    throw DeckToolError("같은 이름의 프로필이 이미 있습니다: \(name)")
+                }
+                config.updateProfile(profile.id) { $0.name = name }
+                affectedId = profile.id
+            case "delete":
+                let profile = try findProfile(in: config, query: try requiredProfileQuery(args))
+                guard profile.id != config.defaultProfileId else {
+                    throw DeckToolError("기본 프로필은 삭제할 수 없습니다.")
+                }
+                config.removeProfile(profile.id)
+                deletedName = profile.name
+            case "set_apps", "add_apps", "remove_apps":
+                let profile = try findProfile(in: config, query: try requiredProfileQuery(args))
+                guard profile.id != config.defaultProfileId else {
+                    throw DeckToolError("기본 프로필에는 앱을 연결할 수 없습니다. 앱별 프로필을 따로 만들어 주세요.")
+                }
+                guard args["bundleIds"]?.arrayValue != nil else {
+                    throw DeckToolError("앱 bundleId 목록(bundleIds)이 필요합니다.")
+                }
+                let ids = normalizedBundleIds(args["bundleIds"])
+                var newIds: [String]
+                switch operation {
+                case "set_apps": newIds = ids
+                case "add_apps": newIds = profile.bundleIds + ids.filter { !profile.bundleIds.contains($0) }
+                default: newIds = profile.bundleIds.filter { !ids.contains($0) }
+                }
+                if operation != "remove_apps" {
+                    try checkBundleConflicts(newIds, excluding: profile.id, in: config)
+                }
+                config.updateProfile(profile.id) { $0.bundleIds = newIds }
+                affectedId = profile.id
+            case "set_auto_switch":
+                guard let enabled = args["enabled"]?.boolValue else {
+                    throw DeckToolError("자동 전환 여부(enabled: true/false)가 필요합니다.")
+                }
+                config.autoSwitch = enabled
+            default:
+                throw DeckToolError("지원하지 않는 프로필 작업입니다: \(operation)")
+            }
+        }
+
+        let config = try configStore.loadOrCreate()
+        var result: [String: JSONValue] = [
+            "ok": .bool(true),
+            "configVersion": .int(version),
+            "operation": .string(operation),
+            "autoSwitch": .bool(config.autoSwitch)
+        ]
+        if let affectedId, let profile = config.profiles.first(where: { $0.id == affectedId }) {
+            result["profile"] = serializeProfile(profile, in: config)
+        }
+        if let deletedName { result["deletedName"] = .string(deletedName) }
+        return .object(result)
+    }
+
+    private func requiredProfileQuery(_ args: [String: JSONValue]) throws -> String {
+        guard let q = nonEmpty(args["profileNameOrId"]?.stringValue) else {
+            throw DeckToolError("대상 프로필 이름 또는 ID(profileNameOrId)가 필요합니다.")
+        }
+        return q
+    }
+
+    private func nonEmpty(_ value: String?) -> String? {
+        guard let v = value?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
+        return v
+    }
+
+    private func normalizedBundleIds(_ value: JSONValue?) -> [String] {
+        var seen = Set<String>()
+        return (value?.arrayValue ?? []).compactMap { nonEmpty($0.stringValue) }.filter { seen.insert($0).inserted }
+    }
+
+    /// 다른 앱별(기본이 아닌) 프로필에 이미 연결된 앱이면 거절합니다.
+    private func checkBundleConflicts(_ bundleIds: [String], excluding profileId: UUID?, in config: DeckConfig) throws {
+        for id in bundleIds {
+            if let other = config.profiles.first(where: {
+                $0.id != profileId && $0.id != config.defaultProfileId && $0.bundleIds.contains(id)
+            }) {
+                throw DeckToolError("'\(id)' 앱은 이미 '\(other.name)' 프로필에 연결되어 있습니다. 먼저 그 프로필에서 제외해 주세요.")
+            }
+        }
+    }
+
+    private func serializeProfile(_ profile: Profile, in config: DeckConfig) -> JSONValue {
+        .object([
+            "id": .string(profile.id.uuidString),
+            "name": .string(profile.name),
+            "isDefault": .bool(profile.id == config.defaultProfileId),
+            "bundleIds": .array(profile.bundleIds.map(JSONValue.string)),
+            "pages": .array(profile.pages.map { page in
+                .object([
+                    "id": .string(page.id.uuidString),
+                    "name": .string(page.name),
+                    "symbol": .string(page.symbol),
+                    "itemCount": .int(page.items.filter { !$0.isSpacer }.count)
+                ])
+            })
+        ])
+    }
+
+    // MARK: 앱별 기본 버튼 묶음
+
+    public func listAppPresets(bundleId: String?) throws -> JSONValue {
+        if let bundleId = nonEmpty(bundleId) {
+            guard let items = AppButtonCatalog.buttons(for: bundleId) else {
+                throw DeckToolError("이 앱의 기본 버튼 묶음이 없습니다: \(bundleId)")
+            }
+            return .object([
+                "bundleId": .string(bundleId),
+                "buttonCount": .int(items.count),
+                "buttons": .array(items.enumerated().map { serializeItem($1, slot: $0) })
+            ])
+        }
+        let presets: [JSONValue] = AppButtonCatalog.bundleIds.sorted().map { id in
+            let items = AppButtonCatalog.buttons(for: id) ?? []
+            let titles: [JSONValue] = items.compactMap {
+                if case .button(let b) = $0 { return .string(b.title) }
+                if case .folder(let f) = $0 { return .string(f.title) }
+                return nil
+            }
+            return .object(["bundleId": .string(id), "buttonCount": .int(titles.count), "titles": .array(titles)])
+        }
+        return .object(["presets": .array(presets)])
+    }
+
+    public func importAppPreset(args: [String: JSONValue]) throws -> JSONValue {
+        guard let bundleId = nonEmpty(args["bundleId"]?.stringValue) else {
+            throw DeckToolError("앱 bundleId가 필요합니다.")
+        }
+        guard AppButtonCatalog.buttons(for: bundleId) != nil else {
+            throw DeckToolError("이 앱의 기본 버튼 묶음이 없습니다: \(bundleId)")
+        }
+        let replace = args["replace"]?.boolValue ?? false
+        let profileQuery = nonEmpty(args["profileNameOrId"]?.stringValue)
+        let explicitName = nonEmpty(args["name"]?.stringValue)
+        let appName = appsProvider().first { $0.bundleId == bundleId }?.name
+
+        var profileId = UUID()
+        var created = false
+        var addedTitles: [String] = []
+        var pageName = ""
+
+        let version = try mutateConfig { config in
+            created = false
+            addedTitles = []
+            let items = (AppButtonCatalog.buttons(for: bundleId) ?? []).map(freshCopy)
+            let profile: Profile
+            if let profileQuery {
+                profile = try findProfile(in: config, query: profileQuery)
+            } else if let existing = config.profiles.first(where: {
+                $0.id != config.defaultProfileId && $0.bundleIds.contains(bundleId)
+            }) {
+                profile = existing
+            } else {
+                let name = explicitName ?? appName ?? bundleId
+                guard !config.profiles.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+                    throw DeckToolError("같은 이름의 프로필이 이미 있습니다: \(name). name 또는 profileNameOrId를 지정해 주세요.")
+                }
+                let newProfile = Profile(name: name, bundleIds: [bundleId],
+                                         pages: [Page(name: "버튼", symbol: "square.grid.2x2", items: [])])
+                config.profiles.append(newProfile)
+                profile = newProfile
+                created = true
+            }
+            profileId = profile.id
+            var pageId = profile.pages.first?.id
+            if pageId == nil {
+                pageId = config.addPage(to: profile.id, name: "버튼")
+            }
+            guard let pageId, let page = config.page(profile.id, pageId) else {
+                throw DeckToolError("버튼을 넣을 페이지를 만들지 못했습니다.")
+            }
+            pageName = page.name
+            let container = ItemContainer(profileId: profile.id, pageId: pageId)
+            let base = replace ? [] : DeckEditing.trimmingTrailingSpacers(page.items)
+            config.setItems(base + items, in: container)
+            addedTitles = items.compactMap { if case .button(let b) = $0 { b.title } else { nil } }
+        }
+
+        let config = try configStore.loadOrCreate()
+        return .object([
+            "ok": .bool(true),
+            "configVersion": .int(version),
+            "createdProfile": .bool(created),
+            "replaced": .bool(replace),
+            "page": .string(pageName),
+            "addedCount": .int(addedTitles.count),
+            "addedTitles": .array(addedTitles.map(JSONValue.string)),
+            "profile": config.profiles.first { $0.id == profileId }.map { serializeProfile($0, in: config) } ?? .null
+        ])
+    }
+
+    /// 새 UUID로 항목을 복사합니다(폴더 안 항목 포함).
+    private func freshCopy(_ item: DeckItem) -> DeckItem {
+        switch item {
+        case .button(var b):
+            b.id = UUID()
+            return .button(b)
+        case .folder(var f):
+            f.id = UUID()
+            f.items = f.items.map(freshCopy)
+            return .folder(f)
+        case .spacer:
+            return .newSpacer()
+        }
+    }
+
+    // MARK: 버튼 이동
+
+    public func moveButton(args: [String: JSONValue]) throws -> JSONValue {
+        guard let query = nonEmpty(args["buttonIdOrTitle"]?.stringValue) else {
+            throw DeckToolError("옮길 버튼의 ID 또는 이름(buttonIdOrTitle)이 필요합니다.")
+        }
+        let toSlot = args["toSlot"]?.intValue
+        if let toSlot, toSlot < 0 { throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.") }
+        var fromDesc = ""
+        var toDesc = ""
+        var finalSlot = 0
+        var moved: DeckButton?
+
+        let version = try mutateConfig { config in
+            let match = try locateButton(in: config, query: query,
+                                         pageQuery: args["pageNameOrId"]?.stringValue,
+                                         pinnedOnly: args["pinned"]?.boolValue,
+                                         profileQuery: args["profileNameOrId"]?.stringValue)
+            moved = match.button
+
+            enum Destination: Equatable { case pinned, container(ItemContainer) }
+            let destination: Destination
+            var destName = "고정 버튼"
+            let hasContainerTarget = [args["toProfileNameOrId"], args["toPageNameOrId"], args["toFolderNameOrId"]]
+                .contains { nonEmpty($0?.stringValue) != nil }
+            if args["toPinned"]?.boolValue == true {
+                destination = .pinned
+            } else if hasContainerTarget {
+                var sourceContainer: ItemContainer?
+                if case .container(let c, _) = match.location { sourceContainer = c }
+                let profile: Profile
+                if let q = nonEmpty(args["toProfileNameOrId"]?.stringValue) {
+                    profile = try findProfile(in: config, query: q)
+                } else if let sc = sourceContainer, let p = config.profiles.first(where: { $0.id == sc.profileId }) {
+                    profile = p
+                } else {
+                    profile = try findProfile(in: config, query: nil)
+                }
+                let page: Page
+                if let q = nonEmpty(args["toPageNameOrId"]?.stringValue) {
+                    guard let found = findPage(in: profile, query: q) else {
+                        throw DeckToolError("옮길 페이지를 찾지 못했습니다: \(q)")
+                    }
+                    page = found
+                } else if let sc = sourceContainer, sc.profileId == profile.id, let p = config.page(profile.id, sc.pageId) {
+                    page = p
+                } else {
+                    guard let first = profile.pages.first else {
+                        throw DeckToolError("'\(profile.name)' 프로필에 페이지가 없습니다.")
+                    }
+                    page = first
+                }
+                var container = ItemContainer(profileId: profile.id, pageId: page.id)
+                destName = page.name
+                if let q = nonEmpty(args["toFolderNameOrId"]?.stringValue) {
+                    guard let folder = findFolder(in: page, query: q) else {
+                        throw DeckToolError("옮길 폴더를 찾지 못했습니다: \(q)")
+                    }
+                    container.folderId = folder.id
+                    destName = "\(page.name) > \(folder.title)"
+                }
+                destination = .container(container)
+            } else {
+                switch match.location {
+                case .pinned: destination = .pinned
+                case .container(let c, let name): destination = .container(c); destName = name
+                }
+            }
+
+            switch match.location {
+            case .pinned: fromDesc = "고정 버튼"
+            case .container(_, let name): fromDesc = name
+            }
+            toDesc = destName
+
+            let source: Destination = {
+                switch match.location {
+                case .pinned: return .pinned
+                case .container(let c, _): return .container(c)
+                }
+            }()
+
+            if source == destination {
+                guard let toSlot else {
+                    throw DeckToolError("같은 위치 안에서 순서를 바꾸려면 toSlot이 필요합니다.")
+                }
+                switch match.location {
+                case .pinned(let idx):
+                    config.pinned.remove(at: idx)
+                    let clamped = min(toSlot, config.pinned.count)
+                    config.pinned.insert(match.button, at: clamped)
+                    finalSlot = clamped
+                case .container(let c, _):
+                    config.moveItem(id: match.button.id, toSlot: toSlot, in: c)
+                    finalSlot = config.items(in: c)?.firstIndex { $0.id == match.button.id } ?? toSlot
+                }
+                return
+            }
+
+            if case .pinned = destination, config.pinned.count >= DeckConfig.maxPinned {
+                throw DeckToolError("고정 버튼은 최대 \(DeckConfig.maxPinned)개까지 둘 수 있습니다.")
+            }
+            switch match.location {
+            case .pinned(let idx): config.pinned.remove(at: idx)
+            case .container(let c, _): config.removeItem(id: match.button.id, in: c)
+            }
+            switch destination {
+            case .pinned:
+                let index = min(toSlot ?? config.pinned.count, config.pinned.count)
+                config.pinned.insert(match.button, at: index)
+                finalSlot = index
+            case .container(let c):
+                let slot = toSlot ?? (config.items(in: c)?.count ?? 0)
+                guard config.place(.button(match.button), atSlot: slot, in: c) else {
+                    throw DeckToolError("버튼을 옮길 수 없습니다.")
+                }
+                finalSlot = config.items(in: c)?.firstIndex { $0.id == match.button.id } ?? slot
+            }
+        }
+
+        return .object([
+            "ok": .bool(true),
+            "configVersion": .int(version),
+            "from": .string(fromDesc),
+            "to": .string(toDesc),
+            "slot": .int(finalSlot),
+            "button": moved.map { serializeButton($0, slot: finalSlot) } ?? .null
+        ])
+    }
+
+    // MARK: 폴더 관리
+
+    public func manageFolder(args: [String: JSONValue]) throws -> JSONValue {
+        guard let operation = args["operation"]?.stringValue else {
+            throw DeckToolError("작업 종류(operation: list, add, rename, delete)가 필요합니다.")
+        }
+        let profileQuery = args["profileNameOrId"]?.stringValue
+        let pageQuery = nonEmpty(args["pageNameOrId"]?.stringValue)
+
+        if operation == "list" {
+            let config = try configStore.loadOrCreate()
+            let profile = try findProfile(in: config, query: profileQuery)
+            let pages: [Page]
+            if let pageQuery {
+                guard let page = findPage(in: profile, query: pageQuery) else {
+                    throw DeckToolError("페이지를 찾지 못했습니다: \(pageQuery)")
+                }
+                pages = [page]
+            } else {
+                pages = profile.pages
+            }
+            var folders: [JSONValue] = []
+            for page in pages {
+                for (slot, item) in page.items.enumerated() {
+                    guard case .folder(let f) = item else { continue }
+                    folders.append(serializeFolder(f, slot: slot, pageName: page.name))
+                }
+            }
+            return .object([
+                "profileId": .string(profile.id.uuidString),
+                "profileName": .string(profile.name),
+                "folders": .array(folders)
+            ])
+        }
+
+        var result: JSONValue = .null
+        var location = ""
+        let version = try mutateConfig { config in
+            switch operation {
+            case "add":
+                guard let title = nonEmpty(args["title"]?.stringValue) else {
+                    throw DeckToolError("폴더 이름(title)이 필요합니다.")
+                }
+                let (profile, page) = try resolvePage(in: config, query: pageQuery, profileQuery: profileQuery)
+                let folder = Folder(title: title,
+                                    icon: .symbol(nonEmpty(args["iconValue"]?.stringValue) ?? "folder.fill"),
+                                    style: ButtonStyle(colorIndex: try parseColor(args["color"]) ?? 0),
+                                    items: [])
+                let container = ItemContainer(profileId: profile.id, pageId: page.id)
+                let slot = args["slot"]?.intValue ?? nextAvailableSlot(in: page.items)
+                guard slot >= 0 else { throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.") }
+                guard config.place(.folder(folder), atSlot: slot, in: container) else {
+                    throw DeckToolError("폴더를 배치할 수 없습니다.")
+                }
+                result = serializeFolder(folder, slot: slot, pageName: page.name)
+                location = page.name
+            case "rename":
+                let (profile, page, folder) = try locateFolder(in: config, profileQuery: profileQuery,
+                                                               pageQuery: pageQuery, args: args)
+                var updated = folder
+                if let title = nonEmpty(args["title"]?.stringValue) { updated.title = title }
+                if let icon = nonEmpty(args["iconValue"]?.stringValue) { updated.icon = .symbol(icon) }
+                if args["color"] != nil, let idx = try parseColor(args["color"]) { updated.style.colorIndex = idx }
+                let container = ItemContainer(profileId: profile.id, pageId: page.id)
+                config.replaceItem(.folder(updated), in: container)
+                if let slot = args["slot"]?.intValue {
+                    guard slot >= 0 else { throw DeckToolError("슬롯 번호는 0 이상이어야 합니다.") }
+                    config.moveItem(id: folder.id, toSlot: slot, in: container)
+                }
+                let items = config.items(in: container) ?? []
+                let finalSlot = items.firstIndex { $0.id == folder.id } ?? 0
+                if case .folder(let saved)? = items.first(where: { $0.id == folder.id }) {
+                    result = serializeFolder(saved, slot: finalSlot, pageName: page.name)
+                }
+                location = page.name
+            case "delete":
+                let (profile, page, folder) = try locateFolder(in: config, profileQuery: profileQuery,
+                                                               pageQuery: pageQuery, args: args)
+                let container = ItemContainer(profileId: profile.id, pageId: page.id)
+                let keepItems = args["keepItems"]?.boolValue ?? true
+                if keepItems {
+                    var items = page.items
+                    guard let index = items.firstIndex(where: { $0.id == folder.id }) else {
+                        throw DeckToolError("폴더를 찾지 못했습니다.")
+                    }
+                    items.replaceSubrange(index...index, with: DeckEditing.trimmingTrailingSpacers(folder.items))
+                    config.setItems(items, in: container)
+                } else {
+                    config.removeItem(id: folder.id, in: container)
+                }
+                result = .object([
+                    "deletedId": .string(folder.id.uuidString),
+                    "deletedTitle": .string(folder.title),
+                    "keptItemCount": .int(keepItems ? folder.items.filter { !$0.isSpacer }.count : 0)
+                ])
+                location = page.name
+            default:
+                throw DeckToolError("지원하지 않는 폴더 작업입니다: \(operation)")
+            }
+        }
+
+        return .object([
+            "ok": .bool(true),
+            "configVersion": .int(version),
+            "operation": .string(operation),
+            "page": .string(location),
+            "folder": result
+        ])
+    }
+
+    private func locateFolder(in config: DeckConfig, profileQuery: String?, pageQuery: String?,
+                              args: [String: JSONValue]) throws -> (Profile, Page, Folder) {
+        guard let folderQuery = nonEmpty(args["folderNameOrId"]?.stringValue) else {
+            throw DeckToolError("대상 폴더 이름 또는 ID(folderNameOrId)가 필요합니다.")
+        }
+        let profile = try findProfile(in: config, query: profileQuery)
+        let pages: [Page]
+        if let pageQuery {
+            guard let page = findPage(in: profile, query: pageQuery) else {
+                throw DeckToolError("페이지를 찾지 못했습니다: \(pageQuery)")
+            }
+            pages = [page]
+        } else {
+            pages = profile.pages
+        }
+        let found = pages.compactMap { page in findFolder(in: page, query: folderQuery).map { (page, $0) } }
+        guard let first = found.first else {
+            throw DeckToolError("폴더를 찾지 못했습니다: \(folderQuery)")
+        }
+        guard found.count == 1 else {
+            throw DeckToolError("'\(folderQuery)' 폴더가 여러 페이지에 있습니다(\(found.map(\.0.name).joined(separator: ", "))). pageNameOrId를 지정해 주세요.")
+        }
+        return (profile, first.0, first.1)
+    }
+
+    private func serializeFolder(_ f: Folder, slot: Int, pageName: String) -> JSONValue {
+        .object([
+            "kind": .string("folder"),
+            "id": .string(f.id.uuidString),
+            "title": .string(f.title),
+            "page": .string(pageName),
+            "slot": .int(slot),
+            "icon": serializeIcon(f.icon),
+            "colorIndex": .int(f.style.colorIndex),
+            "items": .array(f.items.enumerated().map { serializeItem($1, slot: $0) })
+        ])
+    }
+
+    // MARK: 버튼 일괄 추가
+
+    public func addButtons(args: [String: JSONValue]) throws -> JSONValue {
+        guard let array = args["buttons"]?.arrayValue, !array.isEmpty else {
+            throw DeckToolError("추가할 버튼 목록(buttons)이 필요합니다.")
+        }
+        let topProfile = args["profileNameOrId"]?.stringValue
+        var prepared: [(DeckButton, [String: JSONValue])] = []
+        for (index, element) in array.enumerated() {
+            guard let obj = element.objectValue else {
+                throw DeckToolError("buttons[\(index)]: 버튼 항목은 객체여야 합니다.")
+            }
+            do {
+                prepared.append((try buildButton(from: obj), obj))
+            } catch {
+                throw DeckToolError("buttons[\(index)]: \(error.localizedDescription)")
+            }
+        }
+
+        var results: [JSONValue] = []
+        let version = try mutateConfig { config in
+            results = []
+            for (index, (button, obj)) in prepared.enumerated() {
+                do {
+                    let placed = try placeButton(button, args: obj,
+                                                 profileQuery: obj["profileNameOrId"]?.stringValue ?? topProfile,
+                                                 in: &config)
+                    results.append(.object([
+                        "index": .int(index),
+                        "location": .string(placed.location),
+                        "button": serializeButton(button, slot: placed.slot)
+                    ]))
+                } catch {
+                    throw DeckToolError("buttons[\(index)]: \(error.localizedDescription)")
+                }
+            }
+        }
+
+        return .object([
+            "ok": .bool(true),
+            "configVersion": .int(version),
+            "addedCount": .int(results.count),
+            "added": .array(results)
+        ])
+    }
+
+    // MARK: 동작 설명
+
+    public func describeActions() -> JSONValue {
+        func field(_ name: String, _ type: String, _ required: Bool, _ description: String) -> JSONValue {
+            .object(["name": .string(name), "type": .string(type), "required": .bool(required), "description": .string(description)])
+        }
+        func entry(_ type: String, _ description: String, _ fields: [JSONValue], _ example: JSONValue) -> JSONValue {
+            .object(["type": .string(type), "description": .string(description), "fields": .array(fields), "example": example])
+        }
+        let target = field("target", "object", false, "{bundleId, returnToPrevious}. 대상 앱을 앞으로 가져온 뒤 입력합니다. bundleId에 '\(ActionTarget.defaultBrowser)'를 쓰면 맥의 기본 브라우저입니다.")
+        let keys = KeyCodes.table.keys.sorted()
+        let actions: [JSONValue] = [
+            entry("hotkey", "단축키를 누릅니다.", [
+                field("key", "string", true, "키 이름: \(keys.joined(separator: " "))"),
+                field("modifiers", "string[]", false, "보조 키: \(KeyModifier.allCases.map(\.rawValue).joined(separator: ", "))"),
+                target
+            ], .object(["type": .string("hotkey"), "key": .string("t"), "modifiers": .array([.string("cmd")])])),
+            entry("text", "글자를 입력합니다.", [
+                field("text", "string", true, "입력할 글자(비울 수 없음)."),
+                field("method", "string", false, "unicode(기본값) 또는 paste."),
+                target
+            ], .object(["type": .string("text"), "text": .string("안녕하세요"), "method": .string("unicode")])),
+            entry("app.open", "앱을 실행하거나 앞으로 가져옵니다.", [field("bundleId", "string", true, "앱 bundleId.")],
+                  .object(["type": .string("app.open"), "bundleId": .string("com.apple.Safari")])),
+            entry("app.quit", "앱을 종료합니다.", [field("bundleId", "string", true, "앱 bundleId.")],
+                  .object(["type": .string("app.quit"), "bundleId": .string("com.apple.Safari")])),
+            entry("open.url", "URL을 엽니다.", [field("url", "string", true, "스킴(https:// 등)을 포함한 URL.")],
+                  .object(["type": .string("open.url"), "url": .string("https://www.apple.com")])),
+            entry("open.path", "파일이나 폴더를 엽니다.", [field("path", "string", true, "파일 또는 폴더 경로.")],
+                  .object(["type": .string("open.path"), "path": .string("~/Downloads")])),
+            entry("media", "미디어를 조작합니다.", [
+                field("command", "string", true, MediaCommand.allCases.map(\.rawValue).joined(separator: ", "))
+            ], .object(["type": .string("media"), "command": .string("playPause")])),
+            entry("volume", "음량을 조절합니다.", [
+                field("command", "string", true, "up, down, set, toggleMute"),
+                field("step", "integer", false, "up, down의 변화량(1~100, 기본값 6)."),
+                field("value", "integer", false, "set의 음량(0~100). set일 때 필수입니다.")
+            ], .object(["type": .string("volume"), "command": .string("up"), "step": .int(6)])),
+            entry("shortcut", "macOS 단축어를 실행합니다.", [
+                field("name", "string", true, "단축어 이름."),
+                field("input", "string", false, "단축어에 넘길 입력.")
+            ], .object(["type": .string("shortcut"), "name": .string("집중 모드")])),
+            entry("applescript", "AppleScript를 실행합니다.", [field("source", "string", true, "AppleScript 원문.")],
+                  .object(["type": .string("applescript"), "source": .string("display notification \"완료\"")])),
+            entry("shell", "셸 명령을 실행합니다.", [
+                field("command", "string", true, "실행할 명령."),
+                field("timeoutSec", "integer", false, "제한 시간(1~\(Action.maxShellTimeoutSec)초, 기본값 30).")
+            ], .object(["type": .string("shell"), "command": .string("open -a Terminal")])),
+            entry("system", "시스템 기능을 실행합니다.", [
+                field("command", "string", true, SystemCommand.allCases.map(\.rawValue).joined(separator: ", "))
+            ], .object(["type": .string("system"), "command": .string("screenshot")])),
+            entry("sequence", "여러 동작을 순서대로 실행합니다.", [
+                field("steps", "object[]", true, "[{action, delayMs}] 최대 \(Action.maxSequenceSteps)개. delayMs는 0~10000, sequence 안에 sequence는 넣을 수 없습니다.")
+            ], .object(["type": .string("sequence"), "steps": .array([
+                .object(["action": .object(["type": .string("app.open"), "bundleId": .string("com.apple.Safari")]), "delayMs": .int(500)]),
+                .object(["action": .object(["type": .string("hotkey"), "key": .string("t"), "modifiers": .array([.string("cmd")])]), "delayMs": .int(0)])
+            ])])),
+            entry("page", "아이패드에서 지정한 페이지로 이동합니다.", [field("pageId", "string", true, "이동할 페이지 UUID(zerodeck_get_overview로 확인).")],
+                  .object(["type": .string("page"), "pageId": .string("00000000-0000-0000-0000-000000000000")]))
+        ]
+        return .object([
+            "actions": .array(actions),
+            "stateBindings": .array([
+                .object(["value": .object(["type": .string("muted")]), "description": .string("음소거 상태일 때 켜짐으로 표시합니다.")]),
+                .object(["value": .object(["type": .string("playing")]), "description": .string("미디어 재생 중일 때 켜짐으로 표시합니다.")]),
+                .object(["value": .object(["type": .string("appRunning"), "bundleId": .string("com.apple.Safari")]), "description": .string("지정한 앱이 실행 중일 때 켜짐으로 표시합니다.")])
+            ]),
+            "iconTypes": .array([
+                .object(["type": .string("symbol"), "description": .string("SF Symbols 이름(iconValue). 예: terminal")]),
+                .object(["type": .string("appIcon"), "description": .string("맥 앱 아이콘(iconValue에 bundleId). app.open, app.quit 동작이면 생략 시 그 앱을 씁니다.")]),
+                .object(["type": .string("none"), "description": .string("아이콘 없이 이름만 표시합니다.")])
+            ]),
+            "palette": .array(Palette.names.enumerated().map { idx, name in
+                .object(["index": .int(idx), "name": .string(name), "hex": .string(String(format: "#%06X", Palette.colors[idx]))])
+            })
+        ])
+    }
+
+    // MARK: 설정 내보내기
+
+    public func exportConfig() throws -> JSONValue {
+        try JSONValue.fromEncodable(try configStore.loadOrCreate())
     }
 }

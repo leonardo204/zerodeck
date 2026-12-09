@@ -166,7 +166,7 @@ struct MCPToolsTests {
         let listReq = Data(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#.utf8)
         let listResp = try #require(await MCPStdioBridge.handleLine(listReq, infoFileURL: infoURL, fallbackHandler: handler))
         let listObj = try JSONDecoder().decode([String: JSONValue].self, from: listResp)
-        #expect((listObj["result"]?.objectValue?["tools"]?.arrayValue?.count ?? 0) == 8)
+        #expect((listObj["result"]?.objectValue?["tools"]?.arrayValue?.count ?? 0) == MCPToolCatalog.definitions.count)
 
         let callReq = Data(#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"zerodeck_add_button","arguments":{"title":"터미널 실행","pageNameOrId":"시스템","action":{"type":"shell","command":"echo ok"}}}}"#.utf8)
         let callResp = try #require(await MCPStdioBridge.handleLine(callReq, infoFileURL: infoURL, fallbackHandler: handler))
