@@ -11,7 +11,7 @@ export const SITE = "https://deck.zerolive.co.kr";
  */
 export const APP_STORE_URL = "https://apps.apple.com/app/id6843932557";
 export const REPO_URL = "https://github.com/leonardo204/zerodeck";
-export const AGENT_VERSION = "1.0.13";
+export const AGENT_VERSION = "1.0.14";
 export const RELEASE_ZIP = `${REPO_URL}/releases/download/v${AGENT_VERSION}/zerodeck-agent-${AGENT_VERSION}.zip`;
 export const BREW_CMD = "brew install --cask leonardo204/zerodeck/zerodeck-agent";
 export const CONTACT_EMAIL = "zerolive7@gmail.com";
