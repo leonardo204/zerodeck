@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "ZeroDeckKit",
-    platforms: [.iOS(.v18), .macOS(.v15)],
+    platforms: [.iOS(.v17), .macOS(.v15)],
     products: [
         .library(name: "ZeroDeckKit", targets: ["ZeroDeckKit"])
     ],
