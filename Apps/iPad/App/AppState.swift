@@ -364,7 +364,6 @@ final class AppState {
     func connectionLost() {
         nowPlaying = nil
         live = nil
-        approvalTarget = nil
         systemStats = nil
         // 연결이 끊기면 원인 앱 표시(빨간 테두리)는 지웁니다.
         usage?.culprits = nil
@@ -548,9 +547,7 @@ final class AppState {
         case .stateLive:
             if let payload = try? MessageCoder.decode(LivePayload.self, from: data).payload {
                 live = payload
-                if let target = approvalTarget, !(payload.ai?.approvals.contains { $0.id == target.id } ?? false) {
-                    approvalTarget = nil
-                }
+                pruneDismissedWaiting()
             }
         case .statePermissions:
             permissions = try? MessageCoder.decode(PermissionsPayload.self, from: data).payload
@@ -725,12 +722,9 @@ final class AppState {
         switch kind {
         case .command, .shortcut:
             return false
-        case .aiSessions(let source, let project):
-            // 이 버튼에 맞는 Claude Code 권한 요청이 있으면 허용, 거부 화면을 엽니다.
-            if let request = live?.ai?.pendingApprovals(source: source, project: project).first {
-                approvalTarget = request
-                return true
-            }
+        case .aiSessions:
+            // 확인 대기 > 작업 중 > 쉬는 중 순서로 고른 세션의 앱(터미널, naby)을 맥에서 앞으로 가져옵니다. 응답은 터미널에서 합니다.
+            break
         case .toggle(let t):
             if !t.isSettable { return false }
         }
@@ -759,24 +753,39 @@ final class AppState {
         live?.values[button.id.uuidString]
     }
 
-    /// 아직 기다리는 Claude Code 권한 요청(오래된 순)
-    var pendingApprovals: [ApprovalRequest] {
+    /// 위쪽 알림에 보여 줄 확인 대기 세션(먼저 기다린 순). 위로 밀어 닫은 대기는 빼고, 세션이 대기에서 벗어나면 저절로 사라집니다.
+    var waitingSessions: [AISession] {
         guard liveSupported, isConnected else { return [] }
-        return live?.ai?.approvals.sorted { $0.createdAt < $1.createdAt } ?? []
+        return (live?.ai?.waitingSessions ?? []).filter { !dismissedWaiting.contains(Self.waitingKey($0)) }
     }
 
-    /// Claude Code 권한 요청 허용, 거부
-    func decide(_ request: ApprovalRequest, allow: Bool) {
-        if approvalTarget?.id == request.id { approvalTarget = nil }
-        // 맥의 다음 알림을 기다리지 않고 화면에서 바로 뺍니다.
-        live?.ai?.approvals.removeAll { $0.id == request.id }
+    /// 확인 대기 한 번을 나타내는 값(같은 세션이 다시 대기에 들어가면 새 알림)
+    static func waitingKey(_ session: AISession) -> String {
+        "\(session.id)|\(session.statusSince?.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// 위로 밀어 이번 확인 대기 알림만 닫습니다.
+    func dismissWaiting(_ session: AISession) {
+        dismissedWaiting.insert(Self.waitingKey(session))
+    }
+
+    /// 대기에서 벗어난 세션의 닫힘 기록은 지웁니다.
+    private func pruneDismissedWaiting() {
+        guard !dismissedWaiting.isEmpty else { return }
+        let current = Set((live?.ai?.waitingSessions ?? []).map(Self.waitingKey))
+        dismissedWaiting.formIntersection(current)
+    }
+
+    /// 확인 대기 알림의 "터미널 열기", "naby 열기": 세션을 띄운 앱을 맥에서 앞으로 가져옵니다.
+    func focusSession(_ session: AISession) {
+        guard liveSupported else { return }
         Task {
             do {
-                _ = try await connection.request(.aiDecide, AIDecidePayload(requestId: request.id, allow: allow),
-                                                 expecting: EmptyPayload.self)
-                showToast(allow ? "허용했습니다." : "거부했습니다.")
+                let reply = try await connection.request(.liveFocus, LiveFocusPayload(sessionId: session.id),
+                                                         expecting: ActionResultPayload.self)
+                if !reply.payload.ok { showToast(reply.payload.message ?? "앱을 앞으로 가져오지 못했습니다.") }
             } catch ClientError.server(_, let message) {
-                showToast(message ?? "처리하지 못했습니다.")
+                showToast(message ?? "앱을 앞으로 가져오지 못했습니다.")
             } catch {
                 showToast("맥에서 응답이 없습니다.")
             }
@@ -880,8 +889,8 @@ final class AppState {
     private(set) var liveSupported = false
     /// 실시간 표시 값(명령 결과, AI 작업 상태, 켜짐 상태)
     var live: LivePayload?
-    /// 허용, 거부 화면에 띄운 Claude Code 권한 요청
-    var approvalTarget: ApprovalRequest?
+    /// 위로 밀어 닫은 확인 대기 알림(세션 ID와 대기 시작 시각)
+    private var dismissedWaiting: Set<String> = []
     /// 맥에서 받은 값을 화면 설정에 넣는 중(이때 바뀐 값은 맥으로 다시 올리지 않음)
     @ObservationIgnored private var applyingShared = false
     /// 아이패드에서 바꾸고 아직 맥에 올리지 못한 항목

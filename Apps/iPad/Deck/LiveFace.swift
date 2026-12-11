@@ -2,7 +2,7 @@ import SwiftUI
 import ZeroDeckKit
 
 /// 실시간 표시 버튼 겉모습(맥 에이전트 1.0.17 이상). 명령, 단축어 결과는 이름을 작게 위에, 값을 크게 아래에 보여 주고,
-/// AI 작업 상태는 기호와 한 단어 상태(승인 대기, 작업 중, 쉬는 중)를 보여 줍니다.
+/// AI 작업 상태는 기호와 한 단어 상태(확인 대기, 작업 중, 쉬는 중)를 보여 줍니다.
 struct LiveKeyFace: View {
     @Environment(AppState.self) private var state
     @Environment(\.deckStyle) private var deck
@@ -121,85 +121,41 @@ struct LiveKeyFace: View {
     }
 }
 
-/// Claude Code 권한 요청 알림(버튼이 없어도 위쪽에 표시)
-struct ApprovalBanner: View {
+/// 확인 대기 알림(버튼이 없어도 위쪽에 표시). Claude Code가 터미널에 권한 확인이나 질문을 띄우면 보여 주고,
+/// 세션이 대기에서 벗어나면 저절로 사라집니다. 응답은 맥 터미널에서만 하므로 앱을 앞으로 가져오는 버튼 하나만 둡니다.
+/// 덱 화면을 가리지 않고, 위로 밀면 이번 대기 알림만 닫습니다.
+struct WaitingBanner: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        if let request = state.pendingApprovals.first {
+        if let session = state.waitingSessions.first {
             HStack(spacing: 10) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(request.projectName) · \(request.toolName) 승인 요청")
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    if !request.summary.isEmpty {
-                        Text(request.summary).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
+                Text(session.waitingBannerText)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 Spacer()
-                if state.pendingApprovals.count > 1 {
-                    Text("외 \(state.pendingApprovals.count - 1)건").font(.caption).foregroundStyle(.secondary)
+                if state.waitingSessions.count > 1 {
+                    Text("외 \(state.waitingSessions.count - 1)건").font(.caption).foregroundStyle(.secondary)
                 }
-                Button("거부") { state.decide(request, allow: false) }
-                    .buttonStyle(.bordered)
-                Button("허용") { state.decide(request, allow: true) }
+                Button(session.source == .naby ? "naby 열기" : "터미널 열기") { state.focusSession(session) }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(Color.orange.opacity(0.14))
             .contentShape(Rectangle())
-            .onTapGesture { state.approvalTarget = request }
+            .gesture(
+                DragGesture(minimumDistance: 12).onEnded { value in
+                    if value.translation.height < -20 { state.dismissWaiting(session) }
+                }
+            )
+            .id(AppState.waitingKey(session))
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(request.projectName) 프로젝트 \(request.toolName) 승인 요청")
+            .accessibilityLabel(session.waitingBannerText)
+            .accessibilityAction(named: "알림 닫기") { state.dismissWaiting(session) }
         }
-    }
-}
-
-/// 권한 요청 자세히 보기와 허용, 거부
-struct ApprovalSheet: View {
-    @Environment(AppState.self) private var state
-    @Environment(\.dismiss) private var dismiss
-    let request: ApprovalRequest
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("요청") {
-                    LabeledContent("프로젝트", value: request.projectName)
-                    if let project = request.project, !project.isEmpty {
-                        LabeledContent("작업 폴더") { Text(project).font(.caption.monospaced()).multilineTextAlignment(.trailing) }
-                    }
-                    LabeledContent("도구", value: request.toolName)
-                }
-                if !request.summary.isEmpty {
-                    Section("내용") {
-                        Text(request.summary).font(.callout.monospaced()).textSelection(.enabled)
-                    }
-                }
-                Section {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let left = max(0, Int(request.expiresAt.timeIntervalSince(context.date)))
-                        Text(left > 0 ? "\(left)초 안에 결정하지 않으면 맥 터미널에서 다시 묻습니다." : "곧 맥 터미널에서 다시 묻습니다.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .navigationTitle("Claude Code 승인 요청")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("닫기") { dismiss() } }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("거부", role: .destructive) { state.decide(request, allow: false); dismiss() }
-                    Spacer()
-                    Button("허용") { state.decide(request, allow: true); dismiss() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }

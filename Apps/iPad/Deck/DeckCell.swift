@@ -159,12 +159,10 @@ struct DeckCell: View {
                     Text("실행 중인 세션이 없습니다.")
                 }
                 ForEach(sessions.prefix(6)) { s in
-                    let label = AIStatusSummary(state: s.isWaiting ? .waiting : s.status, count: 1).label
-                    Text("\(s.name ?? ((s.project ?? "") as NSString).lastPathComponent) · \(label)")
+                    let label = AIStatusSummary(state: s.status, count: 1).label
+                    let reason = s.waitingReason.map { " · \($0)" } ?? ""
+                    Text("\(s.name ?? ((s.project ?? "") as NSString).lastPathComponent) · \(label)\(reason)")
                 }
-            }
-            if let request = state.live?.ai?.pendingApprovals(source: source, project: project).first {
-                Button("승인 요청 보기", systemImage: "hand.raised") { state.approvalTarget = request }
             }
         case .toggle:
             EmptyView()
