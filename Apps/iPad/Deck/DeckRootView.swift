@@ -14,6 +14,7 @@ struct DeckRootView: View {
             VStack(spacing: 0) {
                 TopBar(showSidebar: $state.sidebarExpanded)
                 PermissionBanner()
+                ApprovalBanner()
                 if state.showStats {
                     StatsStrip()
                         .transition(.move(edge: .top).combined(with: .opacity))
@@ -80,6 +81,11 @@ struct DeckRootView: View {
             PageSettingsView(pageId: ref.id)
                 .environment(state)
         }
+        .sheet(item: Bindable(state).approvalTarget) { request in
+            ApprovalSheet(request: request)
+                .environment(state)
+        }
+        .animation(.easeInOut(duration: 0.2), value: state.pendingApprovals.map(\.id))
         .animation(.easeInOut(duration: 0.25), value: state.sidebarExpanded)
         .animation(.easeInOut(duration: 0.2), value: state.showStats)
     }

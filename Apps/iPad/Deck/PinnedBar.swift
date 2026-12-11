@@ -40,7 +40,7 @@ struct PinnedBar: View {
                     HStack(spacing: spacing) {
                         ForEach(state.config.pinned) { button in
                             KeyFace(title: button.title, icon: button.icon, style: button.style,
-                                    lit: state.isLit(button.stateBinding), side: side, compact: true,
+                                    lit: state.isLit(button), side: side, compact: true,
                                     showsTitle: false)
                                 .opacity(state.isConnected ? 1 : 0.55)
                                 .onTapGesture {

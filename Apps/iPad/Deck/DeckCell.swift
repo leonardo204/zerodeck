@@ -15,8 +15,8 @@ struct DeckCell: View {
         case .spacer:
             Color.clear.frame(width: side, height: side)
         case .button(let b):
-            key(title: b.title, icon: b.icon, style: b.style, lit: isLit(b), badge: hotkeyBadge(b),
-                failed: state.failedButtonId == b.id, culprit: state.culprit(for: item))
+            key(title: b.title, icon: b.icon, style: b.style, lit: liveFace(b) == nil && isLit(b), badge: hotkeyBadge(b),
+                failed: state.failedButtonId == b.id, culprit: state.culprit(for: item), button: b)
         case .folder(let f):
             key(title: f.title, icon: f.icon, style: f.style, lit: false, badge: nil, isFolder: true)
         }
@@ -24,9 +24,16 @@ struct DeckCell: View {
 
     private func key(title: String, icon: Icon, style: ZeroDeckKit.ButtonStyle, lit: Bool,
                      badge: String?, isFolder: Bool = false, failed: Bool = false,
-                     culprit: CulpritApp? = nil) -> some View {
-        return KeyFace(title: title, icon: icon, style: style, lit: lit, badge: badge,
-                       isFolder: isFolder, failed: failed, side: side)
+                     culprit: CulpritApp? = nil, button: DeckButton? = nil) -> some View {
+        let live = liveFace(button)
+        return Group {
+            if let button, let live {
+                LiveKeyFace(button: button, live: live, failed: failed, side: side)
+            } else {
+                KeyFace(title: title, icon: icon, style: style, lit: lit, badge: badge,
+                        isFolder: isFolder, failed: failed, side: side)
+            }
+        }
         .overlay {
             // 시스템 주의 단계의 원인 앱: 맥 상태 "위험"과 같은 빨강 테두리
             if culprit != nil {
@@ -79,10 +86,13 @@ struct DeckCell: View {
             state.tap(item)
         }
         .onLongPressGesture(minimumDuration: 0.6) {
-            // 원인 앱 바로가기는 길게 누르면 편집 대신 원인 설명(메뉴)을 보여 줍니다.
-            if !state.isEditing, culprit == nil { state.beginEditing() }
+            // 원인 앱 바로가기와 실시간 표시 버튼은 길게 누르면 편집 대신 설명(메뉴)을 보여 줍니다.
+            if !state.isEditing, culprit == nil, live == nil { state.beginEditing() }
         }
         .contextMenu {
+            if let button, let live, !state.isEditing {
+                liveMenu(button, live)
+            }
             if let culprit {
                 // 길게 누르면 원인 설명을 맨 위에 보여 줍니다.
                 Section {
@@ -121,7 +131,44 @@ struct DeckCell: View {
     }
 
     private func isLit(_ b: DeckButton) -> Bool {
-        state.isLit(b.stateBinding)
+        state.isLit(b)
+    }
+
+    /// 실시간 표시로 그릴 버튼(맥이 지원할 때, 켜짐 상태는 기존 모양에 켜짐 테두리로 표시)
+    private func liveFace(_ button: DeckButton?) -> LiveSource? {
+        guard state.liveSupported, let live = button?.live else { return nil }
+        if case .toggle = live.kind { return nil }
+        return live
+    }
+
+    @ViewBuilder private func liveMenu(_ button: DeckButton, _ live: LiveSource) -> some View {
+        switch live.kind {
+        case .command, .shortcut:
+            let value = state.liveValue(button)
+            Section {
+                Text(value.map { ($0.fullText?.isEmpty == false ? $0.fullText : $0.text) ?? $0.text } ?? "아직 결과가 없습니다.")
+                if let date = value?.updatedAt {
+                    Text("갱신 \(date.formatted(date: .omitted, time: .standard))")
+                }
+            }
+            Button("지금 새로 고침", systemImage: "arrow.clockwise") { state.refreshLive(button) }
+        case .aiSessions(let source, let project):
+            let sessions = state.live?.ai?.sessions(source: source, project: project) ?? []
+            Section {
+                if sessions.isEmpty {
+                    Text("실행 중인 세션이 없습니다.")
+                }
+                ForEach(sessions.prefix(6)) { s in
+                    let label = AIStatusSummary(state: s.isWaiting ? .waiting : s.status, count: 1).label
+                    Text("\(s.name ?? ((s.project ?? "") as NSString).lastPathComponent) · \(label)")
+                }
+            }
+            if let request = state.live?.ai?.pendingApprovals(source: source, project: project).first {
+                Button("승인 요청 보기", systemImage: "hand.raised") { state.approvalTarget = request }
+            }
+        case .toggle:
+            EmptyView()
+        }
     }
 
     private func hotkeyBadge(_ b: DeckButton) -> String? {

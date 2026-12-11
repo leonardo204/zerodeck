@@ -16,6 +16,9 @@ struct ButtonEditorSheet: View {
     @State private var binding: BindingKind = .none
     @State private var bindingApp = ""
     @State private var titleEdited = false
+    @State private var liveDraft = LiveDraft()
+    /// 편집 전 실시간 표시(맥이 지원하지 않을 때 그대로 둠)
+    @State private var originalLive: LiveSource?
     @State private var loaded = false
 
     enum BindingKind: String, CaseIterable, Identifiable {
@@ -58,6 +61,9 @@ struct ButtonEditorSheet: View {
                     IconPicker(icon: $icon)
                     ColorGrid(selection: $colorIndex)
                 }
+                if !isFolder, state.liveSupported {
+                    LiveEditor(draft: $liveDraft)
+                }
                 if !isFolder {
                     ActionEditor(draft: $draft)
                     Section {
@@ -94,11 +100,28 @@ struct ButtonEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("저장") { save(); dismiss() }
-                        .disabled((!isFolder && draft.validationMessage != nil) || icon == .image(sha256: ""))
+                        .disabled((!isFolder && (draft.validationMessage != nil || liveInvalid)) || icon == .image(sha256: ""))
+                }
+            }
+            .onChange(of: liveDraft) { old, new in
+                guard loaded, !isFolder else { return }
+                // AI 작업 상태와 켜짐 상태는 예전 아이패드용 기본 동작을 채웁니다.
+                let changedTarget = old.kind != new.kind || old.aiSource != new.aiSource || old.toggle != new.toggle
+                if changedTarget, let fallback = new.fallbackAction(nabyBundleId: state.live?.ai?.nabyBundleId) {
+                    draft = ActionDraft(fallback)
+                }
+                if !titleEdited, let suggested = new.suggestedTitle {
+                    title = suggested
+                    icon = .symbol(new.symbol)
                 }
             }
             .onChange(of: draft) { _, newValue in
                 guard !titleEdited, !isFolder else { return }
+                if let suggested = liveDraft.suggestedTitle {
+                    title = suggested
+                    icon = .symbol(liveDraft.symbol)
+                    return
+                }
                 title = newValue.suggestedTitle(appName: state.appName)
                 if newValue.kind == .appOpen || newValue.kind == .appQuit, !newValue.bundleId.isEmpty {
                     icon = .appIcon(bundleId: newValue.bundleId)
@@ -111,6 +134,8 @@ struct ButtonEditorSheet: View {
         .tint(.deckLit)
         .onAppear(perform: load)
     }
+
+    private var liveInvalid: Bool { state.liveSupported && liveDraft.validationMessage != nil }
 
     private func load() {
         defer { DispatchQueue.main.async { loaded = true } }
@@ -125,6 +150,8 @@ struct ButtonEditorSheet: View {
         case .button(let b):
             title = b.title; icon = b.icon; colorIndex = b.style.colorIndex
             draft = ActionDraft(b.action)
+            liveDraft = LiveDraft(b.live)
+            originalLive = b.live
             switch b.stateBinding {
             case .none: binding = .none
             case .muted?: binding = .muted
@@ -154,7 +181,8 @@ struct ButtonEditorSheet: View {
             }
             item = .button(DeckButton(id: existingId ?? UUID(), title: title, icon: icon,
                                       style: ButtonStyle(colorIndex: colorIndex), action: draft.build(),
-                                      stateBinding: stateBinding))
+                                      stateBinding: stateBinding,
+                                      live: state.liveSupported ? liveDraft.build() : originalLive))
         }
         switch target {
         case .new(let slot, _):

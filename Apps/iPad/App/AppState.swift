@@ -229,6 +229,13 @@ final class AppState {
         frontApp = ok.frontApp
         toggles = TogglesPayload(muted: ok.muted, volume: ok.volume, runningApps: toggles?.runningApps ?? [])
         sharedSettingsSupported = ok.supports(IPadSettingsSync.feature)
+        liveSupported = ok.supports(LiveButtons.feature)
+        if liveSupported {
+            // 맥 에이전트 1.0.17 이상: 실시간 표시 값을 받겠다고 알립니다.
+            Task { _ = try? await connection.request(.liveSubscribe, LiveSubscribePayload(), expecting: EmptyPayload.self) }
+        } else {
+            live = nil
+        }
         if !sharedSettingsSupported {
             // 예전 맥 에이전트(1.0.15 이하): 화면 설정은 기기 값만 씁니다. 올릴 항목을 쌓아 두지 않습니다.
             dirtySettingKeys.removeAll()
@@ -356,6 +363,8 @@ final class AppState {
 
     func connectionLost() {
         nowPlaying = nil
+        live = nil
+        approvalTarget = nil
         systemStats = nil
         // 연결이 끊기면 원인 앱 표시(빨간 테두리)는 지웁니다.
         usage?.culprits = nil
@@ -452,7 +461,19 @@ final class AppState {
         }
     }
 
-    /// 버튼의 켜진 상태
+    /// 버튼의 켜진 상태(켜짐 상태 실시간 표시가 있으면 그 값, 없으면 상태 연결 조건)
+    func isLit(_ button: DeckButton) -> Bool {
+        if liveSupported, let kind = button.live?.kind {
+            switch kind {
+            case .toggle(let t): return live?.toggles?.value(t) == true
+            case .aiSessions(let source, let project):
+                return live?.ai?.summary(source: source, project: project).state == .waiting
+            case .command, .shortcut: break
+            }
+        }
+        return isLit(button.stateBinding)
+    }
+
     func isLit(_ binding: StateBinding?) -> Bool {
         switch binding {
         case .muted?: toggles?.muted == true
@@ -523,6 +544,13 @@ final class AppState {
                 usage = u
                 if appliedUsage == nil { appliedUsage = u }
                 Task { await ensureAssets() }
+            }
+        case .stateLive:
+            if let payload = try? MessageCoder.decode(LivePayload.self, from: data).payload {
+                live = payload
+                if let target = approvalTarget, !(payload.ai?.approvals.contains { $0.id == target.id } ?? false) {
+                    approvalTarget = nil
+                }
             }
         case .statePermissions:
             permissions = try? MessageCoder.decode(PermissionsPayload.self, from: data).payload
@@ -657,6 +685,7 @@ final class AppState {
                 showToast("맥에 연결되지 않았습니다.")
                 return
             }
+            if pressLive(b) { return }
             run(b)
         case .spacer:
             break
@@ -684,6 +713,72 @@ final class AppState {
                 markFailed(button.id, message ?? code.userMessage)
             } catch {
                 markFailed(button.id, "맥에서 응답이 없습니다.")
+            }
+        }
+    }
+
+    // MARK: 실시간 표시(맥 에이전트 1.0.17 이상)
+
+    /// AI 작업 상태와 켜짐 상태 버튼을 처리합니다. 처리했으면 true(명령, 단축어 결과 버튼은 보통 동작을 실행).
+    func pressLive(_ button: DeckButton) -> Bool {
+        guard liveSupported, let kind = button.live?.kind else { return false }
+        switch kind {
+        case .command, .shortcut:
+            return false
+        case .aiSessions(let source, let project):
+            // 이 버튼에 맞는 Claude Code 권한 요청이 있으면 허용, 거부 화면을 엽니다.
+            if let request = live?.ai?.pendingApprovals(source: source, project: project).first {
+                approvalTarget = request
+                return true
+            }
+        case .toggle(let t):
+            if !t.isSettable { return false }
+        }
+        Task {
+            do {
+                let reply = try await connection.request(.livePress, LiveButtonPayload(buttonId: button.id),
+                                                         expecting: ActionResultPayload.self)
+                if !reply.payload.ok { markFailed(button.id, reply.payload.message ?? "실행하지 못했습니다.") }
+            } catch ClientError.server(let code, let message) {
+                markFailed(button.id, message ?? code.userMessage)
+            } catch {
+                markFailed(button.id, "맥에서 응답이 없습니다.")
+            }
+        }
+        return true
+    }
+
+    /// 명령, 단축어 결과를 지금 새로 고칩니다.
+    func refreshLive(_ button: DeckButton) {
+        guard liveSupported else { return }
+        Task { _ = try? await connection.request(.liveRefresh, LiveButtonPayload(buttonId: button.id), expecting: EmptyPayload.self) }
+    }
+
+    /// 명령, 단축어 결과(없으면 nil)
+    func liveValue(_ button: DeckButton) -> LiveValue? {
+        live?.values[button.id.uuidString]
+    }
+
+    /// 아직 기다리는 Claude Code 권한 요청(오래된 순)
+    var pendingApprovals: [ApprovalRequest] {
+        guard liveSupported, isConnected else { return [] }
+        return live?.ai?.approvals.sorted { $0.createdAt < $1.createdAt } ?? []
+    }
+
+    /// Claude Code 권한 요청 허용, 거부
+    func decide(_ request: ApprovalRequest, allow: Bool) {
+        if approvalTarget?.id == request.id { approvalTarget = nil }
+        // 맥의 다음 알림을 기다리지 않고 화면에서 바로 뺍니다.
+        live?.ai?.approvals.removeAll { $0.id == request.id }
+        Task {
+            do {
+                _ = try await connection.request(.aiDecide, AIDecidePayload(requestId: request.id, allow: allow),
+                                                 expecting: EmptyPayload.self)
+                showToast(allow ? "허용했습니다." : "거부했습니다.")
+            } catch ClientError.server(_, let message) {
+                showToast(message ?? "처리하지 못했습니다.")
+            } catch {
+                showToast("맥에서 응답이 없습니다.")
             }
         }
     }
@@ -781,6 +876,12 @@ final class AppState {
 
     /// 맥 에이전트가 화면 설정 공유(ipadSettings)를 지원하는지. 예전 에이전트(1.0.15 이하)면 기기 값만 씁니다.
     private(set) var sharedSettingsSupported = false
+    /// 맥 에이전트가 실시간 표시 버튼을 지원하는지(1.0.17 이상, auth.ok features의 "liveButtons")
+    private(set) var liveSupported = false
+    /// 실시간 표시 값(명령 결과, AI 작업 상태, 켜짐 상태)
+    var live: LivePayload?
+    /// 허용, 거부 화면에 띄운 Claude Code 권한 요청
+    var approvalTarget: ApprovalRequest?
     /// 맥에서 받은 값을 화면 설정에 넣는 중(이때 바뀐 값은 맥으로 다시 올리지 않음)
     @ObservationIgnored private var applyingShared = false
     /// 아이패드에서 바꾸고 아직 맥에 올리지 못한 항목
