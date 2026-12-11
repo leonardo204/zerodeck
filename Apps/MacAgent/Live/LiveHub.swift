@@ -11,7 +11,6 @@ final class LiveHub: @unchecked Sendable {
     static let minSendInterval: TimeInterval = 0.5
 
     let runner = LiveValueRunner()
-    let broker = ApprovalBroker()
     private let reader = AISessionReader()
     private let queue = DispatchQueue(label: "zerodeck.live")
     private let configStore: ConfigStore
@@ -38,7 +37,6 @@ final class LiveHub: @unchecked Sendable {
         self.configStore = configStore
         self.agentSettings = agentSettings
         runner.onChange = { [weak self] in self?.scheduleSend() }
-        broker.onChange = { [weak self] in self?.scheduleSend() }
     }
 
     /// 실시간 표시를 받는 아이패드가 있는지
@@ -93,8 +91,6 @@ final class LiveHub: @unchecked Sendable {
             for w in watchers.values { w.cancel() }
             watchers.removeAll()
             lastSent = nil
-            // 받을 아이패드가 없으면 기다리던 권한 요청은 터미널로 넘깁니다.
-            broker.cancelAll()
         }
     }
 
@@ -151,10 +147,7 @@ final class LiveHub: @unchecked Sendable {
 
     /// MCP 도구용 AI 작업 상태(아이패드가 없어도 세션 파일을 새로 읽음)
     func freshAIStatus() -> AIStatusPayload {
-        let approvals = broker.pending
-        var sessions = reader.read()
-        for i in sessions.indices { sessions[i].pendingApproval = approvals.first { $0.sessionId == sessions[i].id } }
-        return AIStatusPayload(sessions: sessions, approvals: approvals, nabyBundleId: NabyApp.bundleId())
+        AIStatusPayload(sessions: reader.read(), nabyBundleId: NabyApp.bundleId())
     }
 
     func payload() -> LivePayload {
@@ -162,13 +155,8 @@ final class LiveHub: @unchecked Sendable {
     }
 
     private func payloadLocked() -> LivePayload {
-        let approvals = broker.pending
-        var withApprovals = sessions
-        for i in withApprovals.indices {
-            withApprovals[i].pendingApproval = approvals.first { $0.sessionId == withApprovals[i].id }
-        }
-        return LivePayload(values: runner.snapshot(),
-                           ai: AIStatusPayload(sessions: withApprovals, approvals: approvals, nabyBundleId: nabyBundleId),
+        LivePayload(values: runner.snapshot(),
+                           ai: AIStatusPayload(sessions: sessions, nabyBundleId: nabyBundleId),
                            toggles: toggles)
     }
 
@@ -257,20 +245,16 @@ final class LiveHub: @unchecked Sendable {
         return info.kp_eproc.e_ppid
     }
 
-    func decide(requestId: String, allow: Bool) -> Bool {
-        broker.decide(requestId: requestId, allow: allow)
-    }
-
-    // MARK: Claude Code 권한 요청 훅
-
-    /// 로컬 API로 들어온 훅 요청. 아이패드 승인이 꺼져 있거나 받을 아이패드가 없으면 바로 "결정 없음"입니다.
-    func handleHook(body: Data, connectionId: String) async -> HookDecision {
-        let settings = agentSettings.load().aiApproval
-        guard settings.enabled, hasSubscribers,
-              let input = try? JSONDecoder().decode(PermissionHookInput.self, from: body) else { return .none }
-        AgentLog.shared.log("Claude Code 권한 요청을 아이패드로 보냄(\(input.toolName ?? "도구"))", alsoNSLog: false)
-        let decision = await broker.submit(input, waitSec: settings.clampedWaitSec, connectionId: connectionId)
-        AgentLog.shared.log("Claude Code 권한 요청 결과: \(decision.rawValue)", alsoNSLog: false)
-        return decision
+    /// 확인 대기 알림의 "터미널 열기", "naby 열기": 세션을 띄운 앱을 앞으로 가져옵니다.
+    func focus(sessionId: String) async -> ActionResultPayload {
+        let started = Date()
+        let session = queue.sync { sessions.first { $0.id == sessionId } } ?? reader.read().first { $0.id == sessionId }
+        guard let session, let bundleId = await appBundleId(for: session) else {
+            return ActionResultPayload(ok: false, errorCode: .invalid, message: "세션을 찾지 못했습니다.",
+                                       elapsedMs: Int(Date().timeIntervalSince(started) * 1000))
+        }
+        return await runAction?(.appOpen(bundleId: bundleId))
+            ?? ActionResultPayload(ok: false, errorCode: .invalid, message: nil,
+                                   elapsedMs: Int(Date().timeIntervalSince(started) * 1000))
     }
 }

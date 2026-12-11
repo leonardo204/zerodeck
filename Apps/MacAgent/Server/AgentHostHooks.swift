@@ -90,7 +90,6 @@ extension AgentServerController {
         let live = live
         hooks.aiStatus = { live.freshAIStatus() }
         hooks.nabyBundleId = { NabyApp.bundleId() }
-        hooks.agentExecutablePath = Bundle.main.executablePath
         hooks.onUsageChanged = { [weak self] in self?.scheduleUsageBroadcast(immediately: true) }
         hooks.onAgentSettingsChanged = { [weak self] settings in
             self?.applyAgentSettings(settings)

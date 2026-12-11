@@ -16,7 +16,7 @@ final class AgentServerController: @unchecked Sendable {
     private var usageBroadcastPending = false
     private let usageQueue = DispatchQueue(label: "zerodeck.usage")
     lazy var status = StatusHub(assets: assets)
-    /// 실시간 표시 버튼(명령 결과, AI 작업 상태, 켜짐 상태)과 Claude Code 권한 요청 승인(1.0.17부터)
+    /// 실시간 표시 버튼(명령 결과, AI 작업 상태, 켜짐 상태, 1.0.17부터)
     lazy var live = LiveHub(configStore: configStore, agentSettings: agentSettings)
     /// 시스템 주의 단계일 때 원인 앱(CPU, 부하, 메모리를 많이 쓰는 앱이나 프로그램)을 찾습니다. 2초마다 재고(프로세스 목록은 주의 단계일 때만 읽음),
     /// 바뀌면 이용 기록 전송 주기와 상관없이 바로 보냅니다.
@@ -86,11 +86,13 @@ final class AgentServerController: @unchecked Sendable {
         culprits.setExclusions(apps: settings.culprit.effectiveApps, programs: settings.culprit.effectivePrograms)
         configStore.historyLimit = min(max(settings.historyLimit, AgentSettings.historyLimitRange.lowerBound),
                                        AgentSettings.historyLimitRange.upperBound)
-        // 아이패드 승인을 끄면 기다리던 요청은 터미널로 넘깁니다.
-        if !settings.aiApproval.enabled { live.broker.cancelAll() }
     }
 
     func start() {
+        // 예전 개발 버전이 Claude Code 설정에 넣었을 수 있는 권한 요청 훅을 한 번 지웁니다(없으면 파일을 건드리지 않음).
+        if LegacyHookCleanup.run() {
+            AgentLog.shared.log("Claude Code 설정에서 예전 권한 요청 훅을 지웠습니다.", alsoNSLog: false)
+        }
         applyAgentSettings(agentSettings.load())
         AgentLog.shared.log("맥 에이전트 시작(\(MCPServerHandler.serverVersion))", alsoNSLog: false)
         migrateVolumeButtonsOnce()
@@ -169,9 +171,6 @@ final class AgentServerController: @unchecked Sendable {
             agentSettings: agentSettings
         )
         let api = LocalAPIServer(handler: MCPServerHandler(service: service))
-        let live = live
-        api.hookHandler = { body, connectionId in await live.handleHook(body: body, connectionId: connectionId) }
-        api.hookDisconnected = { connectionId in live.broker.cancel(connectionId: connectionId) }
         do {
             try api.start()
             localAPI = api
@@ -435,15 +434,14 @@ final class AgentServerController: @unchecked Sendable {
                 request.reply(.actionResult, await live.press(buttonId: payload.buttonId))
                 self.status.sendToggles()
             }
-        case .aiDecide:
-            guard let payload = try? request.decode(AIDecidePayload.self) else {
+        case .liveFocus:
+            guard let payload = try? request.decode(LiveFocusPayload.self) else {
                 request.replyError(.invalid, "요청 형식 오류")
                 return
             }
-            if live.decide(requestId: payload.requestId, allow: payload.allow) {
-                request.reply(.aiDecide, EmptyPayload())
-            } else {
-                request.replyError(.invalid, "이미 처리했거나 시간이 지난 요청입니다.")
+            let live = live
+            Task.detached {
+                request.reply(.actionResult, await live.focus(sessionId: payload.sessionId))
             }
         case .assetPut:
             let hashes = (try? request.decode(HashListPayload.self))?.sha256 ?? []

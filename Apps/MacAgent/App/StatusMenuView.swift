@@ -129,36 +129,6 @@ struct StatusMenuView: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
                 HStack {
-                    Image(systemName: model.hookLinked ? "checkmark.circle.fill" : "circle.dashed")
-                        .foregroundStyle(model.hookLinked ? (model.hookNeedsPathUpdate ? .orange : .green) : .secondary)
-                    Text("아이패드에서 승인")
-                    Spacer()
-                    if model.hookLinked {
-                        if model.hookNeedsPathUpdate {
-                            Button("갱신") { model.linkHook() }.controlSize(.small)
-                        }
-                        Button("해제") { model.unlinkHook() }.controlSize(.small)
-                    } else {
-                        Button("연결하기") { model.linkHook() }.controlSize(.small)
-                    }
-                }
-                if model.hookLinked {
-                    Toggle("아이패드 승인 사용", isOn: $model.approvalEnabled)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                }
-                Text(model.hookLinked
-                     ? (model.hookNeedsPathUpdate
-                        ? "앱 위치가 바뀌어 훅 경로 갱신이 필요합니다."
-                        : "Claude Code가 권한을 물으면 아이패드에 허용, 거부 알림을 띄우고 \(model.approvalWaitSec)초 동안 기다립니다.")
-                     : "~/.claude/settings.json에 권한 요청 훅을 추가합니다. 다른 설정은 그대로 둡니다.")
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let msg = model.hookStatusMessage {
-                    Text(msg).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack {
                     Text("자연어로 버튼, 아이콘, 상태 항목을 관리합니다.")
                         .font(.caption2).foregroundStyle(.secondary)
                     Spacer()
