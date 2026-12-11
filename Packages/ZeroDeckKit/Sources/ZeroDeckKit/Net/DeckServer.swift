@@ -55,6 +55,12 @@ public final class DeckServer: @unchecked Sendable {
     let identity: SecIdentity
     let fingerprint: Data
     let queue = DispatchQueue(label: "zerodeck.server")
+    private static let queueKey = DispatchSpecificKey<Bool>()
+
+    /// server 큐 안(요청 처리 콜백 등)에서 불려도 멈추지 않도록, 이미 큐 안이면 바로 실행합니다.
+    private func onQueue<T>(_ body: () -> T) -> T {
+        DispatchQueue.getSpecific(key: Self.queueKey) == true ? body() : queue.sync(execute: body)
+    }
 
     private var listener: NWListener?
     private var sessions: [ObjectIdentifier: ServerSession] = [:]
@@ -76,6 +82,7 @@ public final class DeckServer: @unchecked Sendable {
         self.identity = identity
         self.fingerprint = Pairing.fingerprint(ofCertificateDER: certificateDER)
         self.trustStore = trustStore
+        queue.setSpecific(key: Self.queueKey, value: true)
     }
 
     public var certificateFingerprint: Data { fingerprint }
@@ -127,7 +134,7 @@ public final class DeckServer: @unchecked Sendable {
     }
 
     public func stop() {
-        queue.sync {
+        onQueue {
             listener?.cancel()
             listener = nil
             for session in sessions.values { session.close() }
@@ -137,7 +144,7 @@ public final class DeckServer: @unchecked Sendable {
 
     /// 대기 중 포트(테스트용)
     public var port: UInt16? {
-        queue.sync { listener?.port?.rawValue }
+        onQueue { listener?.port?.rawValue }
     }
 
     // MARK: 페어링 번호
@@ -145,7 +152,7 @@ public final class DeckServer: @unchecked Sendable {
     /// code는 테스트에서 고정 번호를 쓸 때만 지정합니다.
     @discardableResult
     public func issuePairingCode(_ fixed: String? = nil) -> String {
-        queue.sync {
+        onQueue {
             let code = fixed.map { pairing.issue(code: $0) } ?? pairing.issue()
             onPairingCodeChange?(code, pairing.expiresAt)
             return code
@@ -153,7 +160,7 @@ public final class DeckServer: @unchecked Sendable {
     }
 
     public func cancelPairingCode() {
-        queue.sync {
+        onQueue {
             pairing.cancel()
             onPairingCodeChange?(nil, nil)
         }
@@ -192,12 +199,12 @@ public final class DeckServer: @unchecked Sendable {
     }
 
     public var connectedDeviceIds: [String] {
-        queue.sync { sessions.values.compactMap(\.deviceId) }
+        onQueue { sessions.values.compactMap(\.deviceId) }
     }
 
     /// 연결된 기기의 아이패드 앱 버전(기기 ID → 버전). 버전을 보내지 않는 예전 앱(1.0.15 이하)은 빠집니다.
     public var connectedDeviceAppVersions: [String: String] {
-        queue.sync {
+        onQueue {
             var result: [String: String] = [:]
             for session in sessions.values {
                 if let id = session.deviceId, let v = session.appVersion { result[id] = v }
