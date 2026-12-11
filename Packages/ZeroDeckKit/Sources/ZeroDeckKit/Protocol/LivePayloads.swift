@@ -54,36 +54,6 @@ public enum AISessionStatus: String, Codable, Sendable {
     }
 }
 
-/// 아이패드에서 허용, 거부할 Claude Code 권한 요청
-public struct ApprovalRequest: Codable, Equatable, Identifiable, Sendable {
-    public var id: String
-    public var sessionId: String?
-    /// 작업 폴더(cwd)
-    public var project: String?
-    public var toolName: String
-    /// 짧은 설명(Bash는 명령 앞 120자, Edit와 Write는 파일 경로)
-    public var summary: String
-    public var createdAt: Date
-    public var expiresAt: Date
-
-    public init(id: String, sessionId: String?, project: String?, toolName: String, summary: String,
-                createdAt: Date, expiresAt: Date) {
-        self.id = id
-        self.sessionId = sessionId
-        self.project = project
-        self.toolName = toolName
-        self.summary = summary
-        self.createdAt = createdAt
-        self.expiresAt = expiresAt
-    }
-
-    /// 화면에 보여 줄 프로젝트 이름(폴더 이름)
-    public var projectName: String {
-        guard let project, !project.isEmpty else { return "Claude Code" }
-        return (project as NSString).lastPathComponent
-    }
-}
-
 /// Claude Code, naby 세션 하나
 public struct AISession: Codable, Equatable, Identifiable, Sendable {
     public enum Source: String, Codable, Sendable {
@@ -99,13 +69,11 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
     /// waiting일 때 이유(permission, input needed 등)
     public var waitingFor: String?
     public var statusSince: Date?
-    public var pendingApproval: ApprovalRequest?
     /// 세션 프로세스 번호(맥 안에서만 씀, 아이패드로는 보내지 않음)
     public var pid: Int32?
 
     public init(id: String, source: Source, project: String?, name: String?, status: AISessionStatus,
-                waitingFor: String? = nil, statusSince: Date? = nil, pendingApproval: ApprovalRequest? = nil,
-                pid: Int32? = nil) {
+                waitingFor: String? = nil, statusSince: Date? = nil, pid: Int32? = nil) {
         self.id = id
         self.source = source
         self.project = project
@@ -113,12 +81,11 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
         self.status = status
         self.waitingFor = waitingFor
         self.statusSince = statusSince
-        self.pendingApproval = pendingApproval
         self.pid = pid
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, project, name, status, waitingFor, statusSince, pendingApproval
+        case id, source, project, name, status, waitingFor, statusSince
     }
 
     public init(from decoder: Decoder) throws {
@@ -130,7 +97,6 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
         status = (try? c.decode(AISessionStatus.self, forKey: .status)) ?? .idle
         waitingFor = try c.decodeIfPresent(String.self, forKey: .waitingFor)
         statusSince = try c.decodeIfPresent(Date.self, forKey: .statusSince)
-        pendingApproval = try? c.decodeIfPresent(ApprovalRequest.self, forKey: .pendingApproval)
         pid = nil
     }
 
@@ -150,29 +116,55 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    /// 승인 대기(세션이 waiting이거나 아이패드 승인 요청이 있음)
-    public var isWaiting: Bool { status == .waiting || pendingApproval != nil }
+    /// 확인 대기(Claude Code가 터미널에 권한 확인이나 질문을 띄우고 기다림)
+    public var isWaiting: Bool { status == .waiting }
+
+    /// 화면에 보여 줄 프로젝트 이름(작업 폴더 이름, 없으면 세션 이름이나 출처)
+    public var projectName: String {
+        if let project, !project.isEmpty { return (project as NSString).lastPathComponent }
+        if let name, !name.isEmpty { return name }
+        return source == .naby ? "naby" : "Claude Code"
+    }
+
+    /// 대기 이유를 한국어로(모르는 값이면 nil)
+    public var waitingReason: String? {
+        guard isWaiting else { return nil }
+        return Self.waitingReasonLabel(waitingFor)
+    }
+
+    public static func waitingReasonLabel(_ raw: String?) -> String? {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "permission": "권한 확인"
+        case "input needed": "답변 필요"
+        case "dialog open": "확인 창"
+        case "sandbox request": "네트워크 허용 요청"
+        default: nil
+        }
+    }
+
+    /// 확인 대기 알림 문구(예: zerodeck · 확인 대기 · 권한 확인)
+    public var waitingBannerText: String {
+        var text = "\(projectName) · \(AIStatusSummary.waitingLabel)"
+        if let reason = waitingReason { text += " · \(reason)" }
+        return text
+    }
 }
 
 public struct AIStatusPayload: Codable, Equatable, Sendable {
     public var sessions: [AISession]
-    /// 대기 중인 권한 요청 전체(세션 파일을 찾지 못한 요청도 포함, 위쪽 알림에 씀)
-    public var approvals: [ApprovalRequest]
     /// 맥에 설치된 naby 앱 번들 ID(편집 화면에서 예전 아이패드용 기본 동작을 채울 때 씀)
     public var nabyBundleId: String?
 
-    public init(sessions: [AISession] = [], approvals: [ApprovalRequest] = [], nabyBundleId: String? = nil) {
+    public init(sessions: [AISession] = [], nabyBundleId: String? = nil) {
         self.sessions = sessions
-        self.approvals = approvals
         self.nabyBundleId = nabyBundleId
     }
 
-    private enum CodingKeys: String, CodingKey { case sessions, approvals, nabyBundleId }
+    private enum CodingKeys: String, CodingKey { case sessions, nabyBundleId }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sessions = (try? c.decodeIfPresent([AISession].self, forKey: .sessions)) ?? []
-        approvals = (try? c.decodeIfPresent([ApprovalRequest].self, forKey: .approvals)) ?? []
         nabyBundleId = try? c.decodeIfPresent(String.self, forKey: .nabyBundleId)
     }
 
@@ -181,33 +173,23 @@ public struct AIStatusPayload: Codable, Equatable, Sendable {
         sessions.filter { $0.matches(source: source) && $0.matches(project: project) }
     }
 
-    /// 조건에 맞는 Claude Code 세션의 대기 중 권한 요청(가장 오래된 것부터)
-    public func pendingApprovals(source: AISource, project: String?) -> [ApprovalRequest] {
-        guard source != .naby else { return [] }
-        let ids = Set(sessions(source: source, project: project).map(\.id))
-        return approvals.filter { req in
-            if let sid = req.sessionId, ids.contains(sid) { return true }
-            // 세션 파일을 찾지 못한 요청은 작업 폴더로 맞춥니다.
-            let probe = AISession(id: req.sessionId ?? req.id, source: .claudeCode, project: req.project, name: nil, status: .waiting)
-            return !sessions.contains { $0.id == req.sessionId } && probe.matches(project: project)
-        }.sorted { $0.createdAt < $1.createdAt }
+    /// 확인 대기 중인 세션 전체(출처, 프로젝트와 상관없이, 먼저 기다린 순). 위쪽 알림에 씁니다.
+    public var waitingSessions: [AISession] {
+        sessions.filter(\.isWaiting).sorted { ($0.statusSince ?? .distantPast) < ($1.statusSince ?? .distantPast) }
     }
 
     /// 버튼에 보여 줄 묶음 상태
     public func summary(source: AISource, project: String?) -> AIStatusSummary {
         let matched = sessions(source: source, project: project)
-        let approvals = pendingApprovals(source: source, project: project)
         let waiting = matched.filter(\.isWaiting).count
-        if waiting > 0 || !approvals.isEmpty {
-            return AIStatusSummary(state: .waiting, count: max(waiting, approvals.isEmpty ? 0 : 1))
-        }
+        if waiting > 0 { return AIStatusSummary(state: .waiting, count: waiting) }
         let busy = matched.filter { $0.status == .busy }.count
         if busy > 0 { return AIStatusSummary(state: .busy, count: busy) }
         return AIStatusSummary(state: .idle, count: matched.count)
     }
 }
 
-/// AI 작업 버튼의 묶음 상태(승인 대기 > 작업 중 > 쉬는 중)
+/// AI 작업 버튼의 묶음 상태(확인 대기 > 작업 중 > 쉬는 중)
 public struct AIStatusSummary: Equatable, Sendable {
     public var state: AISessionStatus
     /// 같은 상태인 세션 수
@@ -218,9 +200,12 @@ public struct AIStatusSummary: Equatable, Sendable {
         self.count = count
     }
 
+    /// 확인 대기 문구(Claude Code가 터미널에 권한 확인이나 질문을 띄움)
+    public static let waitingLabel = "확인 대기"
+
     public var label: String {
         switch state {
-        case .waiting: "승인 대기"
+        case .waiting: Self.waitingLabel
         case .busy: "작업 중"
         case .idle: "쉬는 중"
         }
@@ -296,12 +281,8 @@ public struct LiveButtonPayload: Codable, Equatable, Sendable {
     public init(buttonId: UUID) { self.buttonId = buttonId }
 }
 
-/// ai.decide
-public struct AIDecidePayload: Codable, Equatable, Sendable {
-    public var requestId: String
-    public var allow: Bool
-    public init(requestId: String, allow: Bool) {
-        self.requestId = requestId
-        self.allow = allow
-    }
+/// live.focus: AI 세션을 띄운 앱(Claude Code는 세션 프로세스의 터미널, naby는 naby 앱) 앞으로
+public struct LiveFocusPayload: Codable, Equatable, Sendable {
+    public var sessionId: String
+    public init(sessionId: String) { self.sessionId = sessionId }
 }

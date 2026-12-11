@@ -396,7 +396,7 @@ public enum MCPToolCatalog {
         "description": .string("실시간 표시(선택, 아이패드 앱과 맥 에이전트 1.0.17부터). type으로 종류를 고릅니다. "
             + "command: {type:'command', shell:'셸 명령', intervalSec:30} 맥에서 /bin/zsh -lc로 실행한 결과 첫 줄을 버튼에 표시(intervalSec 5~3600, 기본값 30, 한 번 실행은 10초까지). "
             + "shortcut: {type:'shortcut', name:'단축어 이름', intervalSec:300} 단축어 실행 결과 표시. "
-            + "ai: {type:'ai', source:'claudeCode'|'naby'|'any', project:'작업 폴더 경로나 이름(선택)'} Claude Code, naby 작업 상태(승인 대기, 작업 중, 쉬는 중) 표시. "
+            + "ai: {type:'ai', source:'claudeCode'|'naby'|'any', project:'작업 폴더 경로나 이름(선택)'} Claude Code, naby 작업 상태(확인 대기, 작업 중, 쉬는 중) 표시. "
             + "toggle: {type:'toggle', toggle:'micMute'|'camera'|'wifi'} 마이크 음소거, 카메라 사용 중(읽기만), 와이파이 켜짐 표시와 누르면 바꾸기. "
             + "ai와 toggle은 action을 생략하면 예전 아이패드용 기본 동작(터미널이나 naby 열기, 시스템 설정 열기)을 넣습니다.")
     ])

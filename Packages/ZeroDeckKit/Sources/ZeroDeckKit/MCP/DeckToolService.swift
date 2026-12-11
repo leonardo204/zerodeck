@@ -1812,7 +1812,7 @@ extension DeckToolService {
                 .object(["value": .object(["type": .string("shortcut"), "name": .string("단축어 이름"), "intervalSec": .int(300)]),
                          "description": .string("macOS 단축어를 실행해 결과 첫 줄을 보여 줍니다.")]),
                 .object(["value": .object(["type": .string("ai"), "source": .string("claudeCode"), "project": .string("zerodeck")]),
-                         "description": .string("Claude Code, naby 작업 상태(승인 대기 > 작업 중 > 쉬는 중)를 보여 줍니다. source는 claudeCode, naby, any. project는 작업 폴더 전체 경로나 폴더 이름(선택). action을 생략하면 예전 아이패드용으로 터미널이나 naby 열기를 넣습니다.")]),
+                         "description": .string("Claude Code, naby 작업 상태(확인 대기 > 작업 중 > 쉬는 중)를 보여 줍니다. source는 claudeCode, naby, any. project는 작업 폴더 전체 경로나 폴더 이름(선택). action을 생략하면 예전 아이패드용으로 터미널이나 naby 열기를 넣습니다.")]),
                 .object(["value": .object(["type": .string("toggle"), "toggle": .string("micMute")]),
                          "description": .string("맥의 켜짐 상태를 보여 주고 누르면 바꿉니다. micMute(마이크 음소거), camera(카메라 사용 중, 읽기만), wifi(와이파이). action을 생략하면 예전 아이패드용으로 해당 시스템 설정 화면 열기를 넣습니다.")])
             ]),

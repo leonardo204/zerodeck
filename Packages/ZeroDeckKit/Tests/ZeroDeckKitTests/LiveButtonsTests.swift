@@ -162,148 +162,98 @@ struct LiveButtonsTests {
         second.id = "other"
         payload.sessions.append(second)
         #expect(payload.summary(source: .any, project: "zerodeck").text == "작업 중 2")
-        let request = ApprovalRequest(id: "r1", sessionId: "1ecc-cli", project: cli.project, toolName: "Bash",
-                                      summary: "ls", createdAt: Date(), expiresAt: Date().addingTimeInterval(25))
-        payload.approvals = [request]
-        #expect(payload.summary(source: .any, project: "naby").state == .waiting)
-        #expect(payload.pendingApprovals(source: .claudeCode, project: "naby").map(\.id) == ["r1"])
-        #expect(payload.pendingApprovals(source: .claudeCode, project: "zerodeck").isEmpty)
+        var waiting = cli
+        waiting.status = .waiting
+        waiting.waitingFor = "permission"
+        payload.sessions[0] = waiting
+        #expect(payload.summary(source: .any, project: "naby") == AIStatusSummary(state: .waiting, count: 1))
+        #expect(payload.summary(source: .any, project: "naby").text == "확인 대기")
         #expect(payload.summary(source: .any, project: "zerodeck").state == .busy)
+        #expect(payload.waitingSessions.map(\.id) == [cli.id])
+        #expect(waiting.waitingBannerText == "naby · 확인 대기 · 권한 확인")
     }
 
-    // MARK: 권한 요청 훅
-
-    @Test("훅 출력 JSON 정확한 문자열과 요약")
-    func hookOutput() throws {
-        #expect(PermissionHookOutput.allow == #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#)
-        #expect(PermissionHookOutput.deny == #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"아이패드에서 거부했습니다."}}}"#)
-        #expect(PermissionHookOutput.line(for: .none) == nil)
-        // 출력은 올바른 JSON입니다.
-        for line in [PermissionHookOutput.allow, PermissionHookOutput.deny] {
-            #expect((try? JSONSerialization.jsonObject(with: Data(line.utf8))) != nil)
-        }
-        let input = try JSONDecoder().decode(PermissionHookInput.self, from: Data("""
-        {"session_id":"s1","cwd":"/tmp/p","hook_event_name":"PermissionRequest","tool_name":"Bash",
-         "tool_input":{"command":"\(String(repeating: "x", count: 200))"},"permission_suggestions":[]}
-        """.utf8))
-        #expect(input.sessionId == "s1")
-        #expect(ApprovalSummary.summarize(toolName: "Bash", input: input.toolInput).count == 120)
-        #expect(ApprovalSummary.summarize(toolName: "Edit", input: .object(["file_path": .string("/a/b.swift")])) == "/a/b.swift")
-        #expect(ApprovalSummary.summarize(toolName: "WebFetch", input: .object(["url": .string("https://x")])) == #"{"url":"https:\/\/x"}"# ||
-                ApprovalSummary.summarize(toolName: "WebFetch", input: .object(["url": .string("https://x")])).contains("https"))
+    @Test("대기 이유 번역: 아는 값만, 모르는 값은 생략")
+    func waitingReason() {
+        #expect(AISession.waitingReasonLabel("permission") == "권한 확인")
+        #expect(AISession.waitingReasonLabel("input needed") == "답변 필요")
+        #expect(AISession.waitingReasonLabel("dialog open") == "확인 창")
+        #expect(AISession.waitingReasonLabel("sandbox request") == "네트워크 허용 요청")
+        #expect(AISession.waitingReasonLabel("something new") == nil)
+        #expect(AISession.waitingReasonLabel(nil) == nil)
+        let s = AISession(id: "n", source: .naby, project: nil, name: nil, status: .waiting, waitingFor: "unknown")
+        #expect(s.waitingBannerText == "naby · 확인 대기")
     }
 
-    @Test("훅: 에이전트 정보 파일이 없으면 바로 결정 없음")
-    func hookWithoutAgent() async {
-        let start = Date()
-        let line = await PermissionHookClient.run(input: Data(#"{"session_id":"s","tool_name":"Bash","tool_input":{}}"#.utf8),
-                                                  infoFileURL: tempDir().appendingPathComponent("none.json"))
-        #expect(line == nil)
-        #expect(Date().timeIntervalSince(start) < 1)
-    }
+    // MARK: 예전 훅 정리
 
-    @Test("승인 대기: 결정, 시간 초과, 연결 끊김")
-    func broker() async throws {
-        let broker = ApprovalBroker()
-        let input = PermissionHookInput(sessionId: "s", cwd: "/p", toolName: "Bash", toolInput: .object(["command": .string("rm -rf build")]))
-        async let allowed = broker.submit(input, waitSec: 5, connectionId: "c1")
-        try await Task.sleep(for: .milliseconds(100))
-        let pending = broker.pending
-        #expect(pending.count == 1)
-        #expect(pending.first?.summary == "rm -rf build")
-        #expect(broker.decide(requestId: pending[0].id, allow: true))
-        #expect(await allowed == .allow)
-        #expect(broker.pending.isEmpty)
-
-        async let cancelled = broker.submit(input, waitSec: 5, connectionId: "c2")
-        try await Task.sleep(for: .milliseconds(100))
-        broker.cancel(connectionId: "c2")
-        #expect(await cancelled == HookDecision.none)
-
-        let timedOut = await broker.submit(input, waitSec: 1, connectionId: "c3")
-        #expect(timedOut == HookDecision.none)
-        #expect(!broker.decide(requestId: "missing", allow: false))
-    }
-
-    // MARK: 훅 등록
-
-    @Test("훅 등록, 다시 등록, 해제: 다른 키와 다른 훅은 그대로, 백업 작성")
-    func hookLinker() throws {
-        let dir = tempDir()
-        let url = dir.appendingPathComponent("settings.json")
+    @Test("예전 권한 요청 훅 정리: 우리 훅만 지우고 다른 키와 훅은 그대로")
+    func legacyHookCleanup() throws {
+        let url = tempDir().appendingPathComponent("settings.json")
         let original = """
         {
           "model": "opus",
           "permissions": {"allow": ["Bash(ls:*)"]},
           "hooks": {
-            "SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": "echo hi"}]}]
+            "SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": "echo hi"}]}],
+            "PermissionRequest": [
+              {"matcher": "*", "hooks": [{"type": "command", "command": "'/Applications/zerodeck Agent.app/Contents/MacOS/zerodeck Agent' --hook permission-request", "timeout": 35}]},
+              {"matcher": "Bash", "hooks": [{"type": "command", "command": "other-tool"}]}
+            ]
           },
           "env": {"FOO": "1"}
         }
         """
         try Data(original.utf8).write(to: url)
-        #expect(ClaudeHookLinker.status(settingsURL: url) == .notLinked)
-
-        try ClaudeHookLinker.link(executablePath: "/Applications/zerodeck Agent.app/Contents/MacOS/zerodeck Agent", timeoutSec: 35, settingsURL: url)
-        let backup = ClaudeHookLinker.backupURL(for: url)
-        #expect(String(decoding: try Data(contentsOf: backup), as: UTF8.self) == original)
+        #expect(LegacyHookCleanup.run(settingsURL: url))
         var root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         #expect(root["model"] as? String == "opus")
         #expect((root["env"] as? [String: String]) == ["FOO": "1"])
         #expect(((root["permissions"] as? [String: Any])?["allow"] as? [String]) == ["Bash(ls:*)"])
         var hooks = root["hooks"] as! [String: Any]
         #expect((hooks["SessionStart"] as? [Any])?.count == 1)
-        var entries = hooks["PermissionRequest"] as! [[String: Any]]
-        #expect(entries.count == 1)
-        #expect(entries[0]["matcher"] as? String == "*")
-        let hook = (entries[0]["hooks"] as! [[String: Any]])[0]
-        #expect(hook["type"] as? String == "command")
-        #expect(hook["command"] as? String == "'/Applications/zerodeck Agent.app/Contents/MacOS/zerodeck Agent' --hook permission-request")
-        #expect(hook["timeout"] as? Int == 35)
-        let status = ClaudeHookLinker.status(settingsURL: url)
-        #expect(status.isLinked)
-        #expect(!status.isStale(currentExecutablePath: "/Applications/zerodeck Agent.app/Contents/MacOS/zerodeck Agent"))
-        #expect(status.isStale(currentExecutablePath: "/Users/me/Downloads/zerodeck Agent.app/Contents/MacOS/zerodeck Agent"))
-
-        // 다시 등록하면 바꿉니다(두 개가 되지 않음). 다른 사람이 넣은 PermissionRequest 훅도 그대로입니다.
-        hooks["PermissionRequest"] = entries + [["matcher": "Bash", "hooks": [["type": "command", "command": "other-tool"]]]]
-        root["hooks"] = hooks
-        try JSONSerialization.data(withJSONObject: root).write(to: url)
-        try ClaudeHookLinker.link(executablePath: "/tmp/it's/agent", timeoutSec: 50, settingsURL: url)
-        root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-        hooks = root["hooks"] as! [String: Any]
-        entries = hooks["PermissionRequest"] as! [[String: Any]]
-        #expect(entries.count == 2)
-        let ours = entries.compactMap { ($0["hooks"] as? [[String: Any]])?.first?["command"] as? String }
-        #expect(ours.contains("other-tool"))
-        #expect(ours.contains("'/tmp/it'\\''s/agent' --hook permission-request"))
-        if case .linked(_, let path) = ClaudeHookLinker.status(settingsURL: url) { #expect(path == "/tmp/it's/agent") }
-
-        // 해제는 우리 훅만 지웁니다.
-        try ClaudeHookLinker.unlink(settingsURL: url)
-        root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-        hooks = root["hooks"] as! [String: Any]
-        entries = hooks["PermissionRequest"] as! [[String: Any]]
+        let entries = hooks["PermissionRequest"] as! [[String: Any]]
         #expect(entries.count == 1)
         #expect(((entries[0]["hooks"] as? [[String: Any]])?.first?["command"] as? String) == "other-tool")
-        #expect((hooks["SessionStart"] as? [Any])?.count == 1)
-        #expect(root["model"] as? String == "opus")
-        #expect(ClaudeHookLinker.status(settingsURL: url) == .notLinked)
+        // 백업 파일은 만들지 않습니다.
+        let files = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        #expect(files == ["settings.json"])
+
+        // 우리 훅만 있던 PermissionRequest 키는 지웁니다.
+        try Data(#"{"hooks":{"PermissionRequest":[{"matcher":"*","hooks":[{"type":"command","command":"'/x/agent' --hook permission-request"}]}]},"theme":"dark"}"#.utf8).write(to: url)
+        #expect(LegacyHookCleanup.run(settingsURL: url))
+        root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        hooks = root["hooks"] as! [String: Any]
+        #expect(hooks["PermissionRequest"] == nil)
+        #expect(root["theme"] as? String == "dark")
     }
 
-    @Test("훅 해제: 우리가 만든 빈 배열과 객체는 지움, 파일이 없으면 만듦")
-    func hookLinkerCleansUp() throws {
-        let url = tempDir().appendingPathComponent(".claude/settings.json")
-        try ClaudeHookLinker.link(executablePath: "/x/agent", timeoutSec: 35, settingsURL: url)
-        #expect(!FileManager.default.fileExists(atPath: ClaudeHookLinker.backupURL(for: url).path))
-        try ClaudeHookLinker.unlink(settingsURL: url)
-        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-        #expect(root.isEmpty)
-        // 깨진 파일은 고치지 않고 오류를 냅니다.
-        try Data("{ broken".utf8).write(to: url)
-        #expect(throws: ClaudeHookLinkerError.invalidSettingsFile) {
-            try ClaudeHookLinker.link(executablePath: "/x/agent", timeoutSec: 35, settingsURL: url)
+    @Test("예전 권한 요청 훅 정리: 없으면 파일을 한 바이트도 바꾸지 않음")
+    func legacyHookCleanupUntouched() throws {
+        let url = tempDir().appendingPathComponent("settings.json")
+        let original = """
+        {
+          "model": "opus",
+          "hooks": {
+            "PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "other-tool"}]}],
+            "SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": "echo hi"}]}]
+          },
+          "env": {"FOO": "1"}
         }
+        """
+        let bytes = Data(original.utf8)
+        try bytes.write(to: url)
+        let before = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        #expect(!LegacyHookCleanup.run(settingsURL: url))
+        #expect(try Data(contentsOf: url) == bytes)
+        #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date == before)
+        // 깨진 파일과 없는 파일도 그대로 둡니다.
+        try Data("{ broken".utf8).write(to: url)
+        #expect(!LegacyHookCleanup.run(settingsURL: url))
+        #expect(try Data(contentsOf: url) == Data("{ broken".utf8))
+        let missing = url.deletingLastPathComponent().appendingPathComponent("none.json")
+        #expect(!LegacyHookCleanup.run(settingsURL: missing))
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
     }
 
     // MARK: MCP
@@ -316,8 +266,6 @@ struct LiveButtonsTests {
         var hooks = AgentHostHooks()
         hooks.aiStatus = { AIStatusPayload(sessions: [AISession(id: "s1", source: .claudeCode, project: "/p/zerodeck", name: "z", status: .busy)]) }
         hooks.nabyBundleId = { "dev.naby.app" }
-        hooks.agentExecutablePath = "/Applications/zerodeck Agent.app/Contents/MacOS/zerodeck Agent"
-        hooks.claudeSettingsURL = dir.appendingPathComponent("claude-settings.json")
         let service = DeckToolService(configStore: store, host: hooks)
 
         // ai는 action 없이도 기본 동작을 채웁니다.
@@ -354,19 +302,9 @@ struct LiveButtonsTests {
         // AI 상태 도구
         let status = try service.manageAIStatus(args: [:]).objectValue ?? [:]
         #expect(status["sessions"]?.arrayValue?.count == 1)
-        #expect(status["hook"]?.objectValue?["linked"] == .bool(false))
-        #expect(throws: DeckToolError.self) { try service.manageAIStatus(args: ["operation": .string("link_hook")]) }
-        let linked = try service.manageAIStatus(args: ["operation": .string("link_hook"), "confirm": .bool(true)]).objectValue ?? [:]
-        #expect(linked["hook"]?.objectValue?["linked"] == .bool(true))
-        _ = try service.manageAIStatus(args: ["operation": .string("set"), "approvalWaitSec": .int(40), "approvalEnabled": .bool(false)])
-        #expect(service.agentSettings.load().aiApproval == AIApprovalSettings(enabled: false, waitSec: 40))
-        if case .linked(let command, _) = ClaudeHookLinker.status(settingsURL: hooks.claudeSettingsURL!) { #expect(command.contains("--hook permission-request")) }
-        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: hooks.claudeSettingsURL!)) as! [String: Any]
-        let timeout = (((raw["hooks"] as? [String: Any])?["PermissionRequest"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?.first?["timeout"] as? Int
-        #expect(timeout == 50)
-        #expect(throws: DeckToolError.self) { try service.manageAIStatus(args: ["operation": .string("set"), "approvalWaitSec": .int(500)]) }
-        _ = try service.manageAIStatus(args: ["operation": .string("unlink_hook"), "confirm": .bool(true)])
-        #expect(ClaudeHookLinker.status(settingsURL: hooks.claudeSettingsURL!) == .notLinked)
+        #expect(status["sessions"]?.arrayValue?.first?.objectValue?["label"] == .string("작업 중"))
+        #expect(status["hook"] == nil)
+        #expect(throws: DeckToolError.self) { try service.manageAIStatus(args: ["operation": .string("link_hook"), "confirm": .bool(true)]) }
 
         let names = MCPToolCatalog.definitions.compactMap { $0.objectValue?["name"]?.stringValue }
         #expect(names.contains("zerodeck_manage_ai_status"))

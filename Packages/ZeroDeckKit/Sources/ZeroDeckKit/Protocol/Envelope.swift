@@ -81,8 +81,8 @@ public enum MessageType: String, Codable, CaseIterable, Sendable {
     case liveRefresh = "live.refresh"
     /// 아이패드 → 맥: 실시간 버튼 누름(AI 작업 앱 앞으로, 켜짐 상태 바꾸기)
     case livePress = "live.press"
-    /// 아이패드 → 맥: Claude Code 권한 요청 허용 또는 거부
-    case aiDecide = "ai.decide"
+    /// 아이패드 → 맥: AI 세션을 띄운 앱(터미널, naby) 앞으로(확인 대기 알림의 "터미널 열기")
+    case liveFocus = "live.focus"
     case subscribe
     case error
 
