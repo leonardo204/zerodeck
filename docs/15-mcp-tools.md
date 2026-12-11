@@ -6,7 +6,7 @@
 
 ## 안전 장치
 
-- 다음 동작은 `confirm: true`가 있어야 실행합니다: 화면 잠금, 디스플레이 끄기, 앱 종료, 셸, AppleScript, 단축키 입력, 글자 입력(`zerodeck_action`), 이용 기록 전체 삭제(`zerodeck_manage_usage`), 페어링 해제(`zerodeck_agent`), Claude Code 훅 연결과 해제(`zerodeck_manage_ai_status`). Claude Code는 사용자에게 먼저 물어본 뒤에만 이 값을 넣습니다.
+- 다음 동작은 `confirm: true`가 있어야 실행합니다: 화면 잠금, 디스플레이 끄기, 앱 종료, 셸, AppleScript, 단축키 입력, 글자 입력(`zerodeck_action`), 이용 기록 전체 삭제(`zerodeck_manage_usage`), 페어링 해제(`zerodeck_agent`). Claude Code는 사용자에게 먼저 물어본 뒤에만 이 값을 넣습니다.
 - 설정을 저장할 때마다 바뀌기 전 상태를 변경 이력에 남깁니다(기본 30개). `zerodeck_manage_config`의 `undo`로 되돌립니다.
 - 백업을 복원할 때는 먼저 지금 설정을 자동 백업합니다.
 - 맥 에이전트 전용 값(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수)은 `agent-settings.json`에 따로 둡니다.
@@ -39,7 +39,7 @@
 | `zerodeck_export_config` | 설정 전체 JSON(조회 전용) | |
 | `zerodeck_describe_actions` | 버튼 동작 종류, 필드, 예시, 상태 표시 조건, 아이콘, 색상 | |
 | `zerodeck_agent` | 에이전트 상태, 권한, 연결된 아이패드, 페어링 번호, 업데이트, 최근 기록 | `status`, `devices`, `pair`, `cancel_pair`, `revoke`, `check_update`, `logs` |
-| `zerodeck_manage_ai_status` | Claude Code, naby 작업 상태와 대기 중인 승인 요청, 아이패드 승인 훅 연결(1.0.17부터) | `status`, `link_hook`, `unlink_hook`, `set` |
+| `zerodeck_manage_ai_status` | Claude Code, naby 작업 상태 읽기(1.0.17부터) | `status` |
 
 ## 1.0.15에서 늘어난 도구
 
@@ -241,7 +241,7 @@
 |---|---|---|
 | `command` | `shell`(필수), `intervalSec` | <ul><li>맥에서 `/bin/zsh -lc`로 실행한 결과 첫 줄을 표시</li><li>`intervalSec`는 5~3600초(범위 밖은 맞춤, 기본값 30)</li><li>`action`은 사용자가 정함(필수)</li></ul> |
 | `shortcut` | `name`(필수), `intervalSec` | <ul><li>단축어 실행 결과 첫 줄을 표시</li><li>`action` 필수</li></ul> |
-| `ai` | `source`(`claudeCode`, `naby`, `any`), `project`(선택) | <ul><li>작업 상태(승인 대기, 작업 중, 쉬는 중) 표시</li><li>`project`는 작업 폴더 전체 위치나 폴더 이름</li><li>`action`을 생략하면 naby 열기나 터미널 열기를 넣음</li></ul> |
+| `ai` | `source`(`claudeCode`, `naby`, `any`), `project`(선택) | <ul><li>작업 상태(확인 대기, 작업 중, 쉬는 중) 표시</li><li>`project`는 작업 폴더 전체 위치나 폴더 이름</li><li>`action`을 생략하면 naby 열기나 터미널 열기를 넣음</li></ul> |
 | `toggle` | `toggle`(`micMute`, `camera`, `wifi`) | <ul><li>켜짐 상태 표시, 마이크 음소거와 와이파이는 누르면 바꿈</li><li>`action`을 생략하면 해당 시스템 설정 열기를 넣음</li></ul> |
 
 - 빈 명령, 모르는 `type`, 모르는 `toggle` 값은 오류로 돌려주고 저장하지 않습니다.
@@ -253,19 +253,18 @@
 - "zerodeck 프로젝트 Claude Code 작업 상태 버튼을 AI 페이지에 추가해 줘"
 - "마이크 음소거 버튼을 고정 줄에 넣어 줘"
 
-### zerodeck_manage_ai_status: AI 작업 상태와 아이패드 승인
+### zerodeck_manage_ai_status: AI 작업 상태
 
 | operation | 하는 일 |
 |---|---|
-| `status`(기본값) | 세션별 상태(출처, 작업 폴더, 이름, 상태, 대기 이유), 대기 중인 승인 요청, 훅 연결 상태, 승인 설정 |
-| `link_hook` | `~/.claude/settings.json`에 권한 요청 훅 등록(`confirm: true` 필요, 원본은 `settings.json.zerodeck-backup`으로 보관) |
-| `unlink_hook` | 우리 훅만 해제(`confirm: true` 필요) |
-| `set` | `approvalEnabled`(아이패드 승인 사용), `approvalWaitSec`(5~120초, 기본값 25). 훅이 연결되어 있으면 훅 제한 시간(대기 시간 + 10초)도 맞춤 |
+| `status`(기본값) | <ul><li>세션별 출처, 작업 폴더, 이름, 상태(`busy` 작업 중, `waiting` 확인 대기, `idle` 쉬는 중)</li><li>상태 문구(`label`), 대기 이유 원래 값(`waitingFor`)과 한국어 문구(`waitingReason`)</li></ul> |
+
+- 이 도구는 세션 파일을 읽기만 하고 Claude Code 설정은 바꾸지 않습니다.
+- 확인 대기는 Claude Code가 터미널에 권한 확인이나 질문을 띄운 상태입니다. 응답은 터미널에서만 합니다.
 
 예시 요청
 - "지금 Claude Code 세션 상태 보여 줘"
-- "아이패드에서 Claude Code 권한 요청을 승인할 수 있게 연결해 줘"
-- "아이패드 승인 대기 시간을 40초로 늘려 줘"
+- "확인 기다리는 Claude Code 세션이 있는지 봐 줘"
 
 ## 아이패드 기기에만 저장되는 설정
 
@@ -285,7 +284,7 @@
 | 파일 | 내용 |
 |---|---|
 | `config.json` | 버튼 설정 원본과 아이패드 화면 설정(`ipadSettings`), 아이패드와 공유 |
-| `agent-settings.json` | 맥 에이전트 전용 설정(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수, 아이패드 승인 사용과 대기 시간) |
+| `agent-settings.json` | 맥 에이전트 전용 설정(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수) |
 | `history/` | 설정 변경 이력(저장할 때마다 바뀌기 전 상태) |
 | `backups/` | 사용자가 만든 백업과 복원 전 자동 백업 |
 | `usage.json` | 앱 이용 기록 |
