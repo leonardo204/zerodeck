@@ -11,11 +11,34 @@ import Foundation
 // - 예전 아이패드(1.0.15 이하)는 이 키를 모르므로 설정을 다시 저장해도 이 값을 보내지 않습니다.
 //   맥 에이전트는 아이패드 저장 요청에 이 값이 없으면 기존 값을 유지합니다(ConfigStore.save keepAgentManaged).
 // - 예전 맥 에이전트는 auth.ok에 features를 보내지 않습니다. 그때 새 아이패드는 기기 값만 씁니다.
+// - 1.0.17에서 추가한 항목(pinnedButtonSide)은 1.0.16 아이패드가 모릅니다. 1.0.16 아이패드는 이 항목을 빼고
+//   ipadSettings를 다시 보내므로, 맥 에이전트는 요청에 이 항목이 없으면 기존 값을 유지합니다(DeckConfig.keepingAgentManaged).
 
 /// 공유하는 아이패드 화면 설정 항목
 public enum IPadSettingKey: String, CaseIterable, Codable, Sendable {
     case theme, buttonLook, buttonSide, tapSound, showPinnedBar, keepAwake, nowPlayingVisibility
     case statAlerts, statThresholds, personalize, sidebarExpanded
+    /// 1.0.17부터
+    case pinnedButtonSide
+
+    /// 이 항목을 적용하는 첫 아이패드 앱 버전
+    public var minimumAppVersion: String {
+        switch self {
+        case .pinnedButtonSide: "1.0.17"
+        default: IPadSettingsSync.minimumAppVersion
+        }
+    }
+
+    /// 공유 설정을 처음 만든 1.0.16 뒤에 추가한 항목. 1.0.16 아이패드는 이 항목을 빼고 저장 요청을 보냅니다.
+    public static var addedAfterSharedLaunch: [IPadSettingKey] {
+        allCases.filter { $0.minimumAppVersion != IPadSettingsSync.minimumAppVersion }
+    }
+
+    /// 연결된 아이패드 앱 버전이 이 항목을 적용하는지(버전을 모르면 예전 앱으로 봅니다)
+    public func isSupported(byAppVersion appVersion: String?) -> Bool {
+        guard let v = appVersion, !v.isEmpty else { return false }
+        return !UpdateInfo.isNewer(minimumAppVersion, than: v)
+    }
 }
 
 /// 맥 설정 파일에 저장하는 아이패드 화면 설정. 값이 없는 필드는 아이패드 기기 값을 씁니다.
@@ -42,11 +65,14 @@ public struct IPadSettings: Codable, Equatable, Sendable {
     public var personalize: Bool?
     /// 옆 페이지 목록 펼침
     public var sidebarExpanded: Bool?
+    /// 화면 아래 고정 버튼 크기(pt, 40~120). 0은 자동(작은 화면 60, 큰 화면 72)입니다. 1.0.17부터.
+    /// 값이 없으면(nil) 아이패드 기기 값을 쓰므로 자동을 명시할 때는 0을 저장합니다.
+    public var pinnedButtonSide: Double?
 
     public init(theme: String? = nil, buttonLook: String? = nil, buttonSide: Double? = nil, tapSound: Bool? = nil,
                 showPinnedBar: Bool? = nil, keepAwake: Bool? = nil, nowPlayingVisibility: String? = nil,
                 statAlerts: Bool? = nil, statThresholds: StatThresholds? = nil, personalize: Bool? = nil,
-                sidebarExpanded: Bool? = nil) {
+                sidebarExpanded: Bool? = nil, pinnedButtonSide: Double? = nil) {
         self.theme = theme
         self.buttonLook = buttonLook
         self.buttonSide = buttonSide
@@ -58,6 +84,7 @@ public struct IPadSettings: Codable, Equatable, Sendable {
         self.statThresholds = statThresholds
         self.personalize = personalize
         self.sidebarExpanded = sidebarExpanded
+        self.pinnedButtonSide = pinnedButtonSide
     }
 
     /// 모든 값을 채운 설정
@@ -68,7 +95,7 @@ public struct IPadSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case theme, buttonLook, buttonSide, tapSound, showPinnedBar, keepAwake, nowPlayingVisibility
-        case statAlerts, statThresholds, personalize, sidebarExpanded
+        case statAlerts, statThresholds, personalize, sidebarExpanded, pinnedButtonSide
     }
 
     /// 필드 하나가 잘못되어도(뒤 버전이 형식을 바꾼 경우 등) 나머지는 읽습니다.
@@ -85,6 +112,7 @@ public struct IPadSettings: Codable, Equatable, Sendable {
         statThresholds = try? c.decodeIfPresent(StatThresholds.self, forKey: .statThresholds)
         personalize = try? c.decodeIfPresent(Bool.self, forKey: .personalize)
         sidebarExpanded = try? c.decodeIfPresent(Bool.self, forKey: .sidebarExpanded)
+        pinnedButtonSide = try? c.decodeIfPresent(Double.self, forKey: .pinnedButtonSide)
     }
 
     /// 값이 들어 있는 항목
@@ -105,6 +133,7 @@ public struct IPadSettings: Codable, Equatable, Sendable {
         case .statThresholds: statThresholds != nil
         case .personalize: personalize != nil
         case .sidebarExpanded: sidebarExpanded != nil
+        case .pinnedButtonSide: pinnedButtonSide != nil
         }
     }
 
@@ -122,6 +151,25 @@ public struct IPadSettings: Codable, Equatable, Sendable {
         case .statThresholds: statThresholds = v.statThresholds
         case .personalize: personalize = v.personalize
         case .sidebarExpanded: sidebarExpanded = v.sidebarExpanded
+        case .pinnedButtonSide: pinnedButtonSide = v.pinnedButtonSide ?? IPadSettingsCatalog.pinnedButtonSideAuto
+        }
+    }
+
+    /// 항목 하나를 다른 설정의 값(없으면 nil)으로 바꿉니다.
+    public mutating func copy(_ key: IPadSettingKey, from o: IPadSettings) {
+        switch key {
+        case .theme: theme = o.theme
+        case .buttonLook: buttonLook = o.buttonLook
+        case .buttonSide: buttonSide = o.buttonSide
+        case .tapSound: tapSound = o.tapSound
+        case .showPinnedBar: showPinnedBar = o.showPinnedBar
+        case .keepAwake: keepAwake = o.keepAwake
+        case .nowPlayingVisibility: nowPlayingVisibility = o.nowPlayingVisibility
+        case .statAlerts: statAlerts = o.statAlerts
+        case .statThresholds: statThresholds = o.statThresholds
+        case .personalize: personalize = o.personalize
+        case .sidebarExpanded: sidebarExpanded = o.sidebarExpanded
+        case .pinnedButtonSide: pinnedButtonSide = o.pinnedButtonSide
         }
     }
 
@@ -150,6 +198,9 @@ public struct IPadSettings: Codable, Equatable, Sendable {
         if take(.statThresholds), let t = statThresholds { v.statThresholds = t }
         if take(.personalize), let b = personalize { v.personalize = b }
         if take(.sidebarExpanded), let b = sidebarExpanded { v.sidebarExpanded = b }
+        if take(.pinnedButtonSide), let s = pinnedButtonSide, s.isFinite {
+            v.pinnedButtonSide = s == IPadSettingsCatalog.pinnedButtonSideAuto ? nil : IPadSettingsCatalog.clampPinnedButtonSide(s)
+        }
         return v
     }
 }
@@ -167,6 +218,8 @@ public struct IPadSettingsValues: Equatable, Sendable {
     public var statThresholds = StatThresholds()
     public var personalize = true
     public var sidebarExpanded = false
+    /// 고정 버튼 크기(pt). nil은 자동(작은 화면 60, 큰 화면 72)입니다.
+    public var pinnedButtonSide: Double? = nil
 
     public init() {}
 
@@ -205,6 +258,31 @@ public enum IPadSettingsCatalog {
         min(max(v, buttonSideRange.lowerBound), buttonSideRange.upperBound)
     }
 
+    /// 고정 버튼 크기 범위(pt)
+    public static let pinnedButtonSideRange: ClosedRange<Double> = 40...120
+    /// 맥 설정 파일에서 고정 버튼 크기 "자동"을 나타내는 값
+    public static let pinnedButtonSideAuto: Double = 0
+    /// 자동일 때 쓰는 크기(아이패드 1.0.16까지와 같음)
+    public static let pinnedButtonSideAutoCompact: Double = 60
+    public static let pinnedButtonSideAutoRegular: Double = 72
+
+    /// 고정 버튼 크기 선택지(아이패드 설정 화면, MCP 이름). side가 nil이면 자동입니다.
+    public static let pinnedButtonSizes: [(id: String, title: String, side: Double?)] = [
+        ("auto", "자동", nil), ("small", "작게", 48), ("medium", "보통", 64), ("large", "크게", 84), ("xlarge", "아주 크게", 104),
+    ]
+
+    public static func clampPinnedButtonSide(_ v: Double) -> Double {
+        min(max(v, pinnedButtonSideRange.lowerBound), pinnedButtonSideRange.upperBound)
+    }
+
+    /// 고정 버튼 크기 표시 이름. 예: "자동", "크게(84pt)", "90pt"
+    public static func pinnedButtonSizeLabel(_ side: Double?) -> String {
+        guard let side else { return "자동" }
+        let n = side.rounded() == side ? String(Int(side)) : String(side)
+        if let hit = pinnedButtonSizes.first(where: { $0.side == side }) { return "\(hit.title)(\(n)pt)" }
+        return "\(n)pt"
+    }
+
     /// 경고 기준 항목(아이패드 설정 화면의 범위와 같음)
     public struct ThresholdSpec: Sendable {
         public let key: String
@@ -236,6 +314,7 @@ public enum IPadSettingsCatalog {
         case .statThresholds: "맥 상태 경고 기준"
         case .personalize: "자주 쓰는 순서로 버튼 정렬"
         case .sidebarExpanded: "옆 페이지 목록 펼침"
+        case .pinnedButtonSide: "고정 버튼 크기(pt)"
         }
     }
 }

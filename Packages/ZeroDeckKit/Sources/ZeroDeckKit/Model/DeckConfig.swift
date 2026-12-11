@@ -65,7 +65,14 @@ public struct DeckConfig: Codable, Equatable, Sendable {
         var result = self
         if result.statusDisplay == nil { result.statusDisplay = stored.statusDisplay }
         if result.culpritApps == nil { result.culpritApps = stored.culpritApps }
-        if result.ipadSettings == nil { result.ipadSettings = stored.ipadSettings }
+        if result.ipadSettings == nil {
+            result.ipadSettings = stored.ipadSettings
+        } else if let storedSettings = stored.ipadSettings {
+            // 1.0.16 아이패드는 그 뒤에 추가한 항목(고정 버튼 크기 등)을 빼고 보냅니다. 빠진 항목은 기존 값을 유지합니다.
+            for key in IPadSettingKey.addedAfterSharedLaunch where !(result.ipadSettings?.has(key) ?? false) && storedSettings.has(key) {
+                result.ipadSettings?.copy(key, from: storedSettings)
+            }
+        }
         return result
     }
 

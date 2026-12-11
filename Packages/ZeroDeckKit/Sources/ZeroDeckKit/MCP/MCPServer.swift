@@ -82,6 +82,8 @@ public final class MCPServerHandler: Sendable {
                 output = try service.manageCulpritApps(args: arguments)
             case "zerodeck_manage_ipad_settings":
                 output = try service.manageIPadSettings(args: arguments)
+            case "zerodeck_manage_pinned_bar":
+                output = try service.managePinnedBar(args: arguments)
             case "zerodeck_list_app_presets":
                 output = try service.listAppPresets(bundleId: arguments["bundleId"]?.stringValue)
             case "zerodeck_import_app_preset":

@@ -126,9 +126,20 @@ extension MCPToolCatalog {
                 "statThresholds": object("set 시 경고 기준(넣은 항목만 바꿈): cpuPercent(50~95), memoryPercent(50~95), diskPercent(50~95), batteryPercent(5~50), loadPerCore(0.5~3), uptimeDays(1~60)."),
                 "personalize": prop("boolean", "set 시 자주 쓰는 순서로 버튼 정렬."),
                 "sidebarExpanded": prop("boolean", "set 시 옆 페이지 목록 펼침."),
+                "pinnedButtonSide": stringOrNumber("set 시 화면 아래 고정 버튼 크기(아이패드 앱 1.0.17부터): 40~120 숫자(pt) 또는 \"auto\"(자동, 작은 화면 60, 큰 화면 72). small(48), medium(64), large(84), xlarge(104) 이름도 됩니다."),
                 "settings": object("set 시 항목을 한 객체로 넣을 때(맨 위 인자 대신)."),
                 "key": prop("string", "reset 대상 항목 하나."),
                 "keys": stringArray("reset 대상 항목 목록. key와 keys를 모두 비우면 전체를 기본값으로 되돌립니다.")
+            ],
+            required: []
+        ),
+        tool(
+            name: "zerodeck_manage_pinned_bar",
+            description: "화면 아래 고정 버튼 막대의 표시 여부와 버튼 크기를 보고 바꿉니다. 크기 설정은 아이패드 앱 1.0.17부터 적용됩니다. zerodeck_manage_ipad_settings와 같은 공유 설정에 저장해 연결된 아이패드 모두에 바로 적용합니다. status(기본값): 표시 여부, 크기(자동 또는 pt), 고정 버튼 개수와 이름(최대 8개), 연결된 아이패드와 크기 설정 지원 여부. set: size와 visible 중 하나 이상을 바꿉니다. 고정 버튼을 추가하거나 빼는 일은 zerodeck_move_button, zerodeck_add_button으로 합니다.",
+            properties: [
+                "operation": prop("string", "status(기본값), set."),
+                "size": stringOrNumber("set 시 고정 버튼 크기: auto(자동), small(작게 48), medium(보통 64), large(크게 84), xlarge(아주 크게 104) 또는 40~120 숫자(pt). 범위 밖 숫자는 오류로 돌려줍니다."),
+                "visible": prop("boolean", "set 시 화면 아래 고정 버튼 막대 표시 여부.")
             ],
             required: []
         ),
@@ -149,6 +160,11 @@ extension MCPToolCatalog {
             required: []
         )
     ]
+}
+
+/// 문자열 또는 숫자를 받는 인자(예: "auto" 또는 90)
+private func stringOrNumber(_ description: String) -> JSONValue {
+    .object(["type": .array([.string("string"), .string("number")]), "description": .string(description)])
 }
 
 /// zerodeck_help 내용
@@ -177,6 +193,7 @@ public enum MCPHelp {
         Entry(tool: "zerodeck_manage_status_items", topic: "맥 상태", summary: "아이패드 위쪽 맥 상태 표시줄 항목을 켜고 끄고 순서와 크기를 바꿉니다.", examples: ["맥 상태 표시줄에서 네트워크 항목은 끄고 CPU를 맨 앞으로"]),
         Entry(tool: "zerodeck_manage_culprit_apps", topic: "원인 앱", summary: "맥이 주의 단계일 때 원인 앱을 찾아 보여 주는 기능의 기준을 바꾸고, 지금 원인과 상위 프로세스를 보고, 제외 목록(프로그램, 앱)을 관리합니다.", examples: ["지금 CPU 많이 쓰는 앱이 뭐야?", "mds_stores는 원인으로 보지 않게 해 줘"]),
         Entry(tool: "zerodeck_manage_ipad_settings", topic: "아이패드 설정", summary: "아이패드 화면 설정(테마, 버튼 모양과 크기, 효과음, 고정 버튼 줄, 자동 잠금 끄기, 재생 정보 표시줄, 맥 상태 경고와 기준, 자주 쓰는 순서 정렬, 옆 페이지 목록 펼침)을 보고 바꿉니다. 연결된 아이패드 모두에 바로 적용됩니다(아이패드 앱 1.0.16 이상).", examples: ["아이패드 테마를 청록으로 바꿔 줘", "아이패드 버튼을 조금 작게 해 줘", "CPU 경고 기준을 80%로 낮춰 줘", "아이패드 화면 설정을 처음 값으로 되돌려 줘"]),
+        Entry(tool: "zerodeck_manage_pinned_bar", topic: "고정 버튼", summary: "화면 아래 고정 버튼 막대의 표시 여부와 버튼 크기(자동, 작게, 보통, 크게, 아주 크게 또는 40~120pt)를 보고 바꿉니다. 연결된 아이패드에 바로 적용됩니다(크기는 아이패드 앱 1.0.17부터).", examples: ["고정 버튼 크게 해 줘", "고정 버튼 크기 자동으로 돌려 줘", "고정 버튼 막대 상태 보여 줘", "고정 버튼 막대 숨겨 줘"]),
         Entry(tool: "zerodeck_manage_usage", topic: "이용 기록", summary: "자주 쓰는 앱 점수와 버튼 누른 횟수를 보고, 앱 제외, 고정 가중치, 반감 주기, 점수 지우기를 합니다.", examples: ["자주 쓰는 앱에서 게임 앱은 빼 줘", "Slack은 늘 자주 쓰는 앱에 나오게 해 줘", "이용 기록 반감 주기를 14일로 늘려 줘"]),
         Entry(tool: "zerodeck_manage_config / zerodeck_export_config", topic: "백업", summary: "설정 백업, 백업 목록, 복원(복원 전 자동 백업), 검사와 자동 수리, 변경 이력과 비교, 되돌리기를 합니다.", examples: ["지금 설정 백업해 줘", "방금 바꾼 거 되돌려 줘", "설정에 문제 있는지 검사하고 고쳐 줘", "어제 이후로 뭐가 바뀌었는지 보여 줘"]),
         Entry(tool: "zerodeck_agent", topic: "진단", summary: "에이전트 상태, 권한, 연결된 아이패드, 페어링 번호 발급, 업데이트 확인, 최근 기록을 봅니다.", examples: ["아이패드 연결이 안 되는데 상태 확인해 줘", "새 아이패드 페어링 번호 만들어 줘", "zerodeck 에이전트 업데이트 있는지 봐 줘"]),

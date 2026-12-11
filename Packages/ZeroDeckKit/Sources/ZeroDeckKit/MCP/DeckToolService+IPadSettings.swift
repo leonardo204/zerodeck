@@ -129,6 +129,7 @@ extension DeckToolService {
         case .statAlerts: s.statAlerts = try bool()
         case .personalize: s.personalize = try bool()
         case .sidebarExpanded: s.sidebarExpanded = try bool()
+        case .pinnedButtonSide: s.pinnedButtonSide = try pinnedButtonSide(value, label: label)
         case .statThresholds:
             guard let obj = value.objectValue else {
                 throw DeckToolError("\(label)는 객체여야 합니다. 예: {\"cpuPercent\": 80, \"batteryPercent\": 15}")
@@ -148,6 +149,25 @@ extension DeckToolService {
         }
     }
 
+    /// 고정 버튼 크기 입력: "auto"(자동, 0으로 저장), small, medium, large, xlarge(한국어 이름도 됨) 또는 40~120 숫자.
+    /// 범위 밖 숫자는 고쳐 넣지 않고 오류로 돌려줍니다(buttonSide와 같은 방식).
+    func pinnedButtonSide(_ value: JSONValue, label: String) throws -> Double {
+        let range = IPadSettingsCatalog.pinnedButtonSideRange
+        let names = IPadSettingsCatalog.pinnedButtonSizes.map { "\($0.id)(\($0.title))" }.joined(separator: ", ")
+        let rule = "\(label)는 \(names) 중 하나이거나 \(Self.format(range.lowerBound))~\(Self.format(range.upperBound)) 사이 숫자여야 합니다."
+        var number = value.doubleValue
+        if number == nil, let text = value.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            if let hit = IPadSettingsCatalog.pinnedButtonSizes.first(where: {
+                $0.id.lowercased() == text.lowercased() || $0.title == text || $0.title.replacingOccurrences(of: " ", with: "") == text
+            }) {
+                return hit.side ?? IPadSettingsCatalog.pinnedButtonSideAuto
+            }
+            number = Double(text.replacingOccurrences(of: "pt", with: "").trimmingCharacters(in: .whitespaces))
+        }
+        guard let d = number, d.isFinite, range.contains(d) else { throw DeckToolError(rule) }
+        return d
+    }
+
     // MARK: 결과
 
     func ipadSettingValue(_ key: IPadSettingKey, _ v: IPadSettingsValues) -> JSONValue {
@@ -164,6 +184,7 @@ extension DeckToolService {
             .object(Dictionary(uniqueKeysWithValues: IPadSettingsCatalog.thresholdSpecs.map { ($0.key, JSONValue.double(v.statThresholds[keyPath: $0.keyPath])) }))
         case .personalize: .bool(v.personalize)
         case .sidebarExpanded: .bool(v.sidebarExpanded)
+        case .pinnedButtonSide: v.pinnedButtonSide.map(JSONValue.double) ?? .string("auto")
         }
     }
 
@@ -176,20 +197,31 @@ extension DeckToolService {
             "configVersion": .int(configVersion),
             "settings": .object(Dictionary(uniqueKeysWithValues: IPadSettingKey.allCases.map { ($0.rawValue, ipadSettingValue($0, values)) })),
             "unsetKeys": .array(IPadSettingKey.allCases.filter { !stored.contains($0) }.map { .string($0.rawValue) }),
-            "note": .string("맥 설정 파일에 저장하고 연결된 아이패드에 바로 보냅니다. unsetKeys 항목은 맥에 값이 없어 아이패드마다 기기에 저장된 값을 쓰며, settings에는 기본값을 표시했습니다. 아이패드 앱 1.0.16 이상이 처음 연결되면 비어 있는 항목을 그 아이패드 값으로 채웁니다. 맥 상태 표시줄 크기와 항목은 zerodeck_manage_status_items로 바꿉니다.")
+            "note": .string("맥 설정 파일에 저장하고 연결된 아이패드에 바로 보냅니다. unsetKeys 항목은 맥에 값이 없어 아이패드마다 기기에 저장된 값을 쓰며, settings에는 기본값을 표시했습니다. 아이패드 앱 1.0.16 이상이 처음 연결되면 비어 있는 항목을 그 아이패드 값으로 채웁니다. 고정 버튼 크기(pinnedButtonSide)는 아이패드 앱 1.0.17부터 적용되며 \"auto\"는 자동입니다. 맥 상태 표시줄 크기와 항목은 zerodeck_manage_status_items로 바꿉니다.")
         ]
-        let warnings = ipadVersionWarnings()
+        let warnings = ipadVersionWarnings(keys: stored)
         if !warnings.isEmpty { result["warnings"] = .array(warnings.map(JSONValue.string)) }
         return .object(result)
     }
 
     /// 연결된 아이패드 가운데 공유 설정을 받지 못하는 예전 버전 안내
-    func ipadVersionWarnings() -> [String] {
+    /// - Parameter keys: 맥에 값이 있는 항목. 1.0.16 뒤에 추가한 항목이 있으면 그 항목을 모르는 아이패드도 따로 알립니다.
+    func ipadVersionWarnings(keys: Set<IPadSettingKey> = []) -> [String] {
         guard let devices = host.devices?() else { return [] }
-        let old = devices.filter { $0.connected && !IPadSettingsSync.appReceivesShared($0.appVersion) }
-        guard !old.isEmpty else { return [] }
-        let names = old.map { "\($0.name)(\($0.appVersion ?? "1.0.15 이하"))" }.joined(separator: ", ")
-        return ["이 아이패드 버전은 이 설정을 아직 받지 못합니다: \(names). 아이패드 앱을 \(IPadSettingsSync.minimumAppVersion) 이상으로 업데이트하면 맥에 저장된 값이 적용됩니다. 그 전까지는 아이패드 설정 화면의 값을 그대로 씁니다."]
+        let connected = devices.filter(\.connected)
+        var warnings: [String] = []
+        let old = connected.filter { !IPadSettingsSync.appReceivesShared($0.appVersion) }
+        if !old.isEmpty {
+            let names = old.map { "\($0.name)(\($0.appVersion ?? "1.0.15 이하"))" }.joined(separator: ", ")
+            warnings.append("이 아이패드 버전은 이 설정을 아직 받지 못합니다: \(names). 아이패드 앱을 \(IPadSettingsSync.minimumAppVersion) 이상으로 업데이트하면 맥에 저장된 값이 적용됩니다. 그 전까지는 아이패드 설정 화면의 값을 그대로 씁니다.")
+        }
+        for key in IPadSettingKey.addedAfterSharedLaunch where keys.contains(key) {
+            let missing = connected.filter { IPadSettingsSync.appReceivesShared($0.appVersion) && !key.isSupported(byAppVersion: $0.appVersion) }
+            guard !missing.isEmpty else { continue }
+            let names = missing.map { "\($0.name)(\($0.appVersion ?? "-"))" }.joined(separator: ", ")
+            warnings.append("\(IPadSettingsCatalog.title(key))(\(key.rawValue))는 아이패드 앱 \(key.minimumAppVersion)부터 적용됩니다. 이 아이패드는 이 항목을 아직 적용하지 못합니다: \(names). 다른 항목은 그대로 적용되고, 맥에 저장한 값은 유지됩니다.")
+        }
+        return warnings
     }
 
     func describeIPadSettings() -> JSONValue {
@@ -219,6 +251,15 @@ extension DeckToolService {
                 o["min"] = .double(IPadSettingsCatalog.buttonSideRange.lowerBound)
                 o["max"] = .double(IPadSettingsCatalog.buttonSideRange.upperBound)
                 o["detail"] = .string("화면 크기에 맞춤 배치에서 목표로 하는 버튼 크기입니다. 아이패드 설정 화면은 5 단위로 움직입니다.")
+            case .pinnedButtonSide:
+                o["type"] = .string("number 또는 \"auto\"")
+                o["min"] = .double(IPadSettingsCatalog.pinnedButtonSideRange.lowerBound)
+                o["max"] = .double(IPadSettingsCatalog.pinnedButtonSideRange.upperBound)
+                o["allowed"] = .array(IPadSettingsCatalog.pinnedButtonSizes.map { size in
+                    .object(["value": .string(size.id), "title": .string(size.title), "side": size.side.map(JSONValue.double) ?? .null])
+                })
+                o["detail"] = .string("화면 아래 고정 버튼 한 개의 최대 크기입니다. auto(자동)는 작은 화면 60, 큰 화면 72입니다. 버튼이 많아 폭이 모자라면 폭에 맞춰 줄어듭니다(최소 24). 아이패드 앱 1.0.17부터 적용됩니다.")
+                o["minimumAppVersion"] = .string(key.minimumAppVersion)
             case .statThresholds:
                 o["type"] = .string("object")
                 o["fields"] = .array(IPadSettingsCatalog.thresholdSpecs.map { spec in
