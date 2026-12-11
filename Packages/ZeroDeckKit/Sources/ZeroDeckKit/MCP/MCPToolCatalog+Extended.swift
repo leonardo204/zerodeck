@@ -74,7 +74,7 @@ extension MCPToolCatalog {
         ),
         tool(
             name: "zerodeck_bulk_edit",
-            description: "여러 버튼을 한 번에 추가(add), 수정(update), 삭제(delete), 이동(move), 복사(copy)하고 한 번만 저장합니다. 하나라도 실패하면 아무것도 저장하지 않고 항목 번호를 알려 줍니다. 각 항목은 단일 도구(zerodeck_add_button, zerodeck_update_button, zerodeck_delete_button, zerodeck_move_button)와 같은 필드를 씁니다. copy는 move와 같은 필드로 새 ID 사본을 만듭니다.",
+            description: "여러 버튼을 한 번에 추가(add), 수정(update), 삭제(delete), 이동(move), 복사(copy)하고 한 번만 저장합니다. 하나라도 실패하면 아무것도 저장하지 않고 항목 번호를 알려 줍니다. 각 항목은 단일 도구(zerodeck_add_button, zerodeck_update_button, zerodeck_delete_button, zerodeck_move_button)와 같은 필드를 씁니다(add, update의 live, clearLive 포함). copy는 move와 같은 필드로 새 ID 사본을 만듭니다.",
             properties: [
                 "operation": prop("string", "항목에 operation이 없을 때 쓸 기본 작업(add, update, delete, move, copy)."),
                 "profileNameOrId": prop("string", "항목에 profileNameOrId가 없을 때 쓸 기본 프로필."),
@@ -133,6 +133,17 @@ extension MCPToolCatalog {
             required: []
         ),
         tool(
+            name: "zerodeck_manage_ai_status",
+            description: "Claude Code와 naby 작업 상태, 아이패드 승인 기능을 다룹니다(맥 에이전트와 아이패드 앱 1.0.17부터). status(세션별 상태, 대기 중인 권한 요청, 훅 연결 상태, 승인 설정), link_hook(Claude Code 설정 ~/.claude/settings.json에 권한 요청 훅 등록, confirm 필요), unlink_hook(우리 훅만 해제, confirm 필요), set(approvalEnabled, approvalWaitSec 변경). 훅을 연결하면 Claude Code가 권한을 물을 때 연결된 아이패드에 허용, 거부 알림이 뜨고, 정한 시간 안에 결정이 없으면 터미널에서 평소대로 묻습니다.",
+            properties: [
+                "operation": prop("string", "status(기본값), link_hook, unlink_hook, set."),
+                "confirm": prop("boolean", "link_hook, unlink_hook 시 사용자 확인 뒤 true."),
+                "approvalEnabled": prop("boolean", "set 시 아이패드 승인 사용 여부."),
+                "approvalWaitSec": prop("integer", "set 시 아이패드 결정을 기다리는 시간(5~120초, 기본값 25). 훅 제한 시간은 이 값 + 10초로 맞춥니다.")
+            ],
+            required: []
+        ),
+        tool(
             name: "zerodeck_help",
             description: "zerodeck MCP 도구 전체와 할 수 있는 일, 예시 요청 문장, 아이패드 기기에만 저장되어 MCP로 바꿀 수 없는 설정을 한국어로 요약합니다. topic에 도구 이름이나 주제(버튼, 실행, 맥 정보, 이용 기록, 백업, 진단, 원인 앱, 아이패드 설정 등)를 넣으면 그 부분만 보여 줍니다.",
             properties: [
@@ -172,6 +183,8 @@ public enum MCPHelp {
         Entry(tool: "zerodeck_manage_usage", topic: "이용 기록", summary: "자주 쓰는 앱 점수와 버튼 누른 횟수를 보고, 앱 제외, 고정 가중치, 반감 주기, 점수 지우기를 합니다.", examples: ["자주 쓰는 앱에서 게임 앱은 빼 줘", "Slack은 늘 자주 쓰는 앱에 나오게 해 줘", "이용 기록 반감 주기를 14일로 늘려 줘"]),
         Entry(tool: "zerodeck_manage_config / zerodeck_export_config", topic: "백업", summary: "설정 백업, 백업 목록, 복원(복원 전 자동 백업), 검사와 자동 수리, 변경 이력과 비교, 되돌리기를 합니다.", examples: ["지금 설정 백업해 줘", "방금 바꾼 거 되돌려 줘", "설정에 문제 있는지 검사하고 고쳐 줘", "어제 이후로 뭐가 바뀌었는지 보여 줘"]),
         Entry(tool: "zerodeck_agent", topic: "진단", summary: "에이전트 상태, 권한, 연결된 아이패드, 페어링 번호 발급, 업데이트 확인, 최근 기록을 봅니다.", examples: ["아이패드 연결이 안 되는데 상태 확인해 줘", "새 아이패드 페어링 번호 만들어 줘", "zerodeck 에이전트 업데이트 있는지 봐 줘"]),
+        Entry(tool: "zerodeck_add_button / zerodeck_update_button (live)", topic: "실시간 표시", summary: "버튼에 실시간 값을 보여 줍니다(1.0.17부터): 셸 명령이나 단축어 결과, Claude Code와 naby 작업 상태, 마이크 음소거, 카메라 사용, 와이파이 켜짐. 예전 아이패드에서는 같은 버튼이 기본 동작만 실행합니다.", examples: ["5분마다 git 브랜치 이름을 보여 주는 버튼 만들어 줘", "zerodeck 프로젝트 Claude Code 작업 상태 버튼을 AI 페이지에 추가해 줘", "마이크 음소거 버튼을 고정 줄에 넣어 줘"]),
+        Entry(tool: "zerodeck_manage_ai_status", topic: "AI 작업", summary: "Claude Code, naby 세션 상태와 대기 중인 권한 요청을 보고, 아이패드 승인용 Claude Code 훅을 연결하거나 해제하고, 승인 대기 시간을 바꿉니다(1.0.17부터).", examples: ["지금 Claude Code 세션 상태 보여 줘", "아이패드에서 Claude Code 권한 요청을 승인할 수 있게 연결해 줘", "아이패드 승인 대기 시간을 40초로 늘려 줘"]),
         Entry(tool: "zerodeck_describe_actions", topic: "버튼", summary: "버튼 동작 종류와 필드, 예시, 상태 표시 조건, 아이콘 형식, 색상을 봅니다.", examples: ["버튼 동작 종류를 알려 줘"]),
     ]
 
@@ -200,7 +213,7 @@ public enum MCPHelp {
         if selected.isEmpty {
             result["message"] = .string("'\(topic ?? "")'에 맞는 항목이 없습니다. topic 없이 부르면 전체를 보여 줍니다.")
         }
-        result["safety"] = .string("화면 잠금, 디스플레이 끄기, 앱 종료, 셸, AppleScript, 키 입력, 이용 기록 전체 삭제, 페어링 해제는 confirm: true가 있어야 합니다. 설정을 바꾸는 도구는 저장할 때마다 변경 이력이 남아 zerodeck_manage_config(operation: undo)로 되돌릴 수 있습니다.")
+        result["safety"] = .string("화면 잠금, 디스플레이 끄기, 앱 종료, 셸, AppleScript, 키 입력, 이용 기록 전체 삭제, 페어링 해제, Claude Code 훅 연결과 해제는 confirm: true가 있어야 합니다. 설정을 바꾸는 도구는 저장할 때마다 변경 이력이 남아 zerodeck_manage_config(operation: undo)로 되돌릴 수 있습니다.")
         return .object(result)
     }
 }

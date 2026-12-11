@@ -98,6 +98,35 @@ public struct UserAppPreset: Codable, Equatable, Sendable {
     }
 }
 
+/// 아이패드에서 Claude Code 권한 요청 승인(1.0.17부터)
+public struct AIApprovalSettings: Codable, Equatable, Sendable {
+    public static let defaultWaitSec = 25
+    public static let waitRange: ClosedRange<Int> = 5...120
+
+    /// 아이패드 승인 사용
+    public var enabled: Bool
+    /// 아이패드 결정을 기다리는 시간(초). 지나면 Claude Code가 평소대로 터미널에서 묻습니다.
+    public var waitSec: Int
+
+    public init(enabled: Bool = true, waitSec: Int = AIApprovalSettings.defaultWaitSec) {
+        self.enabled = enabled
+        self.waitSec = waitSec
+    }
+
+    public var clampedWaitSec: Int { min(max(waitSec, Self.waitRange.lowerBound), Self.waitRange.upperBound) }
+
+    /// Claude Code 설정에 넣을 훅 제한 시간(대기 시간 + 10초)
+    public var hookTimeoutSec: Int { clampedWaitSec + 10 }
+
+    private enum CodingKeys: String, CodingKey { case enabled, waitSec }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? true
+        waitSec = (try? c.decodeIfPresent(Int.self, forKey: .waitSec)) ?? Self.defaultWaitSec
+    }
+}
+
 public struct AgentSettings: Codable, Equatable, Sendable {
     public static let defaultHistoryLimit = 30
     public static let historyLimitRange: ClosedRange<Int> = 5...200
@@ -107,18 +136,22 @@ public struct AgentSettings: Codable, Equatable, Sendable {
     public var userPresets: [UserAppPreset]
     /// 설정 변경 이력 보관 개수
     public var historyLimit: Int
+    /// 아이패드에서 Claude Code 권한 요청 승인
+    public var aiApproval: AIApprovalSettings
 
     public init(usage: UsagePersonalization = UsagePersonalization(),
                 culprit: CulpritExclusions = CulpritExclusions(),
                 userPresets: [UserAppPreset] = [],
-                historyLimit: Int = AgentSettings.defaultHistoryLimit) {
+                historyLimit: Int = AgentSettings.defaultHistoryLimit,
+                aiApproval: AIApprovalSettings = AIApprovalSettings()) {
         self.usage = usage
         self.culprit = culprit
         self.userPresets = userPresets
         self.historyLimit = historyLimit
+        self.aiApproval = aiApproval
     }
 
-    private enum CodingKeys: String, CodingKey { case usage, culprit, userPresets, historyLimit }
+    private enum CodingKeys: String, CodingKey { case usage, culprit, userPresets, historyLimit, aiApproval }
 
     /// 빠지거나 읽지 못하는 값은 기본값으로 읽습니다.
     public init(from decoder: Decoder) throws {
@@ -127,6 +160,7 @@ public struct AgentSettings: Codable, Equatable, Sendable {
         culprit = (try? c.decodeIfPresent(CulpritExclusions.self, forKey: .culprit)) ?? CulpritExclusions()
         userPresets = (try? c.decodeIfPresent([UserAppPreset].self, forKey: .userPresets)) ?? []
         historyLimit = (try? c.decodeIfPresent(Int.self, forKey: .historyLimit)) ?? Self.defaultHistoryLimit
+        aiApproval = (try? c.decodeIfPresent(AIApprovalSettings.self, forKey: .aiApproval)) ?? AIApprovalSettings()
     }
 }
 

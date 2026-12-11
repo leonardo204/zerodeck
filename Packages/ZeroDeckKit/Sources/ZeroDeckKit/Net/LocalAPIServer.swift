@@ -29,6 +29,10 @@ public final class LocalAPIServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "zerodeck.localapi")
     private var listener: NWListener?
     private var boundPort: UInt16 = 0
+    /// Claude Code 권한 요청 훅(POST /hook/permission-request). start() 전에 설정합니다. 없으면 늘 "결정 없음"을 돌려줍니다.
+    /// 두 번째 인자는 연결 구분 값으로, 훅 프로세스가 먼저 끊기면 hookDisconnected에 같은 값이 옵니다.
+    public var hookHandler: (@Sendable (Data, String) async -> HookDecision)?
+    public var hookDisconnected: (@Sendable (String) -> Void)?
 
     public init(handler: MCPServerHandler,
                 infoFileURL: URL? = LocalAPIServer.defaultInfoURL,
@@ -164,6 +168,21 @@ public final class LocalAPIServer: @unchecked Sendable {
                     self.queue.async {
                         self.sendHTTP(on: connection, status: 204, body: Data())
                     }
+                }
+            }
+        case ("POST", PermissionHookClient.path):
+            let connectionId = UUID().uuidString
+            let handler = hookHandler
+            let disconnected = hookDisconnected
+            // 훅 프로세스가 결정 전에 끝나면(사용자가 터미널에서 취소 등) 연결이 닫힙니다.
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, isComplete, error in
+                if isComplete || error != nil { disconnected?(connectionId) }
+            }
+            Task {
+                let decision = await handler?(request.body, connectionId) ?? .none
+                let body = (try? JSONEncoder().encode(HookDecisionResponse(decision: decision))) ?? Data()
+                self.queue.async {
+                    self.sendHTTP(on: connection, status: 200, contentType: "application/json", body: body)
                 }
             }
         default:

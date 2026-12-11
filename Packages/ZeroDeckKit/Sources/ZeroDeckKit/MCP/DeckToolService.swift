@@ -165,17 +165,85 @@ public final class DeckToolService: Sendable {
               !title.isEmpty else {
             throw DeckToolError("버튼 이름(title)이 필요합니다.")
         }
-        guard let actionValue = args["action"] else {
-            throw DeckToolError("동작(action) 객체가 필요합니다.")
+        let live = try parseLive(args["live"])
+        let action: Action
+        if let actionValue = args["action"] {
+            action = try decodeAction(from: actionValue)
+        } else if let fallback = live.flatMap({ liveFallbackAction(for: $0) }) {
+            // AI 작업 상태와 켜짐 상태는 예전 아이패드용 기본 동작을 채웁니다.
+            action = fallback
+        } else {
+            throw DeckToolError("동작(action) 객체가 필요합니다. 실시간 표시가 AI 작업 상태(ai)나 켜짐 상태(toggle)이면 생략할 수 있습니다.")
         }
-        let action = try decodeAction(from: actionValue)
         let colorIndex = try parseColor(args["color"]) ?? defaultColorIndex(for: action)
-        let icon = try parseIcon(type: args["iconType"]?.stringValue,
+        var icon = try parseIcon(type: args["iconType"]?.stringValue,
                                  value: args["iconValue"]?.stringValue,
                                  fallbackAction: action)
+        if args["iconType"] == nil, args["iconValue"] == nil, let live {
+            icon = .symbol(liveSymbol(for: live))
+        }
         let stateBinding = try parseStateBinding(args["stateBinding"])
         return DeckButton(title: title, icon: icon, style: ButtonStyle(colorIndex: colorIndex),
-                          action: action, stateBinding: stateBinding)
+                          action: action, stateBinding: stateBinding, live: live)
+    }
+
+    /// 실시간 표시 JSON을 읽습니다. {kind: {type, ...}, intervalSec} 또는 평면 {type, shell, name, source, project, toggle, intervalSec}를 받습니다.
+    func parseLive(_ value: JSONValue?) throws -> LiveSource? {
+        guard let value, value != .null else { return nil }
+        guard let obj = value.objectValue else {
+            throw DeckToolError("실시간 표시(live)는 객체입니다. 예: {type:'command', shell:'date +%H:%M', intervalSec:60}")
+        }
+        let kindObj = obj["kind"]?.objectValue ?? obj
+        guard let type = kindObj["type"]?.stringValue else {
+            throw DeckToolError("실시간 표시(live)에 type(command, shortcut, ai, toggle)이 필요합니다.")
+        }
+        let kind: LiveKind
+        switch type {
+        case "command":
+            let shell = (kindObj["shell"]?.stringValue ?? kindObj["command"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !shell.isEmpty else { throw DeckToolError("실시간 표시 command에는 비어 있지 않은 shell(셸 명령)이 필요합니다.") }
+            kind = .command(shell: shell)
+        case "shortcut":
+            let name = (kindObj["name"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { throw DeckToolError("실시간 표시 shortcut에는 단축어 이름(name)이 필요합니다.") }
+            kind = .shortcut(name: name)
+        case "ai":
+            let raw = kindObj["source"]?.stringValue ?? "any"
+            guard let source = AISource(rawValue: raw) else {
+                throw DeckToolError("실시간 표시 ai의 source는 claudeCode, naby, any 가운데 하나입니다: \(raw)")
+            }
+            let project = kindObj["project"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            kind = .aiSessions(source: source, project: (project?.isEmpty ?? true) ? nil : project)
+        case "toggle":
+            let raw = kindObj["toggle"]?.stringValue ?? kindObj["name"]?.stringValue ?? ""
+            guard let toggle = ToggleKind(rawValue: raw) else {
+                throw DeckToolError("실시간 표시 toggle은 micMute, camera, wifi 가운데 하나입니다: \(raw)")
+            }
+            kind = .toggle(toggle)
+        default:
+            throw DeckToolError("지원하지 않는 실시간 표시 종류입니다: \(type). command, shortcut, ai, toggle을 쓸 수 있습니다.")
+        }
+        let interval = obj["intervalSec"]?.intValue ?? kindObj["intervalSec"]?.intValue
+        var live = LiveSource(kind: kind)
+        if live.isPeriodic {
+            live.intervalSec = min(max(interval ?? LiveSource.defaultIntervalSec, LiveSource.intervalRange.lowerBound),
+                                   LiveSource.intervalRange.upperBound)
+        }
+        return live
+    }
+
+    /// 예전 아이패드에서 누를 때 쓸 기본 동작(AI 작업 상태, 켜짐 상태)
+    func liveFallbackAction(for live: LiveSource) -> Action? {
+        live.fallbackAction(nabyBundleId: host.nabyBundleId?())
+    }
+
+    func liveSymbol(for live: LiveSource) -> String {
+        switch live.kind {
+        case .command: "terminal"
+        case .shortcut: "square.stack.3d.up"
+        case .aiSessions: "sparkles"
+        case .toggle(let t): t.symbol
+        }
     }
 
     /// 인자(pinned, pageNameOrId, folderNameOrId, slot)에 따라 버튼을 설정에 배치합니다.
@@ -257,6 +325,11 @@ public final class DeckToolService: Sendable {
             button.stateBinding = nil
         } else if args["stateBinding"] != nil {
             button.stateBinding = try parseStateBinding(args["stateBinding"])
+        }
+        if args["clearLive"]?.boolValue == true {
+            button.live = nil
+        } else if args["live"] != nil {
+            button.live = try parseLive(args["live"])
         }
 
         switch match.location {
@@ -1049,6 +1122,9 @@ public final class DeckToolService: Sendable {
         if let binding = b.stateBinding {
             obj["stateBinding"] = (try? JSONValue.fromEncodable(binding)) ?? .null
         }
+        if let live = b.live {
+            obj["live"] = (try? JSONValue.fromEncodable(live)) ?? .null
+        }
         return .object(obj)
     }
 
@@ -1730,6 +1806,17 @@ extension DeckToolService {
                 .object(["value": .object(["type": .string("playing")]), "description": .string("미디어 재생 중일 때 켜짐으로 표시합니다.")]),
                 .object(["value": .object(["type": .string("appRunning"), "bundleId": .string("com.apple.Safari")]), "description": .string("지정한 앱이 실행 중일 때 켜짐으로 표시합니다.")])
             ]),
+            "liveSources": .array([
+                .object(["value": .object(["type": .string("command"), "shell": .string("date +%H:%M"), "intervalSec": .int(60)]),
+                         "description": .string("맥에서 /bin/zsh -lc로 명령을 실행해 결과 첫 줄(24자)을 버튼에 보여 줍니다. intervalSec는 갱신 간격(5~3600초, 기본값 30). 한 번 실행은 10초까지입니다. action은 사용자가 정합니다.")]),
+                .object(["value": .object(["type": .string("shortcut"), "name": .string("단축어 이름"), "intervalSec": .int(300)]),
+                         "description": .string("macOS 단축어를 실행해 결과 첫 줄을 보여 줍니다.")]),
+                .object(["value": .object(["type": .string("ai"), "source": .string("claudeCode"), "project": .string("zerodeck")]),
+                         "description": .string("Claude Code, naby 작업 상태(승인 대기 > 작업 중 > 쉬는 중)를 보여 줍니다. source는 claudeCode, naby, any. project는 작업 폴더 전체 경로나 폴더 이름(선택). action을 생략하면 예전 아이패드용으로 터미널이나 naby 열기를 넣습니다.")]),
+                .object(["value": .object(["type": .string("toggle"), "toggle": .string("micMute")]),
+                         "description": .string("맥의 켜짐 상태를 보여 주고 누르면 바꿉니다. micMute(마이크 음소거), camera(카메라 사용 중, 읽기만), wifi(와이파이). action을 생략하면 예전 아이패드용으로 해당 시스템 설정 화면 열기를 넣습니다.")])
+            ]),
+            "liveNote": .string("실시간 표시는 아이패드 앱과 맥 에이전트 1.0.17부터 보입니다. 예전 아이패드에서는 같은 버튼이 action만 실행합니다."),
             "iconTypes": .array([
                 .object(["type": .string("symbol"), "description": .string("SF Symbols 이름(iconValue). 예: terminal")]),
                 .object(["type": .string("appIcon"), "description": .string("맥 앱 아이콘(iconValue에 bundleId). app.open, app.quit 동작이면 생략 시 그 앱을 씁니다.")]),

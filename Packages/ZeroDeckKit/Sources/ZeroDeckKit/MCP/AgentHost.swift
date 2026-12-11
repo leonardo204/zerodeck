@@ -126,6 +126,14 @@ public struct AgentHostHooks: Sendable {
     public var onUsageChanged: (@Sendable () -> Void)?
     /// 맥 에이전트 전용 설정을 바꾼 뒤(원인 앱 제외 목록, 이용 기록 개인화 다시 적용)
     public var onAgentSettingsChanged: (@Sendable (AgentSettings) -> Void)?
+    /// AI 작업 상태(Claude Code, naby 세션과 대기 중인 권한 요청)
+    public var aiStatus: (@Sendable () -> AIStatusPayload)?
+    /// naby 앱 번들 ID(/Applications/Naby.app의 Info.plist에서 읽음, 없으면 nil)
+    public var nabyBundleId: (@Sendable () -> String?)?
+    /// 권한 요청 훅에 넣을 맥 에이전트 실행 파일 경로
+    public var agentExecutablePath: String?
+    /// 훅을 등록할 Claude Code 설정 파일(비우면 ~/.claude/settings.json, 테스트에서 바꿈)
+    public var claudeSettingsURL: URL?
     /// 에이전트 버전(백업 파일에 기록)
     public var agentVersion: String
 

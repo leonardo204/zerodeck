@@ -73,6 +73,16 @@ public enum MessageType: String, Codable, CaseIterable, Sendable {
     case statePermissions = "state.permissions"
     /// 이용 패턴 점수(개인화). 예전 아이패드 앱은 모르는 종류라 무시합니다.
     case stateUsage = "state.usage"
+    /// 실시간 표시 값(명령 결과, AI 작업 상태, 켜짐 상태). 1.0.17부터. live.subscribe를 보낸 아이패드에만 보냅니다.
+    case stateLive = "state.live"
+    /// 아이패드 → 맥: 실시간 표시 받기 시작(맥이 "liveButtons" 기능을 알릴 때만 보냄)
+    case liveSubscribe = "live.subscribe"
+    /// 아이패드 → 맥: 명령 결과 지금 새로 고침
+    case liveRefresh = "live.refresh"
+    /// 아이패드 → 맥: 실시간 버튼 누름(AI 작업 앱 앞으로, 켜짐 상태 바꾸기)
+    case livePress = "live.press"
+    /// 아이패드 → 맥: Claude Code 권한 요청 허용 또는 거부
+    case aiDecide = "ai.decide"
     case subscribe
     case error
 

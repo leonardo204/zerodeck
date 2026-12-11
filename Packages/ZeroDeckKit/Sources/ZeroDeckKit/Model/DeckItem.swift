@@ -28,16 +28,33 @@ public struct DeckButton: Codable, Equatable, Identifiable, Sendable {
     public var style: ButtonStyle
     public var action: Action
     public var stateBinding: StateBinding?
+    /// 실시간 표시(1.0.17부터, 선택). 예전 앱은 이 필드를 모르고 무시합니다. 없으면 JSON에 쓰지 않습니다.
+    public var live: LiveSource?
 
     public init(id: UUID = UUID(), title: String, icon: Icon = .none,
                 style: ButtonStyle = ButtonStyle(), action: Action,
-                stateBinding: StateBinding? = nil) {
+                stateBinding: StateBinding? = nil, live: LiveSource? = nil) {
         self.id = id
         self.title = title
         self.icon = icon
         self.style = style
         self.action = action
         self.stateBinding = stateBinding
+        self.live = live
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, title, icon, style, action, stateBinding, live }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        icon = try c.decode(Icon.self, forKey: .icon)
+        style = try c.decode(ButtonStyle.self, forKey: .style)
+        action = try c.decode(Action.self, forKey: .action)
+        stateBinding = try c.decodeIfPresent(StateBinding.self, forKey: .stateBinding)
+        // 나중 버전이 만든 모르는 실시간 표시 종류는 버튼 전체를 버리지 않고 실시간 표시만 비웁니다.
+        live = try? c.decodeIfPresent(LiveSource.self, forKey: .live)
     }
 }
 

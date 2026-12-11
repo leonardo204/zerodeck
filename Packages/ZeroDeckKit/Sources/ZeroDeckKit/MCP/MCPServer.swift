@@ -110,6 +110,8 @@ public final class MCPServerHandler: Sendable {
                 output = try await service.agent(args: arguments)
             case "zerodeck_manage_user_presets":
                 output = try service.manageUserPresets(args: arguments)
+            case "zerodeck_manage_ai_status":
+                output = try service.manageAIStatus(args: arguments)
             case "zerodeck_help":
                 output = MCPHelp.render(topic: arguments["topic"]?.stringValue)
             default:
@@ -203,14 +205,15 @@ public enum MCPToolCatalog {
                 "color": prop("string", "색상 번호(0~11) 또는 이름(회색, 남색, 파랑, 청록, 초록, 노랑, 주황, 빨강, 분홍, 보라, 갈색, 흑연)."),
                 "action": .object([
                     "type": .string("object"),
-                    "description": .string("버튼 동작 JSON. 예: {type:'app.open', bundleId:'com.apple.Safari'}, {type:'open.url', url:'https://...'}, {type:'hotkey', key:'t', modifiers:['cmd'], target:{bundleId:'com.apple.Safari', returnToPrevious:false}}, {type:'text', text:'안녕', method:'unicode'}, {type:'media', command:'playPause'}, {type:'volume', command:'up', step:6}, {type:'shortcut', name:'단축어이름'}, {type:'shell', command:'...'}, {type:'applescript', source:'...'}, {type:'system', command:'screenshot'}, {type:'sequence', steps:[{action:{...}, delayMs:200}]}")
+                    "description": .string("버튼 동작 JSON(실시간 표시가 ai나 toggle이 아니면 필수). 예: {type:'app.open', bundleId:'com.apple.Safari'}, {type:'open.url', url:'https://...'}, {type:'hotkey', key:'t', modifiers:['cmd'], target:{bundleId:'com.apple.Safari', returnToPrevious:false}}, {type:'text', text:'안녕', method:'unicode'}, {type:'media', command:'playPause'}, {type:'volume', command:'up', step:6}, {type:'shortcut', name:'단축어이름'}, {type:'shell', command:'...'}, {type:'applescript', source:'...'}, {type:'system', command:'screenshot'}, {type:'sequence', steps:[{action:{...}, delayMs:200}]}")
                 ]),
                 "stateBinding": .object([
                     "type": .string("object"),
                     "description": .string("켜진 상태 표시 조건(선택): {type:'muted'}, {type:'playing'}, {type:'appRunning', bundleId:'...'}")
-                ])
+                ]),
+                "live": liveProperty
             ],
-            required: ["title", "action"]
+            required: ["title"]
         ),
         tool(
             name: "zerodeck_update_button",
@@ -227,6 +230,8 @@ public enum MCPToolCatalog {
                 "action": .object(["type": .string("object"), "description": .string("새 동작 JSON.")]),
                 "stateBinding": .object(["type": .string("object"), "description": .string("새 상태 표시 조건.")]),
                 "clearStateBinding": prop("boolean", "true이면 상태 표시 조건을 제거합니다."),
+                "live": liveProperty,
+                "clearLive": prop("boolean", "true이면 실시간 표시를 제거합니다(동작은 그대로)."),
                 "newSlot": prop("integer", "이동할 새 칸 번호(0부터 시작).")
             ],
             required: ["buttonIdOrTitle"]
@@ -365,7 +370,7 @@ public enum MCPToolCatalog {
                 "profileNameOrId": prop("string", "기본 대상 프로필(항목별 profileNameOrId가 우선합니다). 생략하면 기본 프로필입니다."),
                 "buttons": .object([
                     "type": .string("array"),
-                    "description": .string("추가할 버튼 목록. 각 항목은 zerodeck_add_button과 같은 필드(title, action, pageNameOrId, folderNameOrId, pinned, slot, iconType, iconValue, color, stateBinding)를 씁니다."),
+                    "description": .string("추가할 버튼 목록. 각 항목은 zerodeck_add_button과 같은 필드(title, action, pageNameOrId, folderNameOrId, pinned, slot, iconType, iconValue, color, stateBinding, live)를 씁니다."),
                     "items": .object(["type": .string("object")])
                 ])
             ],
@@ -384,6 +389,17 @@ public enum MCPToolCatalog {
             required: []
         )
     ] + extendedDefinitions
+
+    /// 버튼 실시간 표시(live) 인자 설명
+    static let liveProperty: JSONValue = .object([
+        "type": .string("object"),
+        "description": .string("실시간 표시(선택, 아이패드 앱과 맥 에이전트 1.0.17부터). type으로 종류를 고릅니다. "
+            + "command: {type:'command', shell:'셸 명령', intervalSec:30} 맥에서 /bin/zsh -lc로 실행한 결과 첫 줄을 버튼에 표시(intervalSec 5~3600, 기본값 30, 한 번 실행은 10초까지). "
+            + "shortcut: {type:'shortcut', name:'단축어 이름', intervalSec:300} 단축어 실행 결과 표시. "
+            + "ai: {type:'ai', source:'claudeCode'|'naby'|'any', project:'작업 폴더 경로나 이름(선택)'} Claude Code, naby 작업 상태(승인 대기, 작업 중, 쉬는 중) 표시. "
+            + "toggle: {type:'toggle', toggle:'micMute'|'camera'|'wifi'} 마이크 음소거, 카메라 사용 중(읽기만), 와이파이 켜짐 표시와 누르면 바꾸기. "
+            + "ai와 toggle은 action을 생략하면 예전 아이패드용 기본 동작(터미널이나 naby 열기, 시스템 설정 열기)을 넣습니다.")
+    ])
 
     static func prop(_ type: String, _ description: String) -> JSONValue {
         .object(["type": .string(type), "description": .string(description)])
