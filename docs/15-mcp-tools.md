@@ -1,12 +1,12 @@
 # Claude Code(MCP) 도구 안내
 
-맥 에이전트 1.0.16 기준입니다. 맥 메뉴 막대 창에서 "Claude Code 연동"을 연결하면 Claude Code에서 아래 도구를 씁니다. 바꾼 설정은 연결된 아이패드에 바로 반영되고, 아이패드 앱을 업데이트하지 않아도 됩니다.
+맥 에이전트 1.0.17 기준입니다(도구 27개). 맥 메뉴 막대 창에서 "Claude Code 연동"을 연결하면 Claude Code에서 아래 도구를 씁니다. 바꾼 설정은 연결된 아이패드에 바로 반영되고, 아이패드 앱을 업데이트하지 않아도 됩니다.
 
 처음이면 Claude Code에 "zerodeck으로 뭘 할 수 있는지 알려 줘"라고 말해 보세요(`zerodeck_help`). 이 도구는 맥 에이전트가 꺼져 있어도 답합니다.
 
 ## 안전 장치
 
-- 다음 동작은 `confirm: true`가 있어야 실행합니다: 화면 잠금, 디스플레이 끄기, 앱 종료, 셸, AppleScript, 단축키 입력, 글자 입력(`zerodeck_action`), 이용 기록 전체 삭제(`zerodeck_manage_usage`), 페어링 해제(`zerodeck_agent`). Claude Code는 사용자에게 먼저 물어본 뒤에만 이 값을 넣습니다.
+- 다음 동작은 `confirm: true`가 있어야 실행합니다: 화면 잠금, 디스플레이 끄기, 앱 종료, 셸, AppleScript, 단축키 입력, 글자 입력(`zerodeck_action`), 이용 기록 전체 삭제(`zerodeck_manage_usage`), 페어링 해제(`zerodeck_agent`), Claude Code 훅 연결과 해제(`zerodeck_manage_ai_status`). Claude Code는 사용자에게 먼저 물어본 뒤에만 이 값을 넣습니다.
 - 설정을 저장할 때마다 바뀌기 전 상태를 변경 이력에 남깁니다(기본 30개). `zerodeck_manage_config`의 `undo`로 되돌립니다.
 - 백업을 복원할 때는 먼저 지금 설정을 자동 백업합니다.
 - 맥 에이전트 전용 값(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수)은 `agent-settings.json`에 따로 둡니다.
@@ -20,8 +20,8 @@
 | `zerodeck_get_overview` | 프로필, 페이지, 고정 버튼, 맥 상태 항목, 색상 한눈에 보기 | |
 | `zerodeck_list_buttons` | 페이지나 고정 줄의 버튼 목록 | |
 | `zerodeck_list_apps_and_shortcuts` | 맥에 설치된 앱과 단축어 목록(버튼 만들 때 이름 확인용) | |
-| `zerodeck_add_button`, `zerodeck_add_buttons` | 버튼 하나 또는 여러 개 추가 | |
-| `zerodeck_update_button`, `zerodeck_delete_button`, `zerodeck_move_button` | 버튼 수정, 삭제, 이동 | |
+| `zerodeck_add_button`, `zerodeck_add_buttons` | 버튼 하나 또는 여러 개 추가(1.0.17부터 실시간 표시 `live`) | |
+| `zerodeck_update_button`, `zerodeck_delete_button`, `zerodeck_move_button` | 버튼 수정(1.0.17부터 `live`, `clearLive`), 삭제, 이동 | |
 | `zerodeck_bulk_edit` | 여러 버튼을 한 번에 추가, 수정, 삭제, 이동, 복사(한 번 저장, 실패하면 아무것도 안 바꿈) | `add`, `update`, `delete`, `move`, `copy` |
 | `zerodeck_manage_page` | 페이지 추가, 이름 변경, 삭제, 순서, 복제, 다른 페이지로 버튼 전체 복사 | `add`, `rename`, `delete`, `move`, `duplicate`, `copy_items` |
 | `zerodeck_manage_folder` | 페이지 안 폴더 | `list`, `add`, `rename`, `delete` |
@@ -39,6 +39,7 @@
 | `zerodeck_export_config` | 설정 전체 JSON(조회 전용) | |
 | `zerodeck_describe_actions` | 버튼 동작 종류, 필드, 예시, 상태 표시 조건, 아이콘, 색상 | |
 | `zerodeck_agent` | 에이전트 상태, 권한, 연결된 아이패드, 페어링 번호, 업데이트, 최근 기록 | `status`, `devices`, `pair`, `cancel_pair`, `revoke`, `check_update`, `logs` |
+| `zerodeck_manage_ai_status` | Claude Code, naby 작업 상태와 대기 중인 승인 요청, 아이패드 승인 훅 연결(1.0.17부터) | `status`, `link_hook`, `unlink_hook`, `set` |
 
 ## 1.0.15에서 늘어난 도구
 
@@ -228,6 +229,44 @@
 - "CPU 경고 기준을 80%로 낮춰 줘"
 - "아이패드 화면 설정을 처음 값으로 되돌려 줘"
 
+## 1.0.17에서 늘어난 기능
+
+기능 설명, 자료 출처, 호환 규칙은 [17-live-buttons.md](17-live-buttons.md)에 있습니다. 실시간 표시는 아이패드 앱과 맥 에이전트 1.0.17부터 보이고, 예전 아이패드에서는 같은 버튼이 `action`만 실행합니다.
+
+### 버튼 실시간 표시(live)
+
+`zerodeck_add_button`, `zerodeck_add_buttons`, `zerodeck_update_button`, `zerodeck_bulk_edit`(add, update 항목)에 `live` 객체를 넣습니다. `{kind: {type, ...}, intervalSec}` 모양과 아래 평면 모양을 모두 받습니다.
+
+| type | 필드 | 설명 |
+|---|---|---|
+| `command` | `shell`(필수), `intervalSec` | <ul><li>맥에서 `/bin/zsh -lc`로 실행한 결과 첫 줄을 표시</li><li>`intervalSec`는 5~3600초(범위 밖은 맞춤, 기본값 30)</li><li>`action`은 사용자가 정함(필수)</li></ul> |
+| `shortcut` | `name`(필수), `intervalSec` | <ul><li>단축어 실행 결과 첫 줄을 표시</li><li>`action` 필수</li></ul> |
+| `ai` | `source`(`claudeCode`, `naby`, `any`), `project`(선택) | <ul><li>작업 상태(승인 대기, 작업 중, 쉬는 중) 표시</li><li>`project`는 작업 폴더 전체 위치나 폴더 이름</li><li>`action`을 생략하면 naby 열기나 터미널 열기를 넣음</li></ul> |
+| `toggle` | `toggle`(`micMute`, `camera`, `wifi`) | <ul><li>켜짐 상태 표시, 마이크 음소거와 와이파이는 누르면 바꿈</li><li>`action`을 생략하면 해당 시스템 설정 열기를 넣음</li></ul> |
+
+- 빈 명령, 모르는 `type`, 모르는 `toggle` 값은 오류로 돌려주고 저장하지 않습니다.
+- `zerodeck_update_button`의 `clearLive: true`는 실시간 표시만 지우고 동작은 그대로 둡니다.
+- `zerodeck_describe_actions`의 `liveSources`에 예시가 있습니다.
+
+예시 요청
+- "5분마다 git 브랜치 이름을 보여 주는 버튼 만들어 줘"
+- "zerodeck 프로젝트 Claude Code 작업 상태 버튼을 AI 페이지에 추가해 줘"
+- "마이크 음소거 버튼을 고정 줄에 넣어 줘"
+
+### zerodeck_manage_ai_status: AI 작업 상태와 아이패드 승인
+
+| operation | 하는 일 |
+|---|---|
+| `status`(기본값) | 세션별 상태(출처, 작업 폴더, 이름, 상태, 대기 이유), 대기 중인 승인 요청, 훅 연결 상태, 승인 설정 |
+| `link_hook` | `~/.claude/settings.json`에 권한 요청 훅 등록(`confirm: true` 필요, 원본은 `settings.json.zerodeck-backup`으로 보관) |
+| `unlink_hook` | 우리 훅만 해제(`confirm: true` 필요) |
+| `set` | `approvalEnabled`(아이패드 승인 사용), `approvalWaitSec`(5~120초, 기본값 25). 훅이 연결되어 있으면 훅 제한 시간(대기 시간 + 10초)도 맞춤 |
+
+예시 요청
+- "지금 Claude Code 세션 상태 보여 줘"
+- "아이패드에서 Claude Code 권한 요청을 승인할 수 있게 연결해 줘"
+- "아이패드 승인 대기 시간을 40초로 늘려 줘"
+
 ## 아이패드 기기에만 저장되는 설정
 
 다음 값은 기기마다 달라야 해서 아이패드에만 저장하고 MCP로 바꿀 수 없습니다.
@@ -246,7 +285,7 @@
 | 파일 | 내용 |
 |---|---|
 | `config.json` | 버튼 설정 원본과 아이패드 화면 설정(`ipadSettings`), 아이패드와 공유 |
-| `agent-settings.json` | 맥 에이전트 전용 설정(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수) |
+| `agent-settings.json` | 맥 에이전트 전용 설정(이용 기록 개인화, 원인 앱 제외 목록, 사용자 앱 묶음, 이력 보관 개수, 아이패드 승인 사용과 대기 시간) |
 | `history/` | 설정 변경 이력(저장할 때마다 바뀌기 전 상태) |
 | `backups/` | 사용자가 만든 백업과 복원 전 자동 백업 |
 | `usage.json` | 앱 이용 기록 |
