@@ -12,7 +12,9 @@ struct PinnedBar: View {
     private let inset: Double = 12
 
     var body: some View {
-        let maxSide: Double = compact ? 60 : 72
+        // 크기 설정(1.0.17부터)이 있으면 그 값을, 없으면 자동(작은 화면 60, 큰 화면 72)을 최대 크기로 씁니다.
+        let maxSide: Double = state.pinnedButtonSide.map(IPadSettingsCatalog.clampPinnedButtonSide)
+            ?? (compact ? IPadSettingsCatalog.pinnedButtonSideAutoCompact : IPadSettingsCatalog.pinnedButtonSideAutoRegular)
         let count = max(1, state.config.pinned.count)
         GeometryReader { geo in
             // 막대 안쪽 여백과 바깥 여백을 뺀 폭을 개수로 나눠 한 변을 정합니다. 모든 버튼 크기가 같습니다.

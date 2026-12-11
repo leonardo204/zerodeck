@@ -50,6 +50,8 @@ struct SettingsView: View {
                         ForEach(ButtonLook.allCases) { Text($0.title).tag($0) }
                     }
                     Toggle("화면 아래 고정 버튼 표시", isOn: $state.showPinnedBar)
+                    PinnedSizePicker(side: $state.pinnedButtonSide)
+                        .disabled(!state.showPinnedBar)
                     Toggle("자주 쓰는 순서로 버튼 정렬", isOn: $state.personalize)
                     Picker("맥 상태 크기", selection: $state.statSize) {
                         ForEach(StatSize.allCases) { Text($0.title).tag($0) }
@@ -62,7 +64,7 @@ struct SettingsView: View {
                 } header: {
                     Text("버튼 모양과 고정 버튼")
                 } footer: {
-                    Text("\"아이콘 가득\"은 앱 아이콘과 기호가 버튼 전체를 채우고 이름을 아래에 작게 표시합니다. \"세련된 기본\"은 차분한 바탕에 색 기호를 올린 모양입니다. \"자주 쓰는 순서로 버튼 정렬\"을 켜면 맥에서 자주 쓰는 앱의 바로가기와 자주 누르는 버튼이 앞에 옵니다. 이용 기록은 맥 안에만 보관하고, 어떤 앱을 얼마나 썼는지만 셉니다(창 제목, 문서, 입력한 글자는 모으지 않습니다). 맥 메뉴 막대의 \"기록 지우기\"로 지울 수 있습니다. 버튼을 길게 누르면 나오는 메뉴에서 \"아래에 고정\"을 누르면 어느 페이지에서든 보이는 고정 버튼이 됩니다(최대 \(DeckConfig.maxPinned)개).")
+                    Text("\"아이콘 가득\"은 앱 아이콘과 기호가 버튼 전체를 채우고 이름을 아래에 작게 표시합니다. \"세련된 기본\"은 차분한 바탕에 색 기호를 올린 모양입니다. \"자주 쓰는 순서로 버튼 정렬\"을 켜면 맥에서 자주 쓰는 앱의 바로가기와 자주 누르는 버튼이 앞에 옵니다. 이용 기록은 맥 안에만 보관하고, 어떤 앱을 얼마나 썼는지만 셉니다(창 제목, 문서, 입력한 글자는 모으지 않습니다). 맥 메뉴 막대의 \"기록 지우기\"로 지울 수 있습니다. 버튼을 길게 누르면 나오는 메뉴에서 \"아래에 고정\"을 누르면 어느 페이지에서든 보이는 고정 버튼이 됩니다(최대 \(DeckConfig.maxPinned)개). \"고정 버튼 크기\"는 버튼 한 개의 최대 크기이며, 버튼이 많으면 화면 폭에 맞춰 줄어듭니다.")
                 }
                 Section {
                     Picker("재생 정보 표시줄", selection: $state.nowPlayingVisibility) {
@@ -107,5 +109,40 @@ struct SettingsView: View {
             }
         }
         .tint(.deckLit)
+    }
+}
+
+/// 고정 버튼 크기: 자동, 작게, 보통, 크게, 아주 크게. Claude Code(MCP)에서 다른 값으로 정했으면 그 값을 함께 표시합니다.
+private struct PinnedSizePicker: View {
+    @Binding var side: Double?
+
+    /// 선택지 id. 선택지에 없는 값이면 "custom"
+    private var selection: Binding<String> {
+        Binding {
+            IPadSettingsCatalog.pinnedButtonSizes.first { $0.side == side }?.id ?? "custom"
+        } set: { id in
+            guard let size = IPadSettingsCatalog.pinnedButtonSizes.first(where: { $0.id == id }) else { return }
+            side = size.side
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("고정 버튼 크기")
+                Spacer()
+                Text(IPadSettingsCatalog.pinnedButtonSizeLabel(side))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Picker("고정 버튼 크기", selection: selection) {
+                ForEach(IPadSettingsCatalog.pinnedButtonSizes, id: \.id) { Text($0.title).tag($0.id) }
+                if selection.wrappedValue == "custom" {
+                    Text("\(Int(side ?? 0))pt").tag("custom")
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
     }
 }

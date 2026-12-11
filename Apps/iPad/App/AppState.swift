@@ -97,6 +97,17 @@ final class AppState {
             localSettingChanged(.showPinnedBar)
         }
     }
+    /// 화면 아래 고정 버튼 크기(pt, 40~120, 기기에 저장). nil이면 자동(작은 화면 60, 큰 화면 72)
+    var pinnedButtonSide: Double? = UserDefaults.standard.object(forKey: "pinnedButtonSide") as? Double {
+        didSet {
+            if let pinnedButtonSide {
+                UserDefaults.standard.set(pinnedButtonSide, forKey: "pinnedButtonSide")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "pinnedButtonSide")
+            }
+            localSettingChanged(.pinnedButtonSide)
+        }
+    }
     /// 옆 페이지 목록 펼침(기본은 접힌 막대)
     var sidebarExpanded: Bool = UserDefaults.standard.bool(forKey: "sidebarExpanded") {
         didSet {
@@ -916,6 +927,7 @@ final class AppState {
         v.statThresholds = statThresholds
         v.personalize = personalize
         v.sidebarExpanded = sidebarExpanded
+        v.pinnedButtonSide = pinnedButtonSide
         return v
     }
 
@@ -950,6 +962,7 @@ final class AppState {
         if target.statThresholds != statThresholds { statThresholds = target.statThresholds }
         if target.personalize != personalize { personalize = target.personalize }
         if target.sidebarExpanded != sidebarExpanded { sidebarExpanded = target.sidebarExpanded }
+        if target.pinnedButtonSide != pinnedButtonSide { pinnedButtonSide = target.pinnedButtonSide }
     }
 
     /// 설정 화면에서 값을 바꾸면 잠시 모았다가(슬라이더, 단계 버튼) 맥에 올립니다.
