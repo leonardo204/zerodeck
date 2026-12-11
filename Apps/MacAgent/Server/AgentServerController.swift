@@ -520,6 +520,8 @@ final class AgentServerController: @unchecked Sendable {
     /// 설정은 매번 설정 파일(메모리에 둔 사본)에서 읽어 바뀐 값이 바로 적용됩니다.
     /// 원인 앱이 바뀌면 이용 기록 전송 주기(20초)를 기다리지 않고 바로 보냅니다.
     private func culpritTick() {
+        // 손쉬운 사용 권한을 켜고 끈 것을 2초 안에 아이패드 경고에 반영합니다.
+        status.sendPermissionsIfChanged()
         let config = (try? configStore.loadOrCreate())?.culpritApps ?? CulpritAppsConfig()
         if culprits.tick(config: config) {
             let names = culprits.current.map { c in
