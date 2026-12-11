@@ -1,6 +1,6 @@
 # Claude Code(MCP) 도구 안내
 
-맥 에이전트 1.0.17 기준입니다(도구 27개). 맥 메뉴 막대 창에서 "Claude Code 연동"을 연결하면 Claude Code에서 아래 도구를 씁니다. 바꾼 설정은 연결된 아이패드에 바로 반영되고, 아이패드 앱을 업데이트하지 않아도 됩니다.
+맥 에이전트 1.0.17 기준입니다(도구 28개). 맥 메뉴 막대 창에서 "Claude Code 연동"을 연결하면 Claude Code에서 아래 도구를 씁니다. 바꾼 설정은 연결된 아이패드에 바로 반영되고, 아이패드 앱을 업데이트하지 않아도 됩니다.
 
 처음이면 Claude Code에 "zerodeck으로 뭘 할 수 있는지 알려 줘"라고 말해 보세요(`zerodeck_help`). 이 도구는 맥 에이전트가 꺼져 있어도 답합니다.
 
@@ -33,7 +33,8 @@
 | `zerodeck_mac_info` | 맥 정보 조회 | `apps`, `dock`, `running`, `front`, `shortcuts`, `menu`, `keys`, `stats` |
 | `zerodeck_manage_status_items` | 아이패드 위쪽 맥 상태 표시줄 항목 | `list`, `set_enabled`, `reorder`, `set_size`, `set_items`, `reset` |
 | `zerodeck_manage_culprit_apps` | 주의 단계 원인 앱 표시 기준, 지금 원인, 제외 목록 | `get`, `set`, `reset`, `current`, `list_exclusions`, `add_exclusions`, `remove_exclusions`, `reset_exclusions` |
-| `zerodeck_manage_ipad_settings` | 아이패드 화면 설정(테마, 버튼 모양과 크기, 효과음, 고정 버튼 줄, 자동 잠금 끄기, 재생 정보 표시줄, 맥 상태 경고와 기준, 자주 쓰는 순서 정렬, 옆 페이지 목록) | `get`, `set`, `reset`, `describe` |
+| `zerodeck_manage_ipad_settings` | 아이패드 화면 설정(테마, 버튼 모양과 크기, 효과음, 고정 버튼 줄, 자동 잠금 끄기, 재생 정보 표시줄, 맥 상태 경고와 기준, 자주 쓰는 순서 정렬, 옆 페이지 목록, 1.0.17부터 고정 버튼 크기) | `get`, `set`, `reset`, `describe` |
+| `zerodeck_manage_pinned_bar` | 화면 아래 고정 버튼 막대 표시 여부와 크기, 고정 버튼 목록(1.0.17부터) | `status`, `set` |
 | `zerodeck_manage_usage` | 자주 쓰는 앱 점수와 버튼 누른 횟수, 개인화 | `get`, `settings`, `set`, `exclude`, `include`, `pin`, `unpin`, `reset_app`, `reset_button`, `reset_all` |
 | `zerodeck_manage_config` | 백업, 복원, 검사와 수리, 변경 이력, 비교, 되돌리기 | `backup`, `list_backups`, `restore`, `delete_backup`, `validate`, `repair`, `history`, `diff`, `undo`, `restore_version`, `set_history_limit` |
 | `zerodeck_export_config` | 설정 전체 JSON(조회 전용) | |
@@ -215,6 +216,7 @@
 | `statThresholds` | 객체. 넣은 항목만 바꿈: `cpuPercent` 50~95, `memoryPercent` 50~95, `diskPercent` 50~95, `batteryPercent` 5~50, `loadPerCore` 0.5~3, `uptimeDays` 1~60 | 85, 88, 90, 20, 1.0, 14 |
 | `personalize` | `true`, `false`(자주 쓰는 순서로 버튼 정렬) | `true` |
 | `sidebarExpanded` | `true`, `false`(옆 페이지 목록 펼침) | `false` |
+| `pinnedButtonSide` | 고정 버튼 크기 40~120(pt) 또는 `"auto"`(자동). `small`(48), `medium`(64), `large`(84), `xlarge`(104) 이름도 됨. 아이패드 앱 1.0.17부터 | `"auto"` |
 
 동작 방식
 - 맥에 값이 없는 항목은 아이패드마다 기기에 저장된 값을 씁니다. 아이패드 앱 1.0.16 이상이 처음 연결되면 비어 있는 항목을 그 아이패드 값으로 채웁니다(이미 값이 있으면 맥 값을 따름).
@@ -252,6 +254,31 @@
 - "5분마다 git 브랜치 이름을 보여 주는 버튼 만들어 줘"
 - "zerodeck 프로젝트 Claude Code 작업 상태 버튼을 AI 페이지에 추가해 줘"
 - "마이크 음소거 버튼을 고정 줄에 넣어 줘"
+
+### zerodeck_manage_pinned_bar: 고정 버튼 막대
+
+화면 아래 고정 버튼 막대의 표시 여부와 버튼 크기를 보고 바꿉니다. `zerodeck_manage_ipad_settings`와 같은 공유 설정(`showPinnedBar`, `pinnedButtonSide`)에 저장해 연결된 아이패드 모두에 바로 적용합니다. 크기 설정은 아이패드 앱 1.0.17부터 적용됩니다.
+
+| operation | 하는 일 |
+|---|---|
+| `status`(기본값) | <ul><li>표시 여부(`visible`), 크기(`size`: `"auto"` 또는 pt 숫자, `sizeLabel`: 예 "크게(84pt)")</li><li>고정 버튼 개수와 이름(`pinnedCount`, `pinned`), 최대 개수(`maxPinned`, 8개)</li><li>연결된 아이패드별 앱 버전과 크기 설정 지원 여부(`devices[].supportsSize`)</li></ul> |
+| `set` | <ul><li>`size`와 `visible` 가운데 하나 이상을 바꿈</li><li>하나라도 틀리면 아무것도 저장하지 않음</li></ul> |
+
+| 인자 | 허용 값 |
+|---|---|
+| `size` | <ul><li>`auto`(자동): 작은 화면 60, 큰 화면 72. 1.0.16까지와 같음</li><li>`small`(작게 48), `medium`(보통 64), `large`(크게 84), `xlarge`(아주 크게 104). 한국어 이름도 됨</li><li>40~120 숫자(pt). 범위 밖 숫자는 고쳐 넣지 않고 오류로 돌려줌</li></ul> |
+| `visible` | `true`, `false` |
+
+동작 방식
+- 크기는 버튼 한 개의 최대 크기입니다. 고정 버튼이 많아 화면 폭이 모자라면 폭에 맞춰 줄어들고, 24pt보다 작아지지는 않습니다.
+- 자동은 맥 설정 파일에 `0`으로 저장합니다. 값이 없으면(키 없음) 아이패드마다 기기에 저장된 값을 씁니다.
+- 아이패드 앱 1.0.16은 이 항목을 모르고 건너뜁니다. 1.0.16 아이패드가 설정을 다시 저장해도 맥 에이전트가 이 값을 유지합니다. 1.0.16 아이패드가 연결돼 있으면 결과의 `warnings`에 "아이패드 앱 1.0.17부터 적용됩니다"를 넣습니다.
+- 고정 버튼을 추가하거나 빼는 일은 `zerodeck_move_button`, `zerodeck_add_button`으로 합니다.
+
+예시 요청
+- "고정 버튼 크게 해 줘"
+- "고정 버튼 크기 자동으로 돌려 줘"
+- "고정 버튼 막대 상태 보여 줘"
 
 ### zerodeck_manage_ai_status: AI 작업 상태
 
