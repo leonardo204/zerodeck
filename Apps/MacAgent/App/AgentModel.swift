@@ -33,6 +33,17 @@ final class AgentModel {
     var claudeLinked = false
     var claudeNeedsPathUpdate = false
     var claudeStatusMessage: String?
+    /// 아이패드에서 Claude Code 권한 요청 승인(~/.claude/settings.json의 PermissionRequest 훅)
+    var hookLinked = false
+    var hookNeedsPathUpdate = false
+    var hookStatusMessage: String?
+    var approvalEnabled: Bool {
+        didSet {
+            guard approvalEnabled != oldValue else { return }
+            saveApprovalSettings { $0.enabled = approvalEnabled }
+        }
+    }
+    var approvalWaitSec: Int
     var launchAtLogin = SMAppService.mainApp.status == .enabled
     var launchAtLoginMessage: String?
     let configStore: ConfigStore
@@ -45,6 +56,9 @@ final class AgentModel {
         allowScripts = UserDefaults.standard.object(forKey: "allowScripts") as? Bool ?? true
         allowLocalAPI = AgentServerController.localAPIAllowed()
         controller = AgentServerController(configStore: configStore)
+        let approval = controller.agentSettings.load().aiApproval
+        approvalEnabled = approval.enabled
+        approvalWaitSec = approval.clampedWaitSec
         controller.onPairingCode = { [weak self] code, expires in
             guard let self else { return }
             self.pairingCode = code
@@ -66,6 +80,7 @@ final class AgentModel {
         controller.start()
         reloadDevices()
         refreshClaudeStatus()
+        refreshHookStatus()
         #if DEBUG
         // 자동 종단 간 확인용(디버그 빌드에서만): 고정 페어링 번호 발급
         if let code = ProcessInfo.processInfo.environment["ZD_TEST_PAIRING_CODE"] {
@@ -137,6 +152,46 @@ final class AgentModel {
             claudeStatusMessage = "Claude Code 연결을 해제했습니다."
         } catch {
             claudeStatusMessage = error.localizedDescription
+        }
+    }
+
+    func refreshHookStatus() {
+        let status = ClaudeHookLinker.status()
+        hookLinked = status.isLinked
+        hookNeedsPathUpdate = status.isStale(currentExecutablePath: currentExecutablePath)
+        let approval = controller.agentSettings.load().aiApproval
+        approvalEnabled = approval.enabled
+        approvalWaitSec = approval.clampedWaitSec
+    }
+
+    func linkHook() {
+        do {
+            if !approvalEnabled { approvalEnabled = true }
+            try ClaudeHookLinker.link(executablePath: currentExecutablePath,
+                                      timeoutSec: controller.agentSettings.load().aiApproval.hookTimeoutSec)
+            refreshHookStatus()
+            hookStatusMessage = "연결했습니다. 새로 시작한 Claude Code 세션부터 적용됩니다. 원본은 settings.json.zerodeck-backup으로 보관했습니다."
+        } catch {
+            hookStatusMessage = error.localizedDescription
+        }
+    }
+
+    func unlinkHook() {
+        do {
+            try ClaudeHookLinker.unlink()
+            refreshHookStatus()
+            hookStatusMessage = "아이패드 승인 연결을 해제했습니다."
+        } catch {
+            hookStatusMessage = error.localizedDescription
+        }
+    }
+
+    private func saveApprovalSettings(_ edit: (inout AIApprovalSettings) -> Void) {
+        do {
+            let settings = try controller.agentSettings.update { edit(&$0.aiApproval) }
+            controller.applyAgentSettings(settings)
+        } catch {
+            hookStatusMessage = "설정을 저장하지 못했습니다: \(error.localizedDescription)"
         }
     }
 

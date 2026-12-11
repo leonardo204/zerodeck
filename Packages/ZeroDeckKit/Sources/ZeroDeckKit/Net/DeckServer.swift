@@ -181,6 +181,16 @@ public final class DeckServer: @unchecked Sendable {
         }
     }
 
+    /// 지정한 기기에만 알림(실시간 표시처럼 받겠다고 한 아이패드에만 보낼 때)
+    public func send<P: Codable & Sendable>(_ type: MessageType, _ payload: P, toDevices ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        queue.async {
+            for session in self.sessions.values {
+                if let id = session.deviceId, ids.contains(id) { session.send(type, payload) }
+            }
+        }
+    }
+
     public var connectedDeviceIds: [String] {
         queue.sync { sessions.values.compactMap(\.deviceId) }
     }

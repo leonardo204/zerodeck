@@ -87,6 +87,10 @@ extension AgentServerController {
             let lines = out.stdout.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("Timestamp") }
             return Array(lines.suffix(limit))
         }
+        let live = live
+        hooks.aiStatus = { live.freshAIStatus() }
+        hooks.nabyBundleId = { NabyApp.bundleId() }
+        hooks.agentExecutablePath = Bundle.main.executablePath
         hooks.onUsageChanged = { [weak self] in self?.scheduleUsageBroadcast(immediately: true) }
         hooks.onAgentSettingsChanged = { [weak self] settings in
             self?.applyAgentSettings(settings)

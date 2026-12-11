@@ -16,6 +16,8 @@ final class AgentServerController: @unchecked Sendable {
     private var usageBroadcastPending = false
     private let usageQueue = DispatchQueue(label: "zerodeck.usage")
     lazy var status = StatusHub(assets: assets)
+    /// 실시간 표시 버튼(명령 결과, AI 작업 상태, 켜짐 상태)과 Claude Code 권한 요청 승인(1.0.17부터)
+    lazy var live = LiveHub(configStore: configStore, agentSettings: agentSettings)
     /// 시스템 주의 단계일 때 원인 앱(CPU, 부하, 메모리를 많이 쓰는 앱이나 프로그램)을 찾습니다. 2초마다 재고(프로세스 목록은 주의 단계일 때만 읽음),
     /// 바뀌면 이용 기록 전송 주기와 상관없이 바로 보냅니다.
     let culprits = CulpritMonitor(excluded: UsageTracker.excluded)
@@ -84,6 +86,8 @@ final class AgentServerController: @unchecked Sendable {
         culprits.setExclusions(apps: settings.culprit.effectiveApps, programs: settings.culprit.effectivePrograms)
         configStore.historyLimit = min(max(settings.historyLimit, AgentSettings.historyLimitRange.lowerBound),
                                        AgentSettings.historyLimitRange.upperBound)
+        // 아이패드 승인을 끄면 기다리던 요청은 터미널로 넘깁니다.
+        if !settings.aiApproval.enabled { live.broker.cancelAll() }
     }
 
     func start() {
@@ -109,6 +113,12 @@ final class AgentServerController: @unchecked Sendable {
         status.broadcast = { [weak self] type, payload in
             self?.broadcastAny(type, payload)
         }
+        live.send = { [weak self] payload, ids in
+            self?.server?.send(.stateLive, payload, toDevices: ids)
+        }
+        let executor = executor
+        live.runAction = { action in await executor.run(action, deviceId: "live") }
+        live.configChanged()
         if Self.localAPIAllowed() {
             startLocalAPI()
         }
@@ -145,6 +155,7 @@ final class AgentServerController: @unchecked Sendable {
             shortcutsProvider: { await AppCatalog.shortcuts() },
             onConfigSaved: { [weak self] version in
                 self?.server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
+                self?.live.configChanged()
                 // 원인 앱 설정이 바뀌었을 수 있으니 바로 다시 판단합니다.
                 self?.culpritTickSoon()
             },
@@ -158,6 +169,9 @@ final class AgentServerController: @unchecked Sendable {
             agentSettings: agentSettings
         )
         let api = LocalAPIServer(handler: MCPServerHandler(service: service))
+        let live = live
+        api.hookHandler = { body, connectionId in await live.handleHook(body: body, connectionId: connectionId) }
+        api.hookDisconnected = { connectionId in live.broker.cancel(connectionId: connectionId) }
         do {
             try api.start()
             localAPI = api
@@ -307,6 +321,7 @@ final class AgentServerController: @unchecked Sendable {
             self?.setDockWatch(active: !ids.isEmpty)
             self?.status.setActive(!ids.isEmpty)
             self?.status.prune(connected: ids)
+            self?.live.prune(connected: ids)
             Task { @MainActor in self?.onConnectedDevices?(ids) }
         }
         server.onDevicePaired = { [weak self] _ in
@@ -323,7 +338,7 @@ final class AgentServerController: @unchecked Sendable {
             let toggles = status.currentToggles()
             return AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current,
                                  muted: toggles.muted, volume: toggles.volume,
-                                 features: [IPadSettingsSync.feature])
+                                 features: [IPadSettingsSync.feature, LiveButtons.feature])
         }
         server.binaryHandler = { [weak self] _, frame, _ in
             // asset.put 전에 오는 이미지(해시 + PNG). 해시가 맞을 때만 저장합니다.
@@ -347,12 +362,19 @@ final class AgentServerController: @unchecked Sendable {
         case .configSave:
             do {
                 let payload = try request.decode(ConfigSavePayload.self)
+                var incoming = payload.config
+                // 예전 아이패드(1.0.16 이하)는 버튼의 실시간 표시(live)를 몰라 빼고 보내므로, 같은 버튼의 기존 값을 유지합니다.
+                if !Self.appKnowsLive(server?.connectedDeviceAppVersions[request.deviceId]),
+                   let stored = try? configStore.loadOrCreate() {
+                    incoming = incoming.keepingLive(from: stored)
+                }
                 // 예전 아이패드(1.0.15 이하)는 맥 관리 값(아이패드 화면 설정 등)을 몰라 빼고 보내므로 기존 값을 유지합니다.
-                let version = try configStore.save(payload.config, baseVersion: payload.baseVersion, source: "아이패드",
+                let version = try configStore.save(incoming, baseVersion: payload.baseVersion, source: "아이패드",
                                                    keepAgentManaged: true)
                 request.reply(.configSaved, ConfigVersionPayload(version: version))
                 server?.broadcast(.configChanged, ConfigVersionPayload(version: version))
                 culpritTickSoon()
+                live.configChanged()
             } catch ConfigStoreError.conflict {
                 request.replyError(.conflict)
             } catch {
@@ -393,6 +415,36 @@ final class AgentServerController: @unchecked Sendable {
             request.reply(.stateToggles, status.currentToggles())
             request.reply(.statePermissions, status.currentPermissions())
             if let np = status.nowPlaying { request.reply(.stateNowPlaying, np) }
+        case .liveSubscribe:
+            let sub = (try? request.decode(LiveSubscribePayload.self)) ?? LiveSubscribePayload()
+            live.subscribe(deviceId: request.deviceId, enabled: sub.enabled)
+            request.reply(.liveSubscribe, EmptyPayload())
+            // 구독 직후 지금 값을 한 번 보냅니다.
+            if sub.enabled { request.reply(.stateLive, live.payload()) }
+        case .liveRefresh:
+            if let payload = try? request.decode(LiveButtonPayload.self) { live.runner.refresh(payload.buttonId) }
+            request.reply(.liveRefresh, EmptyPayload())
+        case .livePress:
+            guard let payload = try? request.decode(LiveButtonPayload.self) else {
+                request.replyError(.invalid, "요청 형식 오류")
+                return
+            }
+            usage.buttonPressed(payload.buttonId)
+            let live = live
+            Task.detached {
+                request.reply(.actionResult, await live.press(buttonId: payload.buttonId))
+                self.status.sendToggles()
+            }
+        case .aiDecide:
+            guard let payload = try? request.decode(AIDecidePayload.self) else {
+                request.replyError(.invalid, "요청 형식 오류")
+                return
+            }
+            if live.decide(requestId: payload.requestId, allow: payload.allow) {
+                request.reply(.aiDecide, EmptyPayload())
+            } else {
+                request.replyError(.invalid, "이미 처리했거나 시간이 지난 요청입니다.")
+            }
         case .assetPut:
             let hashes = (try? request.decode(HashListPayload.self))?.sha256 ?? []
             let stored = hashes.filter { assets.contains($0) }
@@ -423,6 +475,12 @@ final class AgentServerController: @unchecked Sendable {
         default:
             request.replyError(.invalid, "지원하지 않는 요청: \(request.header.type.rawValue)")
         }
+    }
+
+    /// 아이패드 앱이 버튼의 실시간 표시(live)를 아는지(1.0.17 이상). 버전을 모르면 예전 앱으로 봅니다.
+    static func appKnowsLive(_ appVersion: String?) -> Bool {
+        guard let v = appVersion, !v.isEmpty else { return false }
+        return !UpdateInfo.isNewer("1.0.17", than: v)
     }
 
     /// 이용 점수는 바뀔 때마다 보내지 않고 20초에 한 번 묶어 보내며, 이때 파일에도 보관합니다.
