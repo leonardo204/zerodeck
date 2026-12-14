@@ -1,6 +1,6 @@
 # zerodeck 1.0.17 App Store 제출 문서
 
-- 상태: App Store Connect 입력 완료, 대조 통과, 사용자 제출 대기(PREPARE_FOR_SUBMISSION)
+- 상태: 심사 대기(WAITING_FOR_REVIEW). 2026-12-14 09:40(한국 시간) 제출, 빌드 26 연결 확인
 - 대상: 아이패드 앱 zerodeck(Apple ID 6843932557, 번들 ID com.zerolive.zerodeck)
 - 빌드 후보: 1.0.17(26)
 - 직전 출시 버전: 1.0.16(25), READY_FOR_SALE
@@ -132,3 +132,4 @@ Contact: zerolive7@gmail.com
   - 첨부 zerodeck-review-demo-540p.mp4(24,654,110바이트) COMPLETE
   - 스크린샷 13인치 아이패드 세트 7장, 01~07 순서, 처리 완료
   - 앱 정보(이름 zerodeck, 부제, 처리방침 URL), 연령 등급 설문: 출시 버전과 같은 값. 진행 중인 심사 제출 없음
+- 2026-12-14 09:40(한국 시간): 사용자가 제출. reviewSubmission e3523696 WAITING_FOR_REVIEW, 버전 1.0.17, 빌드 26, 승인 후 수동 출시 유지(API 조회로 확인)
