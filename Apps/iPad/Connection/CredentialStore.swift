@@ -38,6 +38,12 @@ enum CredentialStore {
         }
     }
 
+    /// 페어링한 맥의 Bonjour 서비스 이름(IP 주소가 바뀌었을 때 다시 찾는 데 씁니다)
+    static var savedServiceName: String? {
+        get { UserDefaults.standard.string(forKey: "savedServiceName") }
+        set { UserDefaults.standard.set(newValue, forKey: "savedServiceName") }
+    }
+
     static func load() -> ClientCredentials? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

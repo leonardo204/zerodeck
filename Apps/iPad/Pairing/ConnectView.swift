@@ -108,7 +108,7 @@ struct ConnectView: View {
         Section {
             HStack(spacing: 12) {
                 ProgressView()
-                Text("\(link.name)와 페어링하는 중입니다.")
+                Text(connection.searching ? "맥을 다시 찾는 중입니다." : "\(link.name)와 페어링하는 중입니다.")
             }
         } footer: {
             Text("QR 코드에 담긴 인증서와 맥의 인증서가 같은지 확인한 뒤 연결합니다.")
