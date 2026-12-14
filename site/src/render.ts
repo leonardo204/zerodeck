@@ -11,12 +11,12 @@ export const SITE = "https://deck.zerolive.co.kr";
  */
 export const APP_STORE_URL = "https://apps.apple.com/app/id6843932557";
 export const REPO_URL = "https://github.com/leonardo204/zerodeck";
-export const AGENT_VERSION = "1.0.16";
+export const AGENT_VERSION = "1.0.17";
 export const RELEASE_ZIP = `${REPO_URL}/releases/download/v${AGENT_VERSION}/zerodeck-agent-${AGENT_VERSION}.zip`;
 export const BREW_CMD = "brew install --cask leonardo204/zerodeck/zerodeck-agent";
 export const CONTACT_EMAIL = "zerolive7@gmail.com";
 export const APP_NAME = "zerodeck";
-export const APP_VERSION = "1.0.11";
+export const APP_VERSION = "1.0.17";
 
 const PORTFOLIO = "https://me.zerolive.co.kr/ko";
 const SIBLINGS: { host: string; name: string }[] = [
@@ -313,7 +313,7 @@ function appJsonLd(): unknown {
 		"@type": "SoftwareApplication",
 		name: APP_NAME,
 		applicationCategory: "UtilitiesApplication",
-		operatingSystem: "iPadOS 18 이상, macOS 15 이상",
+		operatingSystem: "iPadOS 17 이상, macOS 15 이상",
 		softwareVersion: APP_VERSION,
 		url: SITE + "/",
 		image: SITE + "/assets/icon.png",
@@ -405,7 +405,7 @@ export function renderLanding(): string {
     <div class="cc-grid">
       ${C.CLAUDE_CASES.map((c) => `<article class="card cc"><h3>${esc(c.title)}</h3><p class="cc-prompt"><span class="cc-who">요청</span>${esc(c.prompt)}</p><ul>${c.does.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></article>`).join("\n      ")}
     </div>
-    <p class="cc-more">도구 26개의 이름과 하는 일, 예시 요청은 <a href="${C.CLAUDE_TOOLS_DOC}" target="_blank" rel="noopener">MCP 도구 안내 문서</a>에 있습니다. Claude Code에 "zerodeck으로 뭘 할 수 있는지 알려 줘"라고 물어도 됩니다.</p>
+    <p class="cc-more">도구 28개의 이름과 하는 일, 예시 요청은 <a href="${C.CLAUDE_TOOLS_DOC}" target="_blank" rel="noopener">MCP 도구 안내 문서</a>에 있습니다. Claude Code에 "zerodeck으로 뭘 할 수 있는지 알려 줘"라고 물어도 됩니다.</p>
     <p class="cc-note">${esc(C.CLAUDE_NOTE)}</p>
   </div>
 </section>
@@ -431,7 +431,7 @@ export function renderLanding(): string {
       <p class="section-sub mx-auto">${esc(C.HOW_SUB)}</p>
     </div>
     <div class="arch">
-      <div class="node"><h3>zerodeck</h3><div class="k">아이패드 앱 · iPadOS 18 이상</div><ul>${C.NODE_IPAD.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
+      <div class="node"><h3>zerodeck</h3><div class="k">아이패드 앱 · iPadOS 17 이상</div><ul>${C.NODE_IPAD.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
       <div class="link"><b>같은 와이파이</b><div class="ln"></div>TLS 1.3 암호화 연결<br>버튼 요청과 상태 알림</div>
       <div class="node"><h3>zerodeck Agent</h3><div class="k">맥 메뉴 막대 앱 · macOS 15 이상</div><ul>${C.NODE_MAC.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
     </div>
@@ -448,7 +448,7 @@ export function renderLanding(): string {
     <div class="steps">
       <div class="step"><div class="num">1</div><div>
         <h3>아이패드 앱 설치</h3>
-        <p class="why">iPad, iPad Pro, iPad mini 모두 같은 앱을 씁니다. iPadOS 18 이상이 필요합니다.</p>
+        <p class="why">iPad, iPad Pro, iPad mini 모두 같은 앱을 씁니다. iPadOS 17 이상이 필요합니다.</p>
         <div class="btn-row">${appStoreButton()}</div>
         ${appStoreNote()}
       </div></div>
@@ -574,7 +574,7 @@ export function renderPrivacy(): string {
 	const body = `
 <main class="doc">
   <h1>개인정보 처리방침</h1>
-  <p class="updated">시행일: 2026년 12월 7일</p>
+  <p class="updated">시행일: 2026년 12월 14일</p>
   ${C.PRIVACY_BODY}
 </main>`;
 	return shell({
