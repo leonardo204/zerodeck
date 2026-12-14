@@ -1,6 +1,6 @@
 # zerodeck 1.0.17 App Store 제출 문서
 
-- 상태: 초안. 빌드 26은 아직 App Store Connect에 업로드되지 않음(2026-12-14 API 조회 기준 최신 빌드 25)
+- 상태: App Store Connect 입력 완료, 대조 통과, 사용자 제출 대기(PREPARE_FOR_SUBMISSION)
 - 대상: 아이패드 앱 zerodeck(Apple ID 6843932557, 번들 ID com.zerolive.zerodeck)
 - 빌드 후보: 1.0.17(26)
 - 직전 출시 버전: 1.0.16(25), READY_FOR_SALE
@@ -121,4 +121,14 @@ Contact: zerolive7@gmail.com
 이름, 부제, 키워드(87/100), 스크린샷 7장, 시연 영상 첨부, 연락처, App Privacy, 가격, 판매 국가, 출시 방식(승인 후 수동 출시)
 
 ## 7. 제출과 심사 기록
-- 아직 없습니다.
+- 2026-12-14: 맥 에이전트 1.0.17 공증, GitHub 릴리스 v1.0.17(내려받기 링크 200)과 Homebrew 배포(@naby)
+- 2026-12-14: 빌드 26 업로드(VALID, usesNonExemptEncryption false, minOsVersion 17.0). 버전 기록 ba12f963 생성, 빌드 26 연결, 문구와 첨부 입력(@naby)
+- 2026-12-14 대조(App Store Connect API로 다시 읽어 원문과 글자 단위 비교, 모두 일치)
+  - 버전 1.0.17, PREPARE_FOR_SUBMISSION, 승인 후 수동 출시, 저작권 "© 2026 zerolive. All rights reserved."
+  - ko 현지화 1개: 프로모션 텍스트 81자, 달라진 사항 655자, 심사 메모 3,938자 원문과 일치
+  - 설명 1,309자: 1.0.16 설명에서 "- iPadOS 18 이상"만 "- iPadOS 17 이상"으로 바꾼 값과 일치
+  - 키워드 87자, 지원 URL: 1.0.16과 일치. 마케팅 URL 비어 있음(1.0.16과 같음)
+  - 연락처(YongSub Lee, +82 10-4417-0915, zerolive7@gmail.com), 데모 계정 불필요: 1.0.16과 일치
+  - 첨부 zerodeck-review-demo-540p.mp4(24,654,110바이트) COMPLETE
+  - 스크린샷 13인치 아이패드 세트 7장, 01~07 순서, 처리 완료
+  - 앱 정보(이름 zerodeck, 부제, 처리방침 URL), 연령 등급 설문: 출시 버전과 같은 값. 진행 중인 심사 제출 없음
