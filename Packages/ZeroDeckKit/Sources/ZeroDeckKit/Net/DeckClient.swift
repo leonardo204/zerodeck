@@ -173,6 +173,27 @@ public final class DeckClient: @unchecked Sendable {
         queue.async { self.finish(.cancelled) }
     }
 
+    /// 연결이 살아 있는지 바로 확인합니다(네트워크가 바뀌었을 때).
+    /// timeout 안에 pong이 오지 않으면 pingTimeout으로 끊어 재연결 정책에 맡깁니다.
+    public func probe(timeout: TimeInterval = 3) {
+        queue.async { [weak self] in
+            guard let self, let connection = self.connection, connection.state == .ready, !self.finished else { return }
+            let answered = OnceFlag()
+            Transport.sendPing(on: connection, queue: self.queue) { [weak self] error in
+                guard answered.set(), let self else { return }
+                if error == nil {
+                    self.lastPong = Date()
+                } else if self.connection === connection {
+                    self.finish(.pingTimeout)
+                }
+            }
+            self.queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
+                guard answered.set(), let self, self.connection === connection else { return }
+                self.finish(.pingTimeout)
+            }
+        }
+    }
+
     /// 맥 메뉴 막대 창에 표시된 6자리 번호로 페어링을 요청합니다.
     public func pair(code: String) {
         queue.async {

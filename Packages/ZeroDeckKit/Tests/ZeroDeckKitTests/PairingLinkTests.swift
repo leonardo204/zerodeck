@@ -39,6 +39,28 @@ struct PairingLinkTests {
         #expect(throws: PairingLink.ParseError.invalid("인증서 지문")) { try PairingLink.parse(good.replacingOccurrences(of: "f=", with: "f=AA")) }
     }
 
+    @Test("에이전트 ID(i)를 담은 링크와 담지 않은 예전 링크 모두 읽음")
+    func agentIdField() throws {
+        let id = "3F2504E0-4F89-11D3-9A0C-0305E82C3301"
+        let link = PairingLink(name: "Mac", hosts: ["192.168.0.2"], port: 52520, code: "123456", fingerprint: fp, agentId: id)
+        let s = link.url.absoluteString
+        #expect(s.contains("&i=\(id)"))
+        let parsed = try PairingLink.parse(s)
+        #expect(parsed.agentId == id)
+        #expect(parsed == link)
+
+        // 예전 맥 에이전트가 만든 링크(i 없음)
+        let old = PairingLink(name: "Mac", hosts: ["192.168.0.2"], port: 52520, code: "123456", fingerprint: fp)
+        #expect(!old.url.absoluteString.contains("i="))
+        #expect(try PairingLink.parse(old.url.absoluteString).agentId == nil)
+
+        // 형식이 틀린 i는 무시하고 페어링 정보는 그대로 읽음
+        let bad = try PairingLink.parse(old.url.absoluteString + "&i=a%20b")
+        #expect(bad.agentId == nil && bad.code == "123456")
+        // 모르는 항목은 무시(예전 아이패드가 i를 무시하는 것과 같은 처리)
+        #expect(try PairingLink.parse(s + "&zz=1") == link)
+    }
+
     @Test("이 맥의 IPv4 주소는 루프백 제외")
     func localAddresses() {
         let addrs = LocalAddresses.ipv4()

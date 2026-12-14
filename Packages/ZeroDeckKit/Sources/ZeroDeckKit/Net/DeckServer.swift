@@ -76,6 +76,8 @@ public final class DeckServer: @unchecked Sendable {
     /// 인증 후 요청 처리
     public var requestHandler: (@Sendable (ServerRequest) -> Void)?
     public var binaryHandler: (@Sendable (String, Data, ServerRequestContext) -> Void)?
+    /// 연결 기록(기기 연결, 끊김, 페어링 결과). 번호, 토큰 같은 비밀 값은 담지 않습니다.
+    public var onLog: (@Sendable (String) -> Void)?
 
     public init(configuration: Configuration, identity: SecIdentity, certificateDER: Data, trustStore: TrustStore) {
         self.configuration = configuration
@@ -108,10 +110,8 @@ public final class DeckServer: @unchecked Sendable {
             }
         }
         if configuration.advertise {
-            var txt = NWTXTRecord()
-            txt["v"] = String(ZeroDeckProtocol.version)
-            txt["id"] = String(configuration.agentId.prefix(8))
-            txt["name"] = configuration.name
+            // 아이패드가 IP 주소가 바뀐 맥을 다시 찾을 때 에이전트 ID로 고릅니다(AgentMatcher).
+            let txt = NWTXTRecord(AgentTXT(agentId: configuration.agentId, name: configuration.name).dictionary)
             listener.service = NWListener.Service(name: configuration.name, type: ZeroDeckProtocol.bonjourType,
                                                   domain: nil, txtRecord: txt)
         }
@@ -156,6 +156,14 @@ public final class DeckServer: @unchecked Sendable {
             let code = fixed.map { pairing.issue(code: $0) } ?? pairing.issue()
             onPairingCodeChange?(code, pairing.expiresAt)
             return code
+        }
+    }
+
+    /// 지금 유효한 페어링 번호와 만료 시각(네트워크가 바뀌어 QR을 다시 만들 때)
+    public var activePairingCode: (code: String, expiresAt: Date)? {
+        onQueue {
+            guard let code = pairing.activeCode(), let expiresAt = pairing.expiresAt else { return nil }
+            return (code, expiresAt)
         }
     }
 
@@ -224,7 +232,10 @@ public final class DeckServer: @unchecked Sendable {
     func sessionClosed(_ session: ServerSession) {
         let hadDevice = session.deviceId != nil
         sessions[ObjectIdentifier(session)] = nil
-        if hadDevice { notifySessions() }
+        if hadDevice {
+            onLog?("기기 연결 끊김: \(session.deviceName ?? "이름 없음")")
+            notifySessions()
+        }
     }
 
     func notifySessions() {
@@ -244,19 +255,24 @@ public final class DeckServer: @unchecked Sendable {
                                        tokenHash: Pairing.tokenHash(token))
             trustStore.add(device)
             session.deviceId = device.id
+            session.deviceName = device.name
             session.appVersion = request.appVersion
+            onLog?("페어링 수락: \(device.name)")
             session.send(.pairAccept, PairAcceptPayload(token: token), replyTo: replyTo)
             onPairingCodeChange?(nil, nil)
             onDevicePaired?(device)
             notifySessions()
             sendAuthOk(to: session, replyTo: nil)
         case .rejected(let remaining):
+            onLog?("페어링 거절: \(request.deviceName)(번호 불일치, \(remaining)회 남음)")
             session.send(.pairReject, PairRejectPayload(code: .pairCode, remainingAttempts: remaining), replyTo: replyTo)
         case .locked(let newCode):
+            onLog?("페어링 거절: \(request.deviceName)(5회 실패, 새 번호 발급)")
             session.send(.pairReject, PairRejectPayload(code: .pairLocked, remainingAttempts: pairing.maxFailures),
                          replyTo: replyTo)
             onPairingCodeChange?(newCode, pairing.expiresAt)
         case .noActiveCode:
+            onLog?("페어링 거절: \(request.deviceName)(발급된 번호 없음)")
             session.send(.pairReject, PairRejectPayload(code: .pairCode, remainingAttempts: 0), replyTo: replyTo)
         }
     }
@@ -265,10 +281,13 @@ public final class DeckServer: @unchecked Sendable {
         switch trustStore.verify(deviceId: request.deviceId, token: request.token) {
         case .ok(let device):
             session.deviceId = device.id
+            session.deviceName = device.name
             session.appVersion = request.appVersion
+            onLog?("기기 연결: \(device.name)")
             notifySessions()
             sendAuthOk(to: session, replyTo: replyTo)
         case .fail(let reason):
+            onLog?("기기 인증 거절: \(reason.rawValue)")
             session.send(.authFail, AuthFailPayload(reason: reason), replyTo: replyTo)
             session.close(after: 0.2)
         }
@@ -301,6 +320,8 @@ final class ServerSession: @unchecked Sendable {
     unowned let server: DeckServer
     let serverNonce = Pairing.randomBase64(byteCount: 16)
     var deviceId: String?
+    /// 기기 이름(연결 기록용)
+    var deviceName: String?
     /// 아이패드 앱 버전(1.0.16부터 보냄)
     var appVersion: String?
     private var closed = false

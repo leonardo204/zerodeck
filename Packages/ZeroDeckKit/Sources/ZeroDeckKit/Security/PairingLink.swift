@@ -2,7 +2,9 @@ import Foundation
 
 /// 맥 메뉴 막대 창의 페어링 QR 코드에 담는 연결 정보(설계서 3절 QR 페어링).
 ///
-/// 형식: `zerodeck://pair?v=1&n=<맥 이름>&h=<IPv4,IPv4>&p=<포트>&c=<6자리 번호>&f=<인증서 지문>`
+/// 형식: `zerodeck://pair?v=1&n=<맥 이름>&h=<IPv4,IPv4>&p=<포트>&c=<6자리 번호>&f=<인증서 지문>&i=<에이전트 ID>`
+/// - `i`는 1.0.17부터 담습니다(필요할 때만). QR의 주소로 닿지 않으면 아이패드가 Bonjour에서 이 ID의 맥을 찾습니다.
+///   예전 아이패드는 모르는 항목을 읽지 않으므로 그대로 페어링합니다.
 /// - 인증서 지문은 SHA-256 32바이트를 base64url(패딩 없음)로 적어 QR 밀도를 낮춥니다.
 /// - 아이패드는 TLS 연결 때 받은 인증서 지문이 `f`와 같을 때만 번호로 페어링합니다.
 ///   그래서 QR로 연결하면 인증서 확인 값 4자리를 눈으로 대조하는 단계가 필요 없습니다.
@@ -18,13 +20,16 @@ public struct PairingLink: Equatable, Sendable {
     public var port: UInt16
     public var code: String
     public var fingerprint: Data
+    /// 맥 에이전트 ID(예전 QR에는 없음)
+    public var agentId: String?
 
-    public init(name: String, hosts: [String], port: UInt16, code: String, fingerprint: Data) {
+    public init(name: String, hosts: [String], port: UInt16, code: String, fingerprint: Data, agentId: String? = nil) {
         self.name = name
         self.hosts = Array(hosts.prefix(Self.maxHosts))
         self.port = port
         self.code = code
         self.fingerprint = fingerprint
+        self.agentId = agentId.flatMap { Self.isValidAgentId($0) ? $0 : nil }
     }
 
     public var url: URL {
@@ -39,6 +44,7 @@ public struct PairingLink: Equatable, Sendable {
             URLQueryItem(name: "c", value: code),
             URLQueryItem(name: "f", value: Self.base64url(fingerprint)),
         ]
+        if let agentId { c.queryItems?.append(URLQueryItem(name: "i", value: agentId)) }
         return c.url!
     }
 
@@ -65,13 +71,19 @@ public struct PairingLink: Equatable, Sendable {
             throw .invalid("번호")
         }
         guard let f = q["f"], let fp = data(base64url: f), fp.count == 32 else { throw .invalid("인증서 지문") }
-        return PairingLink(name: name, hosts: hosts, port: port, code: code, fingerprint: fp)
+        // 에이전트 ID는 보조 정보라 형식이 틀리면 없는 것으로 봅니다.
+        return PairingLink(name: name, hosts: hosts, port: port, code: code, fingerprint: fp, agentId: q["i"])
     }
 
     /// IPv4 점 표기나 영문·숫자·점·하이픈으로 된 호스트 이름만 받습니다.
     static func isValidHost(_ s: String) -> Bool {
         guard !s.isEmpty, s.count <= 253 else { return false }
         return s.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "." || $0 == "-" }
+    }
+
+    /// 영문, 숫자, 하이픈으로 된 64자 이하(UUID 형식 포함)
+    static func isValidAgentId(_ s: String) -> Bool {
+        !s.isEmpty && s.count <= 64 && s.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-") }
     }
 
     static func base64url(_ data: Data) -> String {
