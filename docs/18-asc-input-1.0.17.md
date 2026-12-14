@@ -24,7 +24,7 @@
 버튼 하나로 맥에서 단축키, 앱 실행, 미디어, 창 배치, 단축어를 실행합니다. 맥에서 쓰는 앱이 바뀌면 그 앱에 맞는 버튼으로 화면이 바뀝니다.
 ```
 
-## 3. 이번 버전에서 달라진 사항(655/4,000)
+## 3. 이번 버전에서 달라진 사항(790/4,000)
 ```
 맥의 실시간 정보를 버튼에 표시
 • 맥에서 실행한 명령이나 단축어의 결과를 버튼에 표시합니다. 갱신 간격은 버튼마다 정합니다.
@@ -42,6 +42,10 @@ AI 작업 상태 버튼
 고정 버튼 크기 조절
 • 설정에서 화면 아래 고정 버튼 크기를 자동, 작게, 보통, 크게, 아주 크게 중에서 고릅니다.
 
+맥 다시 연결 개선
+• 맥을 들고 다른 곳에 다녀와 맥의 주소가 바뀌어도, 아이패드가 같은 네트워크에서 그 맥을 다시 찾아 자동으로 연결합니다.
+• QR 코드에 적힌 주소로 연결되지 않으면 같은 네트워크의 맥을 찾아 페어링을 이어 갑니다.
+
 더 많은 아이패드 지원
 • iPadOS 17부터 설치할 수 있습니다.
 
@@ -54,7 +58,7 @@ AI 작업 상태 버튼
 ## 4. 설명(1,309/4,000)
 직전 설명에서 이용 조건 한 줄만 바꿉니다: "- iPadOS 18 이상" → "- iPadOS 17 이상". 나머지는 그대로입니다.
 
-## 5. App Review Notes(3,938/4,000)
+## 5. App Review Notes(3,965/4,000)
 1.0.16 메모의 WHAT'S NEW 내용(현재 앱 탭 기본 묶음, 원인 앱 표시, 화면 설정 공유)은 지우지 않고 서 있는 문단 "CURRENT APP TAB AND MAC LOAD"와 ACCOUNT AND DATA로 옮겼습니다. 자리를 위해 서 있는 문단의 표현만 줄였고, 지운 문단은 없습니다.
 ```
 ACCOUNT AND DATA
@@ -66,6 +70,7 @@ No new permissions, frameworks or data collection. Privacy answers are unchanged
 - AI status buttons: show whether Claude Code or naby sessions on the Mac are waiting for confirmation, working or idle. zerodeck Agent reads the status files those tools keep on the Mac and sends only project name and state to the iPad. Approval stays in the Mac terminal; the iPad only shows a banner and can bring the terminal to the front.
 - Toggle buttons: show Mac microphone mute, camera in use and Wi-Fi state; microphone and Wi-Fi can be switched.
 - Pinned button size setting.
+- Reconnect: if the Mac's IP changes, the iPad finds the paired Mac again via Bonjour and reconnects.
 
 COMPANION MAC APP (REQUIRED)
 zerodeck is a remote button panel for a Mac. It needs the free companion app "zerodeck Agent" (macOS 15 or later), signed with Developer ID and notarized by Apple.
@@ -83,13 +88,13 @@ The UI is Korean only. Labels are quoted in Korean with English in brackets.
 5. Tap buttons on the "시스템" (System) or "미디어" (Media) page, for example volume.
 6. Bring Finder to the front on the Mac. The "현재 앱" (Current App) tab shows Finder buttons.
 Keyboard actions need Accessibility permission for zerodeck Agent on the Mac. Volume and opening apps work without it.
-Without a paired Mac the app shows the connect screen; this is expected.
+Without a paired Mac the app shows the connect screen.
 
 CURRENT APP TAB AND MAC LOAD
 The "현재 앱" tab has built-in button sets for 15 Mac apps, using only shortcuts from each app's menus. When Mac CPU, load or memory reaches the warning level, the app causing it appears first with a red border. zerodeck Agent reads process names on the Mac and sends them only to the paired iPad.
 
 LOCAL NETWORK
-Used to find the Mac with Bonjour (_zerodeck._tcp) and connect to it. Nothing is sent outside the local network.
+Used to find the Mac with Bonjour (_zerodeck._tcp). Nothing leaves the local network.
 
 CAMERA
 Used only to scan the pairing QR code shown on the Mac (VisionKit). No image is saved.
@@ -104,7 +109,7 @@ AI PAGE
 The "AI" page opens ChatGPT, Claude, Gemini and similar websites in the Mac's default browser. The iPad app calls no AI service or API.
 
 USAGE HISTORY
-zerodeck Agent counts which Mac apps are used (bundle ID, time in front, button presses) to sort shortcuts. It never records window titles, typed text or URLs. The data stays on the Mac and is never sent to us.
+zerodeck Agent counts which Mac apps are used (bundle ID, time in front, button presses) to sort shortcuts. It never records window titles, typed text or URLs. It stays on the Mac.
 
 UPDATE CHECK (MAC APP ONLY)
 zerodeck Agent checks GitHub Releases for its own new version and updates after verifying the code signature. No user data is sent. The iPad app does not do this.
@@ -133,3 +138,4 @@ Contact: zerolive7@gmail.com
   - 스크린샷 13인치 아이패드 세트 7장, 01~07 순서, 처리 완료
   - 앱 정보(이름 zerodeck, 부제, 처리방침 URL), 연령 등급 설문: 출시 버전과 같은 값. 진행 중인 심사 제출 없음
 - 2026-12-14 09:40(한국 시간): 사용자가 제출. reviewSubmission e3523696 WAITING_FOR_REVIEW, 버전 1.0.17, 빌드 26, 승인 후 수동 출시 유지(API 조회로 확인)
+- 2026-12-14: 재연결 수정을 넣으려고 심사 제출 취소(DEVELOPER_REJECTED). 빌드 27(VALID, TestFlight 내부 테스트에서 사용자 확인)로 교체하고, 달라진 사항에 "맥 다시 연결 개선"과 심사 메모에 Reconnect 줄을 추가(@naby)
