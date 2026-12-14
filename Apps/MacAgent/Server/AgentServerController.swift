@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Network
 import ZeroDeckKit
 
 /// 맥 에이전트의 서버 수명 관리: 인증서, 신뢰 목록, 요청 처리, 앞에 있는 앱 알림
@@ -38,6 +39,11 @@ final class AgentServerController: @unchecked Sendable {
     private let dockQueue = DispatchQueue(label: "zerodeck.dock")
     private var dockTimer: DispatchSourceTimer?
     private let name: String
+    /// 네트워크 변경 감시(회의실 이동처럼 IP 주소가 바뀌면 페어링 QR을 다시 만듭니다)
+    private let pathMonitor = NWPathMonitor()
+    private let networkQueue = DispatchQueue(label: "zerodeck.network")
+    private var networkDebounce: DispatchWorkItem?
+    private var lastAddresses: [String]?
 
     // 메뉴 막대 창으로 보내는 알림(주 스레드에서 호출)
     var onPairingCode: (@MainActor (String?, Date?) -> Void)?
@@ -77,7 +83,7 @@ final class AgentServerController: @unchecked Sendable {
         let hosts = LocalAddresses.ipv4()
         guard !hosts.isEmpty else { return nil }
         return PairingLink(name: name, hosts: hosts, port: server?.port ?? ZeroDeckProtocol.defaultPort,
-                           code: code, fingerprint: fingerprint)
+                           code: code, fingerprint: fingerprint, agentId: agentId)
     }
 
     /// 맥 에이전트 전용 설정을 이용 기록, 원인 앱 판단, 변경 이력 보관에 적용합니다.
@@ -125,9 +131,37 @@ final class AgentServerController: @unchecked Sendable {
             startLocalAPI()
         }
         startCulpritWatch()
+        startNetworkWatch()
+    }
+
+    /// 네트워크가 바뀌면 주소를 기록하고, 페어링 번호가 유효하면 새 주소로 QR을 다시 만듭니다.
+    /// 경로 변경 알림은 주소를 받기 전에 오기도 해서 2초 기다렸다가 주소를 읽습니다.
+    private func startNetworkWatch() {
+        pathMonitor.pathUpdateHandler = { [weak self] _ in
+            guard let self else { return }
+            self.networkDebounce?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.networkChanged() }
+            self.networkDebounce = work
+            self.networkQueue.asyncAfter(deadline: .now() + 2, execute: work)
+        }
+        pathMonitor.start(queue: networkQueue)
+    }
+
+    /// network 큐에서 호출
+    private func networkChanged() {
+        let addresses = LocalAddresses.ipv4()
+        defer { lastAddresses = addresses }
+        // 처음 한 번은 시작 시점 주소라 기록만 합니다.
+        guard let previous = lastAddresses else { return }
+        guard previous != addresses else { return }
+        AgentLog.shared.log("네트워크 변경: \(addresses.isEmpty ? "주소 없음" : addresses.joined(separator: ", "))")
+        if let active = server?.activePairingCode {
+            Task { @MainActor in self.onPairingCode?(active.code, active.expiresAt) }
+        }
     }
 
     func stop() {
+        pathMonitor.cancel()
         culpritQueue.sync {
             culpritTimer?.cancel()
             culpritTimer = nil
@@ -346,6 +380,7 @@ final class AgentServerController: @unchecked Sendable {
         server.requestHandler = { [weak self] request in
             self?.handle(request)
         }
+        server.onLog = { AgentLog.shared.log($0) }
         try server.start()
         self.server = server
     }
