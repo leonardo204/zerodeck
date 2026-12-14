@@ -1,0 +1,124 @@
+# zerodeck 1.0.17 App Store 제출 문서
+
+- 상태: 초안. 빌드 26은 아직 App Store Connect에 업로드되지 않음(2026-12-14 API 조회 기준 최신 빌드 25)
+- 대상: 아이패드 앱 zerodeck(Apple ID 6843932557, 번들 ID com.zerolive.zerodeck)
+- 빌드 후보: 1.0.17(26)
+- 직전 출시 버전: 1.0.16(25), READY_FOR_SALE
+- 재료 범위: `git log c17518f..HEAD` 중 아이패드 바이너리 변경 6fec819, a9e2227, dc615c3, cc2653b와 맥 에이전트 변경 d82e4b2, 4405cb4, b1737d5, cd19425
+- 선행 조건: 맥 에이전트 1.0.17을 공증해 GitHub 릴리스(v1.0.17)와 Homebrew에 먼저 배포. 새 기능은 에이전트 1.0.17이 있어야 동작하고, 심사 메모의 내려받기 링크도 v1.0.17을 가리킴
+
+## 1. 직전 출시 버전 대비 변경 사실
+
+| 항목 | 내용 |
+|---|---|
+| 권한 | 아이패드 변경 없음(Info.plist 권한 문구, PrivacyInfo.xcprivacy 차이 없음) |
+| 최소 버전 | iPadOS 18.0에서 17.0으로 낮춤(설명의 이용 조건도 고침) |
+| 프레임워크 | 아이패드 변경 없음. 카메라 사용 감지(CoreMediaIO), 와이파이(CoreWLAN)는 App Store 밖 맥 에이전트에만 있음 |
+| 데이터 수집 | 변경 없음. AI 세션 상태(프로젝트 이름, 상태)와 명령 결과는 사용자 맥과 페어링한 아이패드 사이에서만 오감. App Privacy "수집하지 않음" 유지 |
+| 수익화 | 변경 없음 |
+| 아이패드 승인 기능 | 개발 중 넣었다가 제거함(dc615c3). 이번 빌드에는 허용, 거부 버튼이 없음 |
+
+## 2. 프로모션 텍스트(81/170)
+직전과 같습니다.
+```
+버튼 하나로 맥에서 단축키, 앱 실행, 미디어, 창 배치, 단축어를 실행합니다. 맥에서 쓰는 앱이 바뀌면 그 앱에 맞는 버튼으로 화면이 바뀝니다.
+```
+
+## 3. 이번 버전에서 달라진 사항(655/4,000)
+```
+맥의 실시간 정보를 버튼에 표시
+• 맥에서 실행한 명령이나 단축어의 결과를 버튼에 표시합니다. 갱신 간격은 버튼마다 정합니다.
+• 버튼을 길게 누르면 전체 결과를 보고 바로 새로 고칠 수 있습니다.
+
+AI 작업 상태 버튼
+• 맥에서 실행 중인 Claude Code와 naby 작업이 확인 대기인지, 작업 중인지, 쉬는 중인지 버튼에 표시합니다.
+• 터미널에서 확인을 기다리면 화면 위쪽에 알림이 뜨고, "터미널 열기"를 누르면 그 창을 맥 화면 앞으로 가져옵니다.
+• 버튼을 누르면 작업 중인 터미널이나 naby 창을 앞으로 가져옵니다.
+
+켜짐 상태 버튼
+• 맥의 마이크 음소거, 카메라 사용, 와이파이 상태를 버튼 테두리로 보여 줍니다.
+• 마이크와 와이파이 버튼은 누를 때마다 켜고 끕니다.
+
+고정 버튼 크기 조절
+• 설정에서 화면 아래 고정 버튼 크기를 자동, 작게, 보통, 크게, 아주 크게 중에서 고릅니다.
+
+더 많은 아이패드 지원
+• iPadOS 17부터 설치할 수 있습니다.
+
+맥 동반 앱 zerodeck Agent 1.0.17
+• 위 새 기능을 쓰려면 맥 동반 앱을 1.0.17로 업데이트해야 합니다.
+• 손쉬운 사용 권한을 허용하면 몇 초 안에 아이패드의 권한 경고가 사라집니다.
+• 아이패드가 설정을 저장할 때 맥 동반 앱이 종료되던 문제를 고쳤습니다.
+```
+
+## 4. 설명(1,309/4,000)
+직전 설명에서 이용 조건 한 줄만 바꿉니다: "- iPadOS 18 이상" → "- iPadOS 17 이상". 나머지는 그대로입니다.
+
+## 5. App Review Notes(3,938/4,000)
+1.0.16 메모의 WHAT'S NEW 내용(현재 앱 탭 기본 묶음, 원인 앱 표시, 화면 설정 공유)은 지우지 않고 서 있는 문단 "CURRENT APP TAB AND MAC LOAD"와 ACCOUNT AND DATA로 옮겼습니다. 자리를 위해 서 있는 문단의 표현만 줄였고, 지운 문단은 없습니다.
+```
+ACCOUNT AND DATA
+No account or login. No developer server. The iPad app talks only to the user's own Mac on the same local network over TLS 1.3 WebSocket (Apple Network framework). Settings (including display settings) are stored on the user's Mac; the iPad keeps a copy. We collect no data.
+
+WHAT'S NEW IN 1.0.17
+No new permissions, frameworks or data collection. Privacy answers are unchanged. Minimum iPadOS is now 17.0.
+- Live buttons show the latest output of a user's shell command or Shortcut, run on the Mac at a set interval.
+- AI status buttons: show whether Claude Code or naby sessions on the Mac are waiting for confirmation, working or idle. zerodeck Agent reads the status files those tools keep on the Mac and sends only project name and state to the iPad. Approval stays in the Mac terminal; the iPad only shows a banner and can bring the terminal to the front.
+- Toggle buttons: show Mac microphone mute, camera in use and Wi-Fi state; microphone and Wi-Fi can be switched.
+- Pinned button size setting.
+
+COMPANION MAC APP (REQUIRED)
+zerodeck is a remote button panel for a Mac. It needs the free companion app "zerodeck Agent" (macOS 15 or later), signed with Developer ID and notarized by Apple.
+Download: https://github.com/leonardo204/zerodeck/releases/download/v1.0.17/zerodeck-agent-1.0.17.zip
+Or: brew install --cask leonardo204/zerodeck/zerodeck-agent
+Guide: https://deck.zerolive.co.kr
+Demo video on a real iPad and Mac is attached (App Review Information > Attachment).
+
+HOW TO TEST
+The UI is Korean only. Labels are quoted in Korean with English in brackets.
+1. On the Mac, unzip and open zerodeck Agent. It appears in the menu bar.
+2. On the iPad, open zerodeck and tap "QR 코드로 페어링" (Pair with QR code).
+3. On the Mac, click the menu bar icon, then "새 아이패드 연결" (Connect new iPad). A QR code appears for 3 minutes.
+4. Scan it with the iPad. The top bar shows the Mac name.
+5. Tap buttons on the "시스템" (System) or "미디어" (Media) page, for example volume.
+6. Bring Finder to the front on the Mac. The "현재 앱" (Current App) tab shows Finder buttons.
+Keyboard actions need Accessibility permission for zerodeck Agent on the Mac. Volume and opening apps work without it.
+Without a paired Mac the app shows the connect screen; this is expected.
+
+CURRENT APP TAB AND MAC LOAD
+The "현재 앱" tab has built-in button sets for 15 Mac apps, using only shortcuts from each app's menus. When Mac CPU, load or memory reaches the warning level, the app causing it appears first with a red border. zerodeck Agent reads process names on the Mac and sends them only to the paired iPad.
+
+LOCAL NETWORK
+Used to find the Mac with Bonjour (_zerodeck._tcp) and connect to it. Nothing is sent outside the local network.
+
+CAMERA
+Used only to scan the pairing QR code shown on the Mac (VisionKit). No image is saved.
+
+PHOTOS
+Used only when the user picks a photo as a button icon. It is sent only to the user's Mac.
+
+SCRIPTS AND SHORTCUTS
+Buttons can run Shortcuts, AppleScript or shell commands that the user writes, only on the user's own paired Mac inside zerodeck Agent. The iPad app executes no downloaded code. Script actions can be turned off in the Mac menu bar ("스크립트 동작 허용").
+
+AI PAGE
+The "AI" page opens ChatGPT, Claude, Gemini and similar websites in the Mac's default browser. The iPad app calls no AI service or API.
+
+USAGE HISTORY
+zerodeck Agent counts which Mac apps are used (bundle ID, time in front, button presses) to sort shortcuts. It never records window titles, typed text or URLs. The data stays on the Mac and is never sent to us.
+
+UPDATE CHECK (MAC APP ONLY)
+zerodeck Agent checks GitHub Releases for its own new version and updates after verifying the code signature. No user data is sent. The iPad app does not do this.
+
+ADS AND IAP
+No ads, no tracking, no in-app purchases. The app is free.
+
+OTHER
+App icons on buttons are icons of apps installed on the user's Mac, sent by the Mac.
+Contact: zerolive7@gmail.com
+```
+
+## 6. 바꾸지 않는 것
+이름, 부제, 키워드(87/100), 스크린샷 7장, 시연 영상 첨부, 연락처, App Privacy, 가격, 판매 국가, 출시 방식(승인 후 수동 출시)
+
+## 7. 제출과 심사 기록
+- 아직 없습니다.
