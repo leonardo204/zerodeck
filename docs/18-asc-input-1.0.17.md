@@ -139,3 +139,4 @@ Contact: zerolive7@gmail.com
   - 앱 정보(이름 zerodeck, 부제, 처리방침 URL), 연령 등급 설문: 출시 버전과 같은 값. 진행 중인 심사 제출 없음
 - 2026-12-14 09:40(한국 시간): 사용자가 제출. reviewSubmission e3523696 WAITING_FOR_REVIEW, 버전 1.0.17, 빌드 26, 승인 후 수동 출시 유지(API 조회로 확인)
 - 2026-12-14: 재연결 수정을 넣으려고 심사 제출 취소(DEVELOPER_REJECTED). 빌드 27(VALID, TestFlight 내부 테스트에서 사용자 확인)로 교체하고, 달라진 사항에 "맥 다시 연결 개선"과 심사 메모에 Reconnect 줄을 추가(@naby)
+- 2026-12-14: 빌드 27로 다시 제출(사용자). 상태 WAITING_FOR_REVIEW, 수동 출시 유지 확인(@naby)
