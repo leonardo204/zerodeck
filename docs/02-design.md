@@ -161,6 +161,7 @@ iPad                                         Mac Agent
 - WebSocket 연결 확인 신호(ping)를 10초마다 보내고, 25초 동안 응답이 없으면 연결을 끊고 재연결합니다.
 - 재연결 간격은 1, 2, 4, 8초로 늘리고 최대 15초에서 멈춥니다. 앱이 다시 화면에 나오면(`scenePhase == .active`) 즉시 재연결합니다.
 - 재연결 후 `auth.ok`의 `configVersion`이 사본과 다르면 `config.get`으로 전체 설정을 다시 받습니다.
+- 맥의 IP 주소가 바뀐 경우: 저장된 대상을 한 번 시도하고, 실패하면 Bonjour에서 에이전트 ID가 같은 맥을 찾아 연결합니다. 네트워크 변경은 `NWPathMonitor`로 감지합니다. 자세한 순서는 `docs/19-reconnect.md`에 적었습니다.
 
 ### 처리 분리
 
