@@ -140,3 +140,5 @@ Contact: zerolive7@gmail.com
 - 2026-12-14 09:40(한국 시간): 사용자가 제출. reviewSubmission e3523696 WAITING_FOR_REVIEW, 버전 1.0.17, 빌드 26, 승인 후 수동 출시 유지(API 조회로 확인)
 - 2026-12-14: 재연결 수정을 넣으려고 심사 제출 취소(DEVELOPER_REJECTED). 빌드 27(VALID, TestFlight 내부 테스트에서 사용자 확인)로 교체하고, 달라진 사항에 "맥 다시 연결 개선"과 심사 메모에 Reconnect 줄을 추가(@naby)
 - 2026-12-14: 빌드 27로 다시 제출(사용자). 상태 WAITING_FOR_REVIEW, 수동 출시 유지 확인(@naby)
+
+- 2026-12-15: 심사 통과 후 출시. App Store 상태 READY_FOR_SALE, 스토어 조회 버전 1.0.17(최소 iPadOS 17.0) 확인.
