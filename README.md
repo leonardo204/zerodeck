@@ -60,7 +60,7 @@
 brew install --cask leonardo204/zerodeck/zerodeck-agent
 ```
 
-- 애플 공증을 받은 앱을 `/Applications/zerodeck Agent.app`에 설치합니다. Homebrew를 쓰지 않으면 [zerodeck-agent-1.0.17.zip](https://github.com/leonardo204/zerodeck/releases/download/v1.0.17/zerodeck-agent-1.0.17.zip)(맥 에이전트 1.0.17)을 받아 응용 프로그램 폴더로 옮깁니다.
+- 애플 공증을 받은 앱을 `/Applications/zerodeck Agent.app`에 설치합니다. Homebrew를 쓰지 않으면 [zerodeck-agent-1.0.18.zip](https://github.com/leonardo204/zerodeck/releases/download/v1.0.18/zerodeck-agent-1.0.18.zip)(맥 에이전트 1.0.18)을 받아 응용 프로그램 폴더로 옮깁니다.
 - 메뉴 막대에 3×3 격자 아이콘이 나타납니다. 메뉴에서 "로그인할 때 자동 실행"을 켤 수 있습니다.
 - 업데이트: 메뉴 막대 창에 새 버전이 보이면 "업데이트"를 누릅니다. Homebrew로는 `brew upgrade --cask zerodeck-agent`
 - 삭제: `brew uninstall --cask zerodeck-agent`. 설정과 페어링 정보까지 지우려면 `brew uninstall --zap --cask zerodeck-agent`
@@ -128,7 +128,7 @@ QR 코드에는 맥의 주소, 포트, 번호, 인증서 지문이 들어 있습
 
 ## Claude Code 도구
 
-맥 에이전트 1.0.17 기준 28개입니다. 인자, 안전 장치, 예시 요청은 [docs/15-mcp-tools.md](docs/15-mcp-tools.md)에 있습니다. 화면 잠금, 앱 종료, 셸, 키 입력, 이용 기록 전체 삭제, 페어링 해제는 `confirm: true`가 있어야 실행합니다.
+맥 에이전트 1.0.18 기준 28개입니다. 인자, 안전 장치, 예시 요청은 [docs/15-mcp-tools.md](docs/15-mcp-tools.md)에 있습니다. 화면 잠금, 앱 종료, 셸, 키 입력, 이용 기록 전체 삭제, 페어링 해제는 `confirm: true`가 있어야 실행합니다.
 
 | 도구 | 하는 일 |
 |---|---|
@@ -240,7 +240,7 @@ cd Packages/ZeroDeckKit && ZD_E2E_PORT=52520 ZD_E2E_CODE=424242 swift test --fil
 | 단계 | 상태 |
 |---|---|
 | M0~M5(연결, 동작 실행, 편집, 상태 표시, 마무리) | 완료 |
-| 배포 | 맥 에이전트 1.0.17 Homebrew·공증 배포(GitHub 릴리스 v1.0.17), 아이패드 앱 1.0.17 App Store 출시 |
+| 배포 | 맥 에이전트 1.0.18 Homebrew·공증 배포(GitHub 릴리스 v1.0.18), 아이패드 앱 1.0.17 App Store 출시 |
 | 이후 추가 | QR 페어링, 테마, 현재 앱 탭, Dock 연동 앱 페이지, 고정 버튼, 기본 버튼 세트, 개인화, 맥 상태 8개와 경고 표시, Claude Code 연동(도구 28개), 맥 에이전트 자동 업데이트 |
 | 아이패드 앱 1.0.16 | 맥 앱별 기본 버튼 15개 앱, 공통 창 제어 버튼, 한 화면 표시, 원인 앱 표시, 화면 설정 맥 공유 |
 | 아이패드 앱 1.0.17 | 실시간 표시 버튼(명령 결과, AI 작업 상태, 켜짐 상태), Claude Code 확인 대기 알림, 고정 버튼 크기, 맥 다시 연결 개선, iPadOS 17 지원 |
