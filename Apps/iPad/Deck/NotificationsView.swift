@@ -3,7 +3,8 @@ import ZeroDeckKit
 
 /// 맥 알림 목록(맥 알림 센터와 비슷한 앱별 카드). 넓은 화면에서는 오른쪽 고정 패널, 좁은 화면에서는 시트 안에 놓입니다.
 /// - 앱별로 묶기: 같은 앱 알림이 2개 이상이면 겹친 카드로 접어 두고, 누르면 펼칩니다.
-/// 보기 전용입니다. 알림 삭제는 맥에서 합니다.
+/// - 지우기: 카드의 지우기 버튼이나 밀어서 지우기(하나), 펼친 묶음의 지우기 버튼이나 접힌 묶음을 밀어서 지우기(묶음 전체),
+///   머리말의 "모두 지우기"(전체). 아이패드 목록에서만 지우며 맥 알림 센터의 알림은 그대로 있습니다.
 struct NotificationsView: View {
     @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
@@ -35,6 +36,18 @@ struct NotificationsView: View {
         }
     }
 
+    /// 묶음을 아이패드 목록에서 지웁니다. 나중에 같은 앱의 알림이 오면 접힌 상태로 보입니다.
+    private func clearGroup(_ group: MacNotificationGroup) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            _ = expanded.remove(group.bundleId)
+            state.clearMacNotifications(group.items)
+        }
+    }
+
+    private func clear(_ items: [MacNotification]) {
+        withAnimation(.easeInOut(duration: 0.2)) { state.clearMacNotifications(items) }
+    }
+
     private func toggle(_ group: MacNotificationGroup) {
         withAnimation(.spring(duration: 0.3)) {
             if expanded.contains(group.bundleId) { expanded.remove(group.bundleId) } else { expanded.insert(group.bundleId) }
@@ -60,6 +73,15 @@ struct NotificationsView: View {
             }
             .tint(deck.accent)
             .accessibilityLabel("알림 묶기 방식")
+            if !state.visibleMacNotifications.isEmpty && state.macNotifications?.accessGranted == true {
+                Button("모두 지우기") {
+                    expanded.removeAll()
+                    clear(state.visibleMacNotifications)
+                }
+                .font(.subheadline.weight(.medium))
+                .tint(deck.accent)
+                .padding(.horizontal, 4)
+            }
             Button { state.showNotifications = false } label: {
                 Image(systemName: "xmark").font(.body.weight(.semibold))
                     .frame(width: 32, height: 32)
@@ -83,8 +105,8 @@ struct NotificationsView: View {
                 Text("맥의 시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에서 zerodeck Agent를 허용해 주세요. 허용하면 맥 알림이 여기에 표시됩니다.")
             }
         } else if state.visibleMacNotifications.isEmpty {
-            ContentUnavailableView("맥 알림이 없습니다", systemImage: "bell.slash",
-                                   description: Text("맥 알림 센터에 새 알림이 오면 여기에 표시됩니다."))
+            ContentUnavailableView("표시할 알림이 없습니다", systemImage: "bell.slash",
+                                   description: Text("맥에 새 알림이 오면 여기에 표시됩니다."))
         } else {
             List {
                 if state.groupMacNotifications {
@@ -108,7 +130,8 @@ struct NotificationsView: View {
             cardRow(item)
         } else if expanded.contains(group.bundleId) {
             NotificationGroupHeader(group: group,
-                                    onCollapse: { toggle(group) })
+                                    onCollapse: { toggle(group) },
+                                    onClear: { clearGroup(group) })
                 .notificationRow(top: 10)
             ForEach(group.items) { item in
                 cardRow(item)
@@ -120,12 +143,22 @@ struct NotificationsView: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("눌러서 \(group.appName) 알림을 펼칩니다.")
                 .notificationRow()
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) { clearGroup(group) } label: {
+                        Label("모두 지우기", systemImage: "trash")
+                    }
+                }
         }
     }
 
     private func cardRow(_ item: MacNotification) -> some View {
-        NotificationCard(item: item)
+        NotificationCard(item: item) { clear([item]) }
             .notificationRow()
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) { clear([item]) } label: {
+                    Label("지우기", systemImage: "trash")
+                }
+            }
     }
 }
 
@@ -165,6 +198,7 @@ private struct NotificationAppIcon: View {
 /// 알림 카드 하나(앱 아이콘, 앱 이름, 시각, 제목, 부제, 본문)
 private struct NotificationCard: View {
     let item: MacNotification
+    var onClear: (() -> Void)?
     /// 접힌 묶음에서 이 카드 아래에 겹친 알림 수
     var hiddenCount = 0
 
@@ -182,6 +216,16 @@ private struct NotificationCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                }
+                if let onClear {
+                    Button(action: onClear) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("알림 지우기")
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -236,10 +280,11 @@ private struct NotificationStack: View {
     }
 }
 
-/// 펼친 묶음의 머리말(앱 이름, 간단히 보기)
+/// 펼친 묶음의 머리말(앱 이름, 간단히 보기, 묶음 지우기)
 private struct NotificationGroupHeader: View {
     let group: MacNotificationGroup
     let onCollapse: () -> Void
+    let onClear: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -256,6 +301,14 @@ private struct NotificationGroupHeader: View {
                     .background(.regularMaterial, in: Capsule())
             }
             .buttonStyle(.borderless)
+            Button(action: onClear) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title2)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("\(group.appName) 알림 모두 지우기")
         }
         .padding(.horizontal, 4)
     }

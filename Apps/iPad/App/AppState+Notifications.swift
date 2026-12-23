@@ -1,11 +1,12 @@
 import Foundation
 import ZeroDeckKit
 
-/// 맥 알림 목록 보기(맥 에이전트가 "macNotifications" 기능을 알릴 때만)
+/// 맥 알림 목록 보기와 지우기(맥 에이전트가 "macNotifications" 기능을 알릴 때만).
+/// 지우기는 아이패드 목록에서만 처리합니다. 맥에는 아무것도 보내지 않으며 맥 알림 센터의 알림은 그대로 있습니다.
 extension AppState {
-    /// 화면에 보일 알림(최신순)
+    /// 화면에 보일 알림(아이패드에서 지운 알림 제외, 최신순)
     var visibleMacNotifications: [MacNotification] {
-        (macNotifications?.items ?? [])
+        clearedNotifications.visible(macNotifications?.items ?? [])
             .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
     }
 
@@ -64,6 +65,13 @@ extension AppState {
     private func setSeenNotifications(_ ids: Set<String>) {
         seenNotificationIds = ids
         UserDefaults.standard.set(Array(ids), forKey: "seenMacNotifications")
+    }
+
+    /// 알림을 아이패드 목록에서만 지웁니다(하나, 앱별 묶음, 전체). 지운 기록은 기기에 저장해 다시 연결하거나 앱을 다시 실행해도 유지합니다.
+    func clearMacNotifications(_ items: [MacNotification]) {
+        guard !items.isEmpty else { return }
+        clearedNotifications.clear(items, current: macNotifications?.items ?? [])
+        UserDefaults.standard.set(clearedNotifications.keys, forKey: "clearedMacNotifications")
     }
 }
 

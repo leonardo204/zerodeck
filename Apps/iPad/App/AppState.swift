@@ -963,6 +963,9 @@ final class AppState {
     }
     /// 맥이 보낸 알림 목록(최신순)
     var macNotifications: NotificationsSnapshotPayload?
+    /// 아이패드 목록에서만 지운 알림(기기에 저장, 맥 알림 센터에는 영향 없음)
+    var clearedNotifications = ClearedNotifications(
+        keys: UserDefaults.standard.stringArray(forKey: "clearedMacNotifications") ?? [])
     /// 맥 알림 패널을 켜 둔 상태(사용자가 고른 값, 기기에 저장). 연결이 끊기면 패널만 숨기고 이 값은 그대로 둡니다.
     var showNotifications: Bool = UserDefaults.standard.bool(forKey: "showMacNotifications") {
         didSet {
