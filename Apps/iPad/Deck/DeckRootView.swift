@@ -72,6 +72,10 @@ struct DeckRootView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("완료") { state.showStatEditor = false } } }
             }
         }
+        .sheet(isPresented: Bindable(state).showNotifications) {
+            NotificationsView()
+                .environment(state)
+        }
         .sheet(isPresented: Bindable(state).showProfiles) {
             ProfilesView()
                 .environment(state)
@@ -118,6 +122,23 @@ struct TopBar: View {
             if !state.isEditing {
                 Button { state.showSettings = true } label: { Image(systemName: "gearshape").font(.title2) }
                     .accessibilityLabel("설정")
+            }
+            if state.isConnected && !state.isEditing && state.macNotificationsSupported {
+                let unread = state.unreadMacNotificationCount
+                Button { state.showNotifications = true } label: {
+                    Image(systemName: "bell").font(.title2)
+                        .overlay(alignment: .topTrailing) {
+                            if unread > 0 {
+                                Text(unread > 99 ? "99+" : "\(unread)")
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+                                    .background(.red, in: Capsule())
+                                    .offset(x: 10, y: -8)
+                            }
+                        }
+                }
+                .accessibilityLabel(unread > 0 ? "맥 알림, 새 알림 \(unread)개" : "맥 알림")
             }
             if state.isConnected && !state.isEditing {
                 Button { state.showStats.toggle() } label: {

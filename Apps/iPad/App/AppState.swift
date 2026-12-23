@@ -241,6 +241,13 @@ final class AppState {
         toggles = TogglesPayload(muted: ok.muted, volume: ok.volume, runningApps: toggles?.runningApps ?? [])
         sharedSettingsSupported = ok.supports(IPadSettingsSync.feature)
         liveSupported = ok.supports(LiveButtons.feature)
+        macNotificationsSupported = ok.supports(MacNotifications.feature)
+        if macNotificationsSupported {
+            requestMacNotifications()
+        } else {
+            macNotifications = nil
+            showNotifications = false
+        }
         if liveSupported {
             // 맥 에이전트 1.0.17 이상: 실시간 표시 값을 받겠다고 알립니다.
             Task { _ = try? await connection.request(.liveSubscribe, LiveSubscribePayload(), expecting: EmptyPayload.self) }
@@ -375,6 +382,8 @@ final class AppState {
     func connectionLost() {
         nowPlaying = nil
         live = nil
+        macNotifications = nil
+        hiddenNotificationIds.removeAll()
         systemStats = nil
         // 연결이 끊기면 원인 앱 표시(빨간 테두리)는 지웁니다.
         usage?.culprits = nil
@@ -559,6 +568,10 @@ final class AppState {
             if let payload = try? MessageCoder.decode(LivePayload.self, from: data).payload {
                 live = payload
                 pruneDismissedWaiting()
+            }
+        case .notificationsSnapshot:
+            if let payload = try? MessageCoder.decode(NotificationsSnapshotPayload.self, from: data).payload {
+                applyMacNotifications(payload)
             }
         case .statePermissions:
             permissions = try? MessageCoder.decode(PermissionsPayload.self, from: data).payload
@@ -900,6 +913,20 @@ final class AppState {
     private(set) var liveSupported = false
     /// 실시간 표시 값(명령 결과, AI 작업 상태, 켜짐 상태)
     var live: LivePayload?
+
+    // MARK: 맥 알림(auth.ok features의 "macNotifications")
+
+    /// 맥 에이전트가 맥 알림 목록과 삭제를 지원하는지
+    private(set) var macNotificationsSupported = false
+    /// 맥이 보낸 알림 목록(최신순)
+    var macNotifications: NotificationsSnapshotPayload?
+    /// 삭제를 요청해 목록에서 먼저 숨긴 알림(실패하면 다시 보임)
+    var hiddenNotificationIds: Set<String> = []
+    var showNotifications = false
+    /// 마지막 삭제 실패 문구(알림 목록 화면에 표시)
+    var notificationError: String?
+    /// 알림 목록을 열어 이미 본 알림(안 읽은 개수 배지용)
+    var seenNotificationIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "seenMacNotifications") ?? [])
     /// 위로 밀어 닫은 확인 대기 알림(세션 ID와 대기 시작 시각)
     private var dismissedWaiting: Set<String> = []
     /// 맥에서 받은 값을 화면 설정에 넣는 중(이때 바뀐 값은 맥으로 다시 올리지 않음)
