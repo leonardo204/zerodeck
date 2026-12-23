@@ -1,0 +1,275 @@
+import AppKit
+import ApplicationServices
+import Foundation
+import ZeroDeckKit
+
+/// 맥 알림 센터에서 알림 하나를 지웁니다(손쉬운 사용 기능).
+///
+/// 1. 제어 센터의 시계 메뉴 막대 항목을 눌러 알림 센터를 엽니다.
+/// 2. 알림 목록(AXNotificationListItems)에서 배너(AXNotificationCenterBanner)를 찾습니다.
+///    배너 식별자(AXIdentifier)가 기록의 uuid와 같으면 그 배너를, 아니면 제목, 부제, 본문이 같은 맨 위(가장 최근) 배너를 고릅니다.
+///    묶인 알림(AXNotificationCenterBannerStack)에 있으면 눌러 펼친 뒤 다시 찾습니다.
+/// 3. 배너의 "닫기" 동작을 실행하고, 배너가 사라졌는지 확인한 뒤 알림 센터를 닫습니다.
+/// 요청은 한 번에 하나씩 처리하고, 5초가 지나면 실패로 돌려줍니다. "모두 지우기"는 쓰지 않습니다.
+final class NotificationDismisser: @unchecked Sendable {
+    struct Target: Sendable {
+        var ids: [String]
+        var appName: String
+        var title: String
+        var subtitle: String?
+        var body: String
+
+        init(record: NotificationRecord, appName: String) {
+            ids = [record.uuid, record.requestId].compactMap { $0 }
+            self.appName = appName
+            title = record.title
+            subtitle = record.subtitle
+            body = record.body
+        }
+
+        init(ids: [String], appName: String, title: String, subtitle: String?, body: String) {
+            self.ids = ids
+            self.appName = appName
+            self.title = title
+            self.subtitle = subtitle
+            self.body = body
+        }
+    }
+
+    struct Outcome: Sendable, Equatable {
+        var ok: Bool
+        var reason: String?
+        /// 진단용 기록(로그에만 남김)
+        var detail: String
+
+        static func success(_ detail: String) -> Outcome { Outcome(ok: true, reason: nil, detail: detail) }
+        static func failure(_ reason: String, _ detail: String) -> Outcome { Outcome(ok: false, reason: reason, detail: detail) }
+    }
+
+    static let timeout: TimeInterval = 5
+    /// 배너를 닫는 동작 이름(한국어, 영어)
+    static let closeActionNames: Set<String> = ["닫기", "지우기", "Close", "Clear"]
+    /// 시계 메뉴 막대 항목 설명(식별자가 없을 때만 씀)
+    static let clockDescriptions: Set<String> = ["시계", "Clock"]
+
+    private let queue = DispatchQueue(label: "zerodeck.notification.dismiss", qos: .userInitiated)
+
+    func dismiss(_ target: Target) async -> Outcome {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: self.run(target))
+            }
+        }
+    }
+
+    // MARK: 내부(queue에서 호출)
+
+    private struct Banner {
+        let element: AXUIElement
+        let identifier: String?
+        let title: String?
+        let subtitle: String?
+        let body: String?
+    }
+
+    private func run(_ target: Target) -> Outcome {
+        guard AXIsProcessTrusted() else {
+            return .failure("맥에서 zerodeck Agent의 손쉬운 사용 권한을 허용해 주세요.", "손쉬운 사용 권한 없음")
+        }
+        let deadline = Date().addingTimeInterval(Self.timeout)
+        guard let clock = clockItem() else {
+            return .failure("맥 알림 센터를 열지 못했습니다.", "시계 메뉴 막대 항목을 찾지 못함")
+        }
+        guard let ncApp = notificationCenterApp() else {
+            return .failure("맥 알림 센터를 열지 못했습니다.", "NotificationCenter 프로세스 없음")
+        }
+        AXUIElementSetMessagingTimeout(ncApp, 1.0)
+
+        let wasOpen = listElement(ncApp) != nil
+        if !wasOpen {
+            AXUIElementPerformAction(clock, kAXPressAction as CFString)
+        }
+        defer {
+            // 직접 연 경우에만 닫습니다(사용자가 열어 둔 알림 센터는 그대로 둡니다).
+            if !wasOpen, listElement(ncApp) != nil {
+                AXUIElementPerformAction(clock, kAXPressAction as CFString)
+            }
+        }
+        guard waitFor(deadline: deadline, { self.listElement(ncApp) != nil }) else {
+            return .failure("맥 알림 센터를 열지 못했습니다.", "알림 목록(AXNotificationListItems)이 나타나지 않음")
+        }
+
+        var expanded: Set<String> = []
+        while Date() < deadline {
+            guard let list = listElement(ncApp) else { break }
+            let banners = collectBanners(in: list)
+            if let banner = match(target, in: banners) {
+                return close(banner, ncApp: ncApp, target: target, deadline: deadline)
+            }
+            // 묶인 알림 가운데 이 앱이나 같은 내용의 묶음을 펼칩니다(한 묶음은 한 번만).
+            let stacks = collectElements(in: list, subrole: "AXNotificationCenterBannerStack")
+            guard let stack = stacks.first(where: { s in
+                let key = string(s, kAXIdentifierAttribute) ?? string(s, kAXDescriptionAttribute) ?? ""
+                return !expanded.contains(key) && stackMayContain(s, target)
+            }) else {
+                return .failure("맥 알림 센터에서 이 알림을 찾지 못했습니다.",
+                                "배너 \(banners.count)개, 묶음 \(stacks.count)개에서 일치 없음")
+            }
+            expanded.insert(string(stack, kAXIdentifierAttribute) ?? string(stack, kAXDescriptionAttribute) ?? "")
+            AXUIElementPerformAction(stack, kAXPressAction as CFString)
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        return .failure("맥 알림 센터의 응답이 늦어 삭제하지 못했습니다.", "시간 초과")
+    }
+
+    private func close(_ banner: Banner, ncApp: AXUIElement, target: Target, deadline: Date) -> Outcome {
+        guard let action = actionNames(banner.element).first(where: { Self.closeActionNames.contains(Self.displayName(ofAction: $0)) }) else {
+            return .failure("이 알림은 맥에서 삭제할 수 없습니다.",
+                            "닫기 동작 없음: \(actionNames(banner.element).map(Self.displayName(ofAction:)))")
+        }
+        let result = AXUIElementPerformAction(banner.element, action as CFString)
+        guard result == .success else {
+            return .failure("맥 알림 센터에서 삭제하지 못했습니다.", "닫기 동작 실패(\(result.rawValue))")
+        }
+        // 배너가 사라졌는지 확인합니다(사라지는 동작이 끝날 때까지 잠시 기다림).
+        let gone = waitFor(deadline: min(deadline, Date().addingTimeInterval(2))) {
+            guard let list = self.listElement(ncApp) else { return true }
+            let banners = self.collectBanners(in: list)
+            if let id = banner.identifier { return !banners.contains { $0.identifier == id } }
+            return !banners.contains { CFEqual($0.element, banner.element) }
+        }
+        guard gone else {
+            return .failure("맥 알림 센터에서 삭제를 확인하지 못했습니다.", "닫기 후에도 배너가 남아 있음")
+        }
+        return .success("배너 \(banner.identifier ?? "식별자 없음") 닫음")
+    }
+
+    /// 식별자가 같으면 그 배너, 아니면 내용이 같은 맨 위 배너(알림 센터는 최신 알림을 위에 둡니다)
+    private func match(_ target: Target, in banners: [Banner]) -> Banner? {
+        let ids = Set(target.ids.map { $0.uppercased() })
+        if !ids.isEmpty, let byId = banners.first(where: { $0.identifier.map { ids.contains($0.uppercased()) } ?? false }) {
+            return byId
+        }
+        return banners.first { Self.textsMatch(target, title: $0.title, subtitle: $0.subtitle, body: $0.body) }
+    }
+
+    static func textsMatch(_ target: Target, title: String?, subtitle: String?, body: String?) -> Bool {
+        let n = normalize
+        guard n(body) == n(target.body) else { return false }
+        if !target.title.isEmpty, n(title) != n(target.title) { return false }
+        if let sub = target.subtitle, !sub.isEmpty, n(subtitle) != n(sub) { return false }
+        return !(target.body.isEmpty && target.title.isEmpty)
+    }
+
+    static func normalize(_ s: String?) -> String {
+        (s ?? "").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    /// "Name:닫기\nTarget:0x0\nSelector:(null)" → "닫기"
+    static func displayName(ofAction raw: String) -> String {
+        let first = raw.components(separatedBy: "\n").first ?? raw
+        return first.hasPrefix("Name:") ? String(first.dropFirst(5)) : first
+    }
+
+    private func stackMayContain(_ stack: AXUIElement, _ target: Target) -> Bool {
+        let desc = string(stack, kAXDescriptionAttribute) ?? ""
+        if !target.appName.isEmpty, desc.hasPrefix(target.appName) { return true }
+        let texts = children(stack).compactMap { string($0, kAXValueAttribute) }
+        return texts.contains { Self.normalize($0) == Self.normalize(target.title) && !target.title.isEmpty }
+            || texts.contains { Self.normalize($0) == Self.normalize(target.body) && !target.body.isEmpty }
+    }
+
+    private func collectBanners(in list: AXUIElement) -> [Banner] {
+        collectElements(in: list, subrole: "AXNotificationCenterBanner").map { e in
+            var title: String?, subtitle: String?, body: String?
+            for c in children(e) {
+                switch string(c, kAXIdentifierAttribute) {
+                case "title": title = string(c, kAXValueAttribute)
+                case "subtitle": subtitle = string(c, kAXValueAttribute)
+                case "body": body = string(c, kAXValueAttribute)
+                default: break
+                }
+            }
+            return Banner(element: e, identifier: string(e, kAXIdentifierAttribute), title: title, subtitle: subtitle, body: body)
+        }
+    }
+
+    /// 화면 순서(위에서 아래)대로 모읍니다. 배너 안쪽은 더 내려가지 않습니다.
+    private func collectElements(in root: AXUIElement, subrole: String, depth: Int = 0) -> [AXUIElement] {
+        var result: [AXUIElement] = []
+        for c in children(root) {
+            if string(c, kAXSubroleAttribute) == subrole {
+                result.append(c)
+            } else if depth < 4, string(c, kAXRoleAttribute) == kAXGroupRole {
+                result += collectElements(in: c, subrole: subrole, depth: depth + 1)
+            }
+        }
+        return result
+    }
+
+    /// 알림 센터 창(AXSystemDialog) 안의 알림 목록
+    private func listElement(_ app: AXUIElement) -> AXUIElement? {
+        let windows = (attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        for w in windows where string(w, kAXSubroleAttribute) == "AXSystemDialog" {
+            if let found = find(in: w, depth: 0, where: { self.string($0, kAXIdentifierAttribute) == "AXNotificationListItems" }) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private func find(in e: AXUIElement, depth: Int, where test: (AXUIElement) -> Bool) -> AXUIElement? {
+        if test(e) { return e }
+        guard depth < 7 else { return nil }
+        for c in children(e) {
+            if let f = find(in: c, depth: depth + 1, where: test) { return f }
+        }
+        return nil
+    }
+
+    private func clockItem() -> AXUIElement? {
+        guard let pid = runningPid(bundleId: "com.apple.controlcenter", executable: "ControlCenter") else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1.0)
+        guard let barValue = attribute(app, "AXExtrasMenuBar") else { return nil }
+        let items = children(barValue as! AXUIElement)
+        return items.first { string($0, kAXIdentifierAttribute) == "com.apple.menuextra.clock" }
+            ?? items.first { Self.clockDescriptions.contains(string($0, kAXDescriptionAttribute) ?? "") }
+    }
+
+    private func notificationCenterApp() -> AXUIElement? {
+        runningPid(bundleId: "com.apple.notificationcenterui", executable: "NotificationCenter").map(AXUIElementCreateApplication)
+    }
+
+    private func runningPid(bundleId: String, executable: String) -> pid_t? {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first {
+            return app.processIdentifier
+        }
+        return NSWorkspace.shared.runningApplications.first { $0.executableURL?.lastPathComponent == executable }?.processIdentifier
+    }
+
+    private func waitFor(deadline: Date, _ condition: () -> Bool) -> Bool {
+        while true {
+            if condition() { return true }
+            if Date() >= deadline { return false }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+
+    private func attribute(_ e: AXUIElement, _ name: String) -> AnyObject? {
+        var value: AnyObject?
+        return AXUIElementCopyAttributeValue(e, name as CFString, &value) == .success ? value : nil
+    }
+
+    private func string(_ e: AXUIElement, _ name: String) -> String? { attribute(e, name) as? String }
+
+    private func children(_ e: AXUIElement) -> [AXUIElement] {
+        (attribute(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    }
+
+    private func actionNames(_ e: AXUIElement) -> [String] {
+        var names: CFArray?
+        guard AXUIElementCopyActionNames(e, &names) == .success else { return [] }
+        return (names as? [String]) ?? []
+    }
+}

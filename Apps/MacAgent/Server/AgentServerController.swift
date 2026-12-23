@@ -19,6 +19,9 @@ final class AgentServerController: @unchecked Sendable {
     lazy var status = StatusHub(assets: assets)
     /// 실시간 표시 버튼(명령 결과, AI 작업 상태, 켜짐 상태, 1.0.17부터)
     lazy var live = LiveHub(configStore: configStore, agentSettings: agentSettings)
+    /// 맥 알림 센터 목록(전체 디스크 접근 권한 필요)과 알림 삭제(손쉬운 사용)
+    let notifications = NotificationHub()
+    let notificationDismisser = NotificationDismisser()
     /// 시스템 주의 단계일 때 원인 앱(CPU, 부하, 메모리를 많이 쓰는 앱이나 프로그램)을 찾습니다. 2초마다 재고(프로세스 목록은 주의 단계일 때만 읽음),
     /// 바뀌면 이용 기록 전송 주기와 상관없이 바로 보냅니다.
     let culprits = CulpritMonitor(excluded: UsageTracker.excluded)
@@ -123,6 +126,9 @@ final class AgentServerController: @unchecked Sendable {
         }
         live.send = { [weak self] payload, ids in
             self?.server?.send(.stateLive, payload, toDevices: ids)
+        }
+        notifications.send = { [weak self] payload, ids in
+            self?.server?.send(.notificationsSnapshot, payload, toDevices: ids)
         }
         let executor = executor
         live.runAction = { action in await executor.run(action, deviceId: "live") }
@@ -355,6 +361,7 @@ final class AgentServerController: @unchecked Sendable {
             self?.status.setActive(!ids.isEmpty)
             self?.status.prune(connected: ids)
             self?.live.prune(connected: ids)
+            self?.notifications.prune(connected: ids)
             Task { @MainActor in self?.onConnectedDevices?(ids) }
         }
         server.onDevicePaired = { [weak self] _ in
@@ -371,7 +378,7 @@ final class AgentServerController: @unchecked Sendable {
             let toggles = status.currentToggles()
             return AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current,
                                  muted: toggles.muted, volume: toggles.volume,
-                                 features: [IPadSettingsSync.feature, LiveButtons.feature])
+                                 features: [IPadSettingsSync.feature, LiveButtons.feature, MacNotifications.feature])
         }
         server.binaryHandler = { [weak self] _, frame, _ in
             // asset.put 전에 오는 이미지(해시 + PNG). 해시가 맞을 때만 저장합니다.
@@ -478,6 +485,16 @@ final class AgentServerController: @unchecked Sendable {
             Task.detached {
                 request.reply(.actionResult, await live.focus(sessionId: payload.sessionId))
             }
+        case .notificationsGet:
+            notifications.subscribe(deviceId: request.deviceId) { snapshot in
+                request.reply(.notificationsSnapshot, snapshot)
+            }
+        case .notificationDismiss:
+            guard let payload = try? request.decode(NotificationDismissPayload.self) else {
+                request.replyError(.invalid, "요청 형식 오류")
+                return
+            }
+            dismissNotification(payload.id, request: request)
         case .assetPut:
             let hashes = (try? request.decode(HashListPayload.self))?.sha256 ?? []
             let stored = hashes.filter { assets.contains($0) }
@@ -507,6 +524,25 @@ final class AgentServerController: @unchecked Sendable {
             }
         default:
             request.replyError(.invalid, "지원하지 않는 요청: \(request.header.type.rawValue)")
+        }
+    }
+
+    /// 아이패드에서 지운 알림을 맥 알림 센터에서도 지웁니다(손쉬운 사용 기능, 한 번에 하나씩).
+    private func dismissNotification(_ id: String, request: ServerRequest) {
+        guard let record = notifications.record(id: id) else {
+            request.reply(.notificationDismissResult,
+                          NotificationDismissResultPayload(id: id, ok: false, reason: "맥 알림 센터에서 이 알림을 찾지 못했습니다."))
+            return
+        }
+        let appName = notifications.appName(for: record)
+        let dismisser = notificationDismisser
+        let notifications = notifications
+        Task.detached {
+            let outcome = await dismisser.dismiss(NotificationDismisser.Target(record: record, appName: appName))
+            AgentLog.shared.log("알림 삭제 \(outcome.ok ? "성공" : "실패"): \(outcome.detail)", alsoNSLog: false)
+            if outcome.ok { notifications.removeLocally(id: id) }
+            request.reply(.notificationDismissResult,
+                          NotificationDismissResultPayload(id: id, ok: outcome.ok, reason: outcome.reason))
         }
     }
 

@@ -39,6 +39,20 @@ struct StatusMenuView: View {
                     Button("시스템 설정 열기") { model.openAccessibilitySettings() }
                         .buttonStyle(.link)
                 }
+                HStack {
+                    Image(systemName: model.fullDiskAccessGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(model.fullDiskAccessGranted ? .green : .orange)
+                    Text("전체 디스크 접근")
+                    Spacer()
+                    if !model.fullDiskAccessGranted {
+                        Button("허용하기") { model.openFullDiskAccessSettings() }
+                    }
+                }
+                if !model.fullDiskAccessGranted {
+                    Text("맥 알림을 아이패드에서 보려면 전체 디스크 접근 권한 목록에서 zerodeck Agent를 허용해 주세요. 목록에 없으면 + 버튼으로 추가합니다.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Divider()

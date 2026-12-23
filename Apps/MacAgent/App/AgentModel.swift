@@ -21,6 +21,7 @@ final class AgentModel {
     var pairingLink: PairingLink?
     var serverStatus = "시작 중"
     var accessibilityGranted = PermissionMonitor.isAccessibilityTrusted
+    var fullDiskAccessGranted = PermissionMonitor.hasFullDiskAccess
     var allowScripts: Bool {
         didSet { UserDefaults.standard.set(allowScripts, forKey: "allowScripts") }
     }
@@ -94,6 +95,11 @@ final class AgentModel {
 
     func refreshPermissions() {
         accessibilityGranted = PermissionMonitor.isAccessibilityTrusted
+        fullDiskAccessGranted = PermissionMonitor.hasFullDiskAccess
+    }
+
+    func openFullDiskAccessSettings() {
+        PermissionMonitor.openFullDiskAccessSettings()
     }
 
     func requestAccessibility() {
