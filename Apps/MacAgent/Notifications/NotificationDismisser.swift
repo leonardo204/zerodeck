@@ -85,23 +85,36 @@ final class NotificationDismisser: @unchecked Sendable {
         }
         AXUIElementSetMessagingTimeout(ncApp, 1.0)
 
-        let wasOpen = listElement(ncApp) != nil
-        if !wasOpen {
-            AXUIElementPerformAction(clock, kAXPressAction as CFString)
-        }
+        // 직접 연 경우에만 닫습니다(사용자가 열어 둔 알림 센터는 그대로 둡니다).
+        var opened = false
         defer {
-            // 직접 연 경우에만 닫습니다(사용자가 열어 둔 알림 센터는 그대로 둡니다).
-            if !wasOpen, listElement(ncApp) != nil {
+            if opened, listElement(ncApp) != nil {
                 AXUIElementPerformAction(clock, kAXPressAction as CFString)
+                // 다음 요청이 닫히는 중인 창을 열린 창으로 보지 않도록, 닫힐 때까지 잠시 기다립니다.
+                _ = waitFor(deadline: Date().addingTimeInterval(1.5)) { self.listElement(ncApp) == nil }
             }
         }
-        guard waitFor(deadline: deadline, { self.listElement(ncApp) != nil }) else {
+        /// 알림 목록을 돌려줍니다. 닫혀 있으면(닫히는 중이었던 경우 포함) 한 번 엽니다.
+        func openList() -> AXUIElement? {
+            if let list = listElement(ncApp) { return list }
+            if !opened {
+                opened = true
+                AXUIElementPerformAction(clock, kAXPressAction as CFString)
+            }
+            var found: AXUIElement?
+            _ = waitFor(deadline: deadline) {
+                found = self.listElement(ncApp)
+                return found != nil
+            }
+            return found
+        }
+        guard openList() != nil else {
             return .failure("맥 알림 센터를 열지 못했습니다.", "알림 목록(AXNotificationListItems)이 나타나지 않음")
         }
 
         var expanded: Set<String> = []
         while Date() < deadline {
-            guard let list = listElement(ncApp) else { break }
+            guard let list = openList() else { break }
             let banners = collectBanners(in: list)
             if let banner = match(target, in: banners) {
                 return close(banner, ncApp: ncApp, target: target, deadline: deadline)
