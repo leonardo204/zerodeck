@@ -275,7 +275,6 @@ final class AppState {
         sharedSettingsSupported = ok.supports(IPadSettingsSync.feature)
         liveSupported = ok.supports(LiveButtons.feature)
         macNotificationsSupported = ok.supports(MacNotifications.feature)
-        macNotificationsBatchSupported = ok.supports(MacNotifications.batchFeature)
         if macNotificationsSupported {
             requestMacNotifications()
         } else {
@@ -422,7 +421,6 @@ final class AppState {
         nowPlaying = nil
         live = nil
         macNotifications = nil
-        hiddenNotificationIds.removeAll()
         systemStats = nil
         // 연결이 끊기면 원인 앱 표시(빨간 테두리)는 지웁니다.
         usage?.culprits = nil
@@ -955,10 +953,8 @@ final class AppState {
 
     // MARK: 맥 알림(auth.ok features의 "macNotifications")
 
-    /// 맥 에이전트가 맥 알림 목록과 삭제를 지원하는지
+    /// 맥 에이전트가 맥 알림 목록을 지원하는지
     private(set) var macNotificationsSupported = false
-    /// 맥 에이전트가 알림 여러 개 삭제(notification.dismissBatch)를 지원하는지. 아니면 하나씩 차례로 지웁니다.
-    private(set) var macNotificationsBatchSupported = false
     /// 알림 카드용 앱 아이콘을 이미 요청한 번들 ID(맥이 아이콘을 못 주는 앱을 거듭 요청하지 않음)
     @ObservationIgnored var requestedNotificationIconIds: Set<String> = []
     /// 맥 알림을 앱별로 묶어 보일지(기기에 저장)
@@ -967,8 +963,6 @@ final class AppState {
     }
     /// 맥이 보낸 알림 목록(최신순)
     var macNotifications: NotificationsSnapshotPayload?
-    /// 삭제를 요청해 목록에서 먼저 숨긴 알림(실패하면 다시 보임)
-    var hiddenNotificationIds: Set<String> = []
     /// 맥 알림 패널을 켜 둔 상태(사용자가 고른 값, 기기에 저장). 연결이 끊기면 패널만 숨기고 이 값은 그대로 둡니다.
     var showNotifications: Bool = UserDefaults.standard.bool(forKey: "showMacNotifications") {
         didSet {
@@ -982,8 +976,6 @@ final class AppState {
         #endif
         return showNotifications && isConnected && macNotificationsSupported
     }
-    /// 마지막 삭제 실패 문구(알림 목록 화면에 표시)
-    var notificationError: String?
     /// 알림 목록을 열어 이미 본 알림(안 읽은 개수 배지용)
     var seenNotificationIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "seenMacNotifications") ?? [])
     /// 위로 밀어 닫은 확인 대기 알림(세션 ID와 대기 시작 시각)

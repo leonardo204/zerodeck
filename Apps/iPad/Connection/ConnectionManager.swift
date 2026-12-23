@@ -478,10 +478,10 @@ final class ConnectionManager {
     }
 
     func request<P: Codable & Sendable, R: Codable & Sendable>(
-        _ type: MessageType, _ payload: P, expecting: R.Type, timeout: TimeInterval? = nil
+        _ type: MessageType, _ payload: P, expecting: R.Type
     ) async throws -> Envelope<R> {
         guard let client, isConnected else { throw ClientError.notConnected }
-        return try await client.request(type, payload, expecting: R.self, timeout: timeout)
+        return try await client.request(type, payload, expecting: R.self)
     }
 
     // MARK: 이벤트

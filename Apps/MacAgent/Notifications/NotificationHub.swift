@@ -11,7 +11,6 @@ final class NotificationHub: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var subscribers: Set<String> = []
     private var snapshot = NotificationsSnapshotPayload(accessGranted: false)
-    private var records: [String: NotificationRecord] = [:]
     private var lastSignature: String?
     private var appNames: [String: String] = [:]
     private var lastError: String?
@@ -48,34 +47,6 @@ final class NotificationHub: @unchecked Sendable {
         }
     }
 
-    /// 삭제할 알림의 기록
-    func record(id: String) -> NotificationRecord? {
-        queue.sync { records[id] }
-    }
-
-    /// 기록의 앱 이름(목록에 보낸 이름과 같음)
-    func appName(for record: NotificationRecord) -> String {
-        queue.sync { appName(for: record.bundleId) }
-    }
-
-    /// 삭제가 끝난 알림을 목록에서 바로 빼고 보냅니다. 다음 읽기에서 기록이 남아 있으면 다시 들어갑니다.
-    func removeLocally(id: String) {
-        removeLocally(ids: [id])
-    }
-
-    /// 여러 개를 한 번에 빼고 목록은 한 번만 보냅니다.
-    func removeLocally(ids: [String]) {
-        queue.async {
-            let ids = Set(ids).filter { self.records[$0] != nil }
-            guard !ids.isEmpty else { return }
-            for id in ids { self.records[id] = nil }
-            self.snapshot.items.removeAll { ids.contains($0.id) }
-            self.send?(self.snapshot, self.subscribers)
-            // 알림 센터가 기록을 지우는 데 시간이 조금 걸려, 잠시 뒤 다시 읽습니다.
-            self.queue.asyncAfter(deadline: .now() + 0.8) { self.refresh(force: true, notify: true) }
-        }
-    }
-
     // MARK: 내부(queue에서 호출)
 
     private func startTimerIfNeeded() {
@@ -93,11 +64,9 @@ final class NotificationHub: @unchecked Sendable {
         switch NotificationStore.checkAccess(source) {
         case .failure(.accessDenied):
             snapshot = NotificationsSnapshotPayload(accessGranted: false)
-            records = [:]
             lastSignature = nil
         case .failure(.missing):
             snapshot = NotificationsSnapshotPayload(accessGranted: true)
-            records = [:]
             lastSignature = nil
             logOnce("알림 센터 기록 파일이 없습니다.")
         case .failure(let e):
@@ -109,13 +78,11 @@ final class NotificationHub: @unchecked Sendable {
                 let copy = try NotificationStore.copyDatabase(from: source, to: copyDirectory)
                 let list = try NotificationStore.readRecords(databaseAt: copy)
                 lastSignature = signature
-                records = Dictionary(list.map { ($0.stableId, $0) }, uniquingKeysWith: { a, _ in a })
                 snapshot = NotificationsSnapshotPayload(accessGranted: true,
                                                         items: list.map { $0.notification(appName: appName(for: $0.bundleId)) })
                 lastError = nil
             } catch NotificationStoreError.accessDenied {
                 snapshot = NotificationsSnapshotPayload(accessGranted: false)
-                records = [:]
             } catch {
                 logOnce("알림 센터 기록을 읽지 못했습니다: \(error)")
             }

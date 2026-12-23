@@ -24,24 +24,23 @@
 버튼 하나로 맥에서 단축키, 앱 실행, 미디어, 창 배치, 단축어를 실행합니다. 맥에서 쓰는 앱이 바뀌면 그 앱에 맞는 버튼으로 화면이 바뀝니다.
 ```
 
-## 3. 이번 버전에서 달라진 사항(212/4,000)
+## 3. 이번 버전에서 달라진 사항(165/4,000)
 ```
 맥 알림 보기
 • 화면 위쪽 종 아이콘을 누르면 맥에 온 알림을 아이패드에서 봅니다.
-• 아이패드에서 알림을 지우면 맥의 알림 센터에서도 지워집니다.
 
 맥 동반 앱 zerodeck Agent 1.0.19
-• 이 기능을 쓰려면 맥 동반 앱을 1.0.19로 업데이트하고, 맥의 시스템 설정에서 zerodeck Agent에 전체 디스크 접근 권한과 손쉬운 사용 권한을 허용해야 합니다.
+• 이 기능을 쓰려면 맥 동반 앱을 1.0.19로 업데이트하고, 맥의 시스템 설정에서 zerodeck Agent에 전체 디스크 접근 권한을 허용해야 합니다.
 ```
 
-## 4. 설명(1,375/4,000)
+## 4. 설명(1,358/4,000)
 직전 설명의 기능 소개 사이("맥 상태와 경고"와 "자주 쓰는 순서로 정렬" 사이)에 아래 문단 하나만 추가합니다. 나머지는 그대로입니다.
 ```
 맥 알림
-화면 위쪽 종 아이콘을 누르면 맥에 온 알림을 아이패드에서 보고, 아이패드에서 지우면 맥에서도 지워집니다.
+화면 위쪽 종 아이콘을 누르면 맥에 온 알림을 아이패드에서 볼 수 있습니다.
 ```
 
-## 5. App Review Notes(3,944/4,000)
+## 5. App Review Notes(3,851/4,000)
 1.0.17 메모의 WHAT'S NEW 내용(실시간 버튼, AI 작업 상태 버튼, 켜짐 상태 버튼, 재연결)은 서 있는 문단 "LIVE, AI STATUS AND TOGGLE BUTTONS (1.0.17)"로 옮겼습니다. HOW TO TEST에 알림 확인 단계(7번)를 추가했고, 자리를 위해 서 있는 문단의 표현만 줄였습니다. 지운 문단은 없습니다. 고정 버튼 크기 설정 줄은 권한과 무관해 뺐습니다.
 ```
 ACCOUNT AND DATA
@@ -50,7 +49,6 @@ No account or login. No developer server. The iPad app talks only to the user's 
 WHAT'S NEW IN 1.0.19
 No new iPad permissions, frameworks or data collection. Privacy answers are unchanged. Nothing leaves the user's devices.
 - Mac notifications: a bell icon in the top bar lists notifications on the user's Mac. zerodeck Agent reads the macOS Notification Center database on the user's own Mac (needs Full Disk Access, granted by the user to the Agent) and sends app name, title, body and time only to the paired iPad on the local network.
-- Deleting a notification on the iPad makes the Agent close it on the Mac via Accessibility.
 
 COMPANION MAC APP (REQUIRED)
 zerodeck needs the free companion app "zerodeck Agent" (macOS 15 or later), signed with Developer ID and notarized by Apple.
