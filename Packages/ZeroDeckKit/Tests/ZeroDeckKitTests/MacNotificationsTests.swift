@@ -180,6 +180,34 @@ struct MacNotificationsTests {
         #expect(try MessageCoder.decode(NotificationDismissResultPayload.self, from: rdata).payload == result)
     }
 
+    @Test("여러 개 삭제 메시지 종류와 페이로드 왕복")
+    func batchPayloads() throws {
+        #expect(MessageType.notificationDismissBatch.rawValue == "notification.dismissBatch")
+        #expect(MessageType.notificationDismissBatchResult.rawValue == "notification.dismissBatchResult")
+        #expect(MacNotifications.batchFeature == "macNotificationsBatch")
+        let req = NotificationDismissBatchPayload(ids: ["a", "b", "rec-3"])
+        let data = try MessageCoder.encode(Envelope(type: .notificationDismissBatch, payload: req))
+        #expect(try MessageCoder.header(of: data).type == .notificationDismissBatch)
+        #expect(try MessageCoder.decode(NotificationDismissBatchPayload.self, from: data).payload == req)
+        #expect(String(decoding: data, as: UTF8.self).contains(#""ids":["a","b","rec-3"]"#))
+
+        let result = NotificationDismissBatchResultPayload(dismissed: ["a", "b"], failed: ["rec-3"], reason: "이유")
+        let rdata = try MessageCoder.encode(Envelope(type: .notificationDismissBatchResult, payload: result))
+        #expect(try MessageCoder.decode(NotificationDismissBatchResultPayload.self, from: rdata).payload == result)
+        // 실패 이유가 없으면 생략해도 해석됨
+        let json = #"{"v":1,"id":"x","type":"notification.dismissBatchResult","payload":{"dismissed":["a"],"failed":[]}}"#
+        let decoded = try MessageCoder.decode(NotificationDismissBatchResultPayload.self, from: Data(json.utf8)).payload
+        #expect(decoded == NotificationDismissBatchResultPayload(dismissed: ["a"], failed: []))
+    }
+
+    @Test("여러 개 삭제 시간 한도는 개수에 따라 늘고 90초를 넘지 않음")
+    func batchTimeout() {
+        #expect(MacNotifications.batchTimeout(count: 0) == 6.5)
+        #expect(MacNotifications.batchTimeout(count: 1) == 6.5)
+        #expect(MacNotifications.batchTimeout(count: 10) == 20)
+        #expect(MacNotifications.batchTimeout(count: 100) == 90)
+    }
+
     @Test("모르는 메시지 종류는 머리 부분 해석이 실패(예전 앱은 버림)")
     func unknownTypeIgnored() {
         let json = #"{"v":1,"id":"a","type":"notifications.future","payload":{}}"#

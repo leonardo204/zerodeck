@@ -10,7 +10,13 @@ import ZeroDeckKit
 ///    배너 식별자(AXIdentifier)가 기록의 uuid와 같으면 그 배너를, 아니면 제목, 부제, 본문이 같은 맨 위(가장 최근) 배너를 고릅니다.
 ///    묶인 알림(AXNotificationCenterBannerStack)에 있으면 눌러 펼친 뒤 다시 찾습니다.
 /// 3. 배너의 "닫기" 동작을 실행하고, 배너가 사라졌는지 확인한 뒤 알림 센터를 닫습니다.
-/// 요청은 한 번에 하나씩 처리하고, 5초가 지나면 실패로 돌려줍니다. "모두 지우기"는 쓰지 않습니다.
+/// 요청은 한 번에 하나씩 처리하고, 5초가 지나면 실패로 돌려줍니다.
+///
+/// 여러 개 삭제(dismissBatch)는 알림 센터를 한 번만 열고 요청한 알림을 차례로 지웁니다.
+/// - 보이는 배너는 하나씩 닫습니다.
+/// - 묶인 알림은 눌러 펼친 뒤, 펼쳐서 새로 나타난 배너가 모두 요청에 들어 있으면 그 묶음 제목 옆의 "지우기" 버튼을 누르고,
+///   하나라도 요청에 없으면 요청한 배너만 하나씩 닫습니다.
+/// - 알림 센터 맨 위의 전체 "모두 지우기" 버튼은 쓰지 않습니다(아이패드 목록은 최근 100개뿐이라 요청 밖의 알림까지 지울 수 있음).
 final class NotificationDismisser: @unchecked Sendable {
     struct Target: Sendable {
         var ids: [String]
@@ -47,6 +53,16 @@ final class NotificationDismisser: @unchecked Sendable {
     }
 
     static let timeout: TimeInterval = 5
+    /// 펼친 묶음 제목 옆의 묶음 지우기 버튼 설명(한국어, 영어)
+    static let clearGroupButtonNames: Set<String> = ["지우기", "Clear"]
+
+    /// 여러 개 삭제의 결과(요청한 key는 dismissed나 failed 한쪽에 들어감)
+    struct BatchOutcome: Sendable, Equatable {
+        var dismissed: [String] = []
+        var failed: [String] = []
+        var reason: String?
+        var detail: [String] = []
+    }
     /// 배너를 닫는 동작 이름(한국어, 영어)
     static let closeActionNames: Set<String> = ["닫기", "지우기", "Close", "Clear"]
     /// 시계 메뉴 막대 항목 설명(식별자가 없을 때만 씀)
@@ -58,6 +74,15 @@ final class NotificationDismisser: @unchecked Sendable {
         await withCheckedContinuation { continuation in
             queue.async {
                 continuation.resume(returning: self.run(target))
+            }
+        }
+    }
+
+    /// 여러 알림을 한 번에 지웁니다. targets의 key는 결과에 그대로 돌려줄 값(아이패드 알림 id)입니다.
+    func dismissBatch(_ targets: [(key: String, target: Target)]) async -> BatchOutcome {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: self.runBatch(targets))
             }
         }
     }
@@ -133,6 +158,198 @@ final class NotificationDismisser: @unchecked Sendable {
             Thread.sleep(forTimeInterval: 0.6)
         }
         return .failure("맥 알림 센터의 응답이 늦어 삭제하지 못했습니다.", "시간 초과")
+    }
+
+    private func runBatch(_ targets: [(key: String, target: Target)]) -> BatchOutcome {
+        var outcome = BatchOutcome()
+        guard !targets.isEmpty else { return outcome }
+        func failAll(_ reason: String, _ detail: String) -> BatchOutcome {
+            BatchOutcome(dismissed: [], failed: targets.map(\.key), reason: reason, detail: [detail])
+        }
+        guard AXIsProcessTrusted() else {
+            return failAll("맥에서 zerodeck Agent의 손쉬운 사용 권한을 허용해 주세요.", "손쉬운 사용 권한 없음")
+        }
+        let deadline = Date().addingTimeInterval(MacNotifications.batchTimeout(count: targets.count))
+        guard let clock = clockItem() else {
+            return failAll("맥 알림 센터를 열지 못했습니다.", "시계 메뉴 막대 항목을 찾지 못함")
+        }
+        guard let ncApp = notificationCenterApp() else {
+            return failAll("맥 알림 센터를 열지 못했습니다.", "NotificationCenter 프로세스 없음")
+        }
+        AXUIElementSetMessagingTimeout(ncApp, 1.0)
+
+        var opened = false
+        defer {
+            if opened, listElement(ncApp) != nil {
+                AXUIElementPerformAction(clock, kAXPressAction as CFString)
+                _ = waitFor(deadline: Date().addingTimeInterval(1.5)) { self.listElement(ncApp) == nil }
+            }
+        }
+        func openList() -> AXUIElement? {
+            if let list = listElement(ncApp) { return list }
+            if !opened {
+                opened = true
+                AXUIElementPerformAction(clock, kAXPressAction as CFString)
+            }
+            var found: AXUIElement?
+            _ = waitFor(deadline: deadline) {
+                found = self.listElement(ncApp)
+                return found != nil
+            }
+            return found
+        }
+        guard openList() != nil else {
+            return failAll("맥 알림 센터를 열지 못했습니다.", "알림 목록(AXNotificationListItems)이 나타나지 않음")
+        }
+
+        var remaining = targets
+        var failReason: String?
+        var expanded: Set<String> = []
+        func finish(_ key: String, ok: Bool, reason: String? = nil) {
+            remaining.removeAll { $0.key == key }
+            if ok {
+                outcome.dismissed.append(key)
+            } else {
+                outcome.failed.append(key)
+                if failReason == nil { failReason = reason }
+            }
+        }
+
+        while !remaining.isEmpty, Date() < deadline {
+            guard let list = openList() else { break }
+            let banners = collectBanners(in: list)
+            // 1. 보이는 배너 가운데 요청한 알림을 하나 닫습니다.
+            if let (key, banner) = firstMatch(remaining, in: banners).map({ ($0.0, $0.1) }) {
+                let target = remaining.first { $0.key == key }!.target
+                let result = close(banner, ncApp: ncApp, target: target, deadline: deadline)
+                outcome.detail.append("\(key): \(result.detail)")
+                finish(key, ok: result.ok, reason: result.reason)
+                continue
+            }
+            // 2. 요청한 알림이 있을 수 있는 묶음을 펼칩니다(한 묶음은 한 번만).
+            let stacks = collectElements(in: list, subrole: "AXNotificationCenterBannerStack")
+            guard let stack = stacks.first(where: { s in
+                !expanded.contains(stackKey(s)) && remaining.contains { stackMayContain(s, $0.target) }
+            }) else {
+                outcome.detail.append("배너 \(banners.count)개, 묶음 \(stacks.count)개에서 남은 \(remaining.count)개 일치 없음")
+                break
+            }
+            expanded.insert(stackKey(stack))
+            let appName = Self.stackAppName(string(stack, kAXDescriptionAttribute))
+            let stackId = string(stack, kAXIdentifierAttribute)
+            let before = banners
+            AXUIElementPerformAction(stack, kAXPressAction as CFString)
+            Thread.sleep(forTimeInterval: 0.6)
+            guard let after = openList().map(collectBanners(in:)) else { continue }
+            // 펼쳐서 새로 나타난 배너가 이 묶음의 알림입니다(맨 위 배너는 묶음과 같은 식별자).
+            let members = after.filter { b in
+                if let id = b.identifier, id == stackId { return true }
+                return !before.contains { old in
+                    if let a = old.identifier, let c = b.identifier { return a == c }
+                    return CFEqual(old.element, b.element)
+                }
+            }
+            guard members.count >= 2, let assigned = assign(members, to: remaining) else { continue }
+            // 묶음의 알림이 모두 요청에 들어 있으면 묶음 지우기 버튼을 누릅니다.
+            guard let list2 = listElement(ncApp), let button = clearGroupButton(in: list2, appName: appName) else {
+                outcome.detail.append("묶음 \(appName) 지우기 버튼 없음, 하나씩 닫음")
+                continue
+            }
+            let result = AXUIElementPerformAction(button, kAXPressAction as CFString)
+            let memberIds = members.compactMap(\.identifier)
+            let gone = result == .success && memberIds.count == members.count && waitFor(deadline: min(deadline, Date().addingTimeInterval(2.5))) {
+                guard let l = self.listElement(ncApp) else { return true }
+                let now = self.collectBanners(in: l).compactMap(\.identifier)
+                    + self.collectElements(in: l, subrole: "AXNotificationCenterBannerStack").compactMap { self.string($0, kAXIdentifierAttribute) }
+                return Set(now).isDisjoint(with: memberIds)
+            }
+            outcome.detail.append("묶음 \(appName) \(members.count)개 지우기: \(gone ? "성공" : "확인 못함(\(result.rawValue))")")
+            if gone {
+                for key in assigned { finish(key, ok: true) }
+            }
+            // 확인하지 못했으면 남은 배너는 다음 반복에서 하나씩 닫습니다.
+        }
+        let timedOut = !remaining.isEmpty && Date() >= deadline
+        for item in remaining {
+            finish(item.key, ok: false, reason: timedOut ? "맥 알림 센터의 응답이 늦어 일부 알림을 삭제하지 못했습니다."
+                                                         : "맥 알림 센터에서 일부 알림을 찾지 못했습니다.")
+        }
+        outcome.reason = failReason
+        return outcome
+    }
+
+    private func stackKey(_ stack: AXUIElement) -> String {
+        string(stack, kAXIdentifierAttribute) ?? string(stack, kAXDescriptionAttribute) ?? ""
+    }
+
+    /// "스크립트 편집기, zd-test 3, zd 본문 3, 스택" → "스크립트 편집기"
+    static func stackAppName(_ description: String?) -> String {
+        (description ?? "").components(separatedBy: ", ").first ?? ""
+    }
+
+    /// 남은 요청 가운데 보이는 배너와 맞는 첫 알림(식별자가 같은 배너를 먼저, 없으면 내용이 같은 배너)
+    private func firstMatch(_ remaining: [(key: String, target: Target)], in banners: [Banner]) -> (String, Banner)? {
+        for item in remaining {
+            let ids = Set(item.target.ids.map { $0.uppercased() })
+            if let b = banners.first(where: { $0.identifier.map { ids.contains($0.uppercased()) } ?? false }) {
+                return (item.key, b)
+            }
+        }
+        for item in remaining {
+            if let b = banners.first(where: { Self.textsMatch(item.target, title: $0.title, subtitle: $0.subtitle, body: $0.body) }) {
+                return (item.key, b)
+            }
+        }
+        return nil
+    }
+
+    /// 묶음의 배너마다 서로 다른 요청을 짝짓습니다. 하나라도 짝이 없으면 nil(묶음 지우기를 쓰지 않음).
+    private func assign(_ members: [Banner], to remaining: [(key: String, target: Target)]) -> [String]? {
+        Self.assign(members.map { BannerInfo(identifier: $0.identifier, title: $0.title, subtitle: $0.subtitle, body: $0.body) },
+                    to: remaining)
+    }
+
+    struct BannerInfo: Equatable {
+        var identifier: String?
+        var title: String?
+        var subtitle: String?
+        var body: String?
+    }
+
+    /// 배너마다 서로 다른 요청 하나를 짝짓습니다(식별자 우선, 다음은 내용). 하나라도 짝이 없으면 nil.
+    static func assign(_ members: [BannerInfo], to remaining: [(key: String, target: Target)]) -> [String]? {
+        var free = remaining
+        var keys: [String?] = Array(repeating: nil, count: members.count)
+        for (i, m) in members.enumerated() {
+            guard let id = m.identifier?.uppercased() else { continue }
+            if let j = free.firstIndex(where: { $0.target.ids.contains { $0.uppercased() == id } }) {
+                keys[i] = free[j].key
+                free.remove(at: j)
+            }
+        }
+        for (i, m) in members.enumerated() where keys[i] == nil {
+            guard let j = free.firstIndex(where: { textsMatch($0.target, title: m.title, subtitle: m.subtitle, body: m.body) }) else {
+                return nil
+            }
+            keys[i] = free[j].key
+            free.remove(at: j)
+        }
+        return keys.compactMap { $0 }
+    }
+
+    /// 펼친 묶음 제목(앱 이름) 뒤에 오는 묶음 지우기 버튼. 다음 제목이 나오기 전까지만 찾습니다.
+    private func clearGroupButton(in list: AXUIElement, appName: String) -> AXUIElement? {
+        guard !appName.isEmpty else { return nil }
+        let items = children(list)
+        guard let start = items.firstIndex(where: {
+            string($0, kAXRoleAttribute) == "AXHeading" && string($0, kAXDescriptionAttribute) == appName
+        }) else { return nil }
+        for e in items[(start + 1)...] {
+            let role = string(e, kAXRoleAttribute)
+            if role == "AXHeading" || string(e, kAXSubroleAttribute)?.hasPrefix("AXNotificationCenterBanner") == true { return nil }
+            if role == kAXButtonRole, Self.clearGroupButtonNames.contains(string(e, kAXDescriptionAttribute) ?? "") { return e }
+        }
+        return nil
     }
 
     private func close(_ banner: Banner, ncApp: AXUIElement, target: Target, deadline: Date) -> Outcome {

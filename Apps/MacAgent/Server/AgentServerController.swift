@@ -378,7 +378,8 @@ final class AgentServerController: @unchecked Sendable {
             let toggles = status.currentToggles()
             return AuthOkPayload(configVersion: configStore.currentVersion, frontApp: frontApp.current,
                                  muted: toggles.muted, volume: toggles.volume,
-                                 features: [IPadSettingsSync.feature, LiveButtons.feature, MacNotifications.feature])
+                                 features: [IPadSettingsSync.feature, LiveButtons.feature, MacNotifications.feature,
+                                            MacNotifications.batchFeature])
         }
         server.binaryHandler = { [weak self] _, frame, _ in
             // asset.put 전에 오는 이미지(해시 + PNG). 해시가 맞을 때만 저장합니다.
@@ -495,6 +496,12 @@ final class AgentServerController: @unchecked Sendable {
                 return
             }
             dismissNotification(payload.id, request: request)
+        case .notificationDismissBatch:
+            guard let payload = try? request.decode(NotificationDismissBatchPayload.self) else {
+                request.replyError(.invalid, "요청 형식 오류")
+                return
+            }
+            dismissNotifications(payload.ids, request: request)
         case .assetPut:
             let hashes = (try? request.decode(HashListPayload.self))?.sha256 ?? []
             let stored = hashes.filter { assets.contains($0) }
@@ -543,6 +550,36 @@ final class AgentServerController: @unchecked Sendable {
             if outcome.ok { notifications.removeLocally(id: id) }
             request.reply(.notificationDismissResult,
                           NotificationDismissResultPayload(id: id, ok: outcome.ok, reason: outcome.reason))
+        }
+    }
+
+    /// 아이패드에서 지운 여러 알림(그룹 삭제, 모두 지우기)을 맥 알림 센터에서도 지웁니다. 알림 센터는 한 번만 엽니다.
+    private func dismissNotifications(_ ids: [String], request: ServerRequest) {
+        var seen: Set<String> = []
+        let unique = ids.filter { seen.insert($0).inserted }.prefix(MacNotifications.maxBatchCount)
+        var targets: [(key: String, target: NotificationDismisser.Target)] = []
+        var missing: [String] = []
+        for id in unique {
+            if let record = notifications.record(id: id) {
+                targets.append((id, NotificationDismisser.Target(record: record, appName: notifications.appName(for: record))))
+            } else {
+                missing.append(id)
+            }
+        }
+        // 한도를 넘은 id는 실패로 돌려줍니다.
+        missing += ids.filter { !unique.contains($0) && !missing.contains($0) }
+        let dismisser = notificationDismisser
+        let notifications = notifications
+        let requested = targets
+        Task.detached {
+            let outcome = await dismisser.dismissBatch(requested)
+            AgentLog.shared.log("알림 \(requested.count)개 삭제: 성공 \(outcome.dismissed.count), 실패 \(outcome.failed.count). "
+                                + outcome.detail.joined(separator: " / "), alsoNSLog: false)
+            if !outcome.dismissed.isEmpty { notifications.removeLocally(ids: outcome.dismissed) }
+            let failed = outcome.failed + missing
+            let reason = outcome.reason ?? (failed.isEmpty ? nil : "맥 알림 센터에서 일부 알림을 찾지 못했습니다.")
+            request.reply(.notificationDismissBatchResult,
+                          NotificationDismissBatchResultPayload(dismissed: outcome.dismissed, failed: failed, reason: reason))
         }
     }
 

@@ -90,6 +90,10 @@ public enum MessageType: String, Codable, CaseIterable, Sendable {
     /// 아이패드 → 맥: 알림 하나 삭제(맥 알림 센터에서도 지움). 응답은 notification.dismissResult입니다.
     case notificationDismiss = "notification.dismiss"
     case notificationDismissResult = "notification.dismissResult"
+    /// 아이패드 → 맥: 알림 여러 개를 한 번에 삭제(그룹 삭제, 모두 지우기). 맥이 "macNotificationsBatch" 기능을 알릴 때만 보냅니다.
+    /// 응답은 notification.dismissBatchResult입니다.
+    case notificationDismissBatch = "notification.dismissBatch"
+    case notificationDismissBatchResult = "notification.dismissBatchResult"
     case subscribe
     case error
 

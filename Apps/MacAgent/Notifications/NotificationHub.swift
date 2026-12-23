@@ -60,10 +60,16 @@ final class NotificationHub: @unchecked Sendable {
 
     /// 삭제가 끝난 알림을 목록에서 바로 빼고 보냅니다. 다음 읽기에서 기록이 남아 있으면 다시 들어갑니다.
     func removeLocally(id: String) {
+        removeLocally(ids: [id])
+    }
+
+    /// 여러 개를 한 번에 빼고 목록은 한 번만 보냅니다.
+    func removeLocally(ids: [String]) {
         queue.async {
-            guard self.records[id] != nil else { return }
-            self.records[id] = nil
-            self.snapshot.items.removeAll { $0.id == id }
+            let ids = Set(ids).filter { self.records[$0] != nil }
+            guard !ids.isEmpty else { return }
+            for id in ids { self.records[id] = nil }
+            self.snapshot.items.removeAll { ids.contains($0.id) }
             self.send?(self.snapshot, self.subscribers)
             // 알림 센터가 기록을 지우는 데 시간이 조금 걸려, 잠시 뒤 다시 읽습니다.
             self.queue.asyncAfter(deadline: .now() + 0.8) { self.refresh(force: true, notify: true) }
