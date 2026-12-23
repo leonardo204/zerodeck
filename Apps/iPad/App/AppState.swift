@@ -244,10 +244,16 @@ final class AppState {
         macNotifications = NotificationsSnapshotPayload(accessGranted: true, items: [
             MacNotification(id: "p1", bundleId: "com.apple.MobileSMS", appName: "메시지", title: "김민수",
                             body: "오늘 회의 자료 공유해 주실 수 있을까요?", date: now.addingTimeInterval(-120)),
+            MacNotification(id: "p4", bundleId: "com.apple.MobileSMS", appName: "메시지", title: "이지은",
+                            body: "점심 같이 드실래요?", date: now.addingTimeInterval(-600)),
+            MacNotification(id: "p5", bundleId: "com.apple.MobileSMS", appName: "메시지", title: "김민수",
+                            body: "자료는 공유 폴더에 올려 두었습니다.", date: now.addingTimeInterval(-1800)),
             MacNotification(id: "p2", bundleId: "com.apple.iCal", appName: "캘린더", title: "주간 회의",
                             subtitle: "10분 후 시작", body: "3층 회의실", date: now.addingTimeInterval(-900)),
             MacNotification(id: "p3", bundleId: "com.apple.mail", appName: "메일", title: "배포 완료 안내",
                             body: "zerodeck Agent 1.0.19 배포가 끝났습니다. 변경 내용을 확인해 주십시오.", date: now.addingTimeInterval(-3600)),
+            MacNotification(id: "p6", bundleId: "com.apple.mail", appName: "메일", title: "주간 보고",
+                            subtitle: "팀 공유", body: "이번 주 진행 상황을 정리했습니다.", date: now.addingTimeInterval(-7200)),
         ])
         showNotifications = true
         if ProcessInfo.processInfo.environment["ZD_PREVIEW_STATS"] != nil { showStats = true }
@@ -269,6 +275,7 @@ final class AppState {
         sharedSettingsSupported = ok.supports(IPadSettingsSync.feature)
         liveSupported = ok.supports(LiveButtons.feature)
         macNotificationsSupported = ok.supports(MacNotifications.feature)
+        macNotificationsBatchSupported = ok.supports(MacNotifications.batchFeature)
         if macNotificationsSupported {
             requestMacNotifications()
         } else {
@@ -950,6 +957,14 @@ final class AppState {
 
     /// 맥 에이전트가 맥 알림 목록과 삭제를 지원하는지
     private(set) var macNotificationsSupported = false
+    /// 맥 에이전트가 알림 여러 개 삭제(notification.dismissBatch)를 지원하는지. 아니면 하나씩 차례로 지웁니다.
+    private(set) var macNotificationsBatchSupported = false
+    /// 알림 카드용 앱 아이콘을 이미 요청한 번들 ID(맥이 아이콘을 못 주는 앱을 거듭 요청하지 않음)
+    @ObservationIgnored var requestedNotificationIconIds: Set<String> = []
+    /// 맥 알림을 앱별로 묶어 보일지(기기에 저장)
+    var groupMacNotifications: Bool = UserDefaults.standard.object(forKey: "groupMacNotifications") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(groupMacNotifications, forKey: "groupMacNotifications") }
+    }
     /// 맥이 보낸 알림 목록(최신순)
     var macNotifications: NotificationsSnapshotPayload?
     /// 삭제를 요청해 목록에서 먼저 숨긴 알림(실패하면 다시 보임)
