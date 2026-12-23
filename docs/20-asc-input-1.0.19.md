@@ -1,10 +1,10 @@
 # zerodeck 1.0.19 App Store 제출 문서
 
-- 상태: 제출 준비 완료(사용자 제출 대기). 버전 기록 PREPARE_FOR_SUBMISSION, 빌드 29 연결 확인
+- 상태: 제출 준비 완료(사용자 제출 대기). 버전 기록 PREPARE_FOR_SUBMISSION, 빌드 30 연결 확인
 - 대상: 아이패드 앱 zerodeck(Apple ID 6843932557, 번들 ID com.zerolive.zerodeck)
-- 빌드 후보: 1.0.19(29)
+- 빌드 후보: 1.0.19(30). 빌드 29는 TestFlight 확인 후 화면 변경 요청으로 교체
 - 직전 출시 버전: 1.0.17(27), READY_FOR_SALE. 1.0.18(28)은 맥 에이전트만 배포해 App Store 버전이 없음
-- 재료 범위: `git log ea79e86..HEAD` 중 아이패드 바이너리 변경 1727ec6, 356a400(ZeroDeckKit 알림 프로토콜)과 맥 에이전트 변경 53ab4f6, c827b04
+- 재료 범위: `git log ea79e86..HEAD` 중 아이패드 바이너리 변경 1727ec6, 24eb8eb(알림 오른쪽 패널), 356a400(ZeroDeckKit 알림 프로토콜)과 맥 에이전트 변경 53ab4f6, c827b04
 - 선행 조건: 맥 에이전트 1.0.19를 공증해 GitHub 릴리스(v1.0.19)와 Homebrew에 먼저 배포. 맥 알림 기능은 에이전트 1.0.19가 있어야 동작하고, 심사 메모의 내려받기 링크도 v1.0.19 릴리스 파일임
 
 ## 1. 직전 출시 버전 대비 변경 사실
@@ -119,3 +119,6 @@ Contact: zerolive7@gmail.com
   - 심사 메모 3,944자, 연락처(YongSub Lee, +82 10-4417-0915, zerolive7@gmail.com), 데모 계정 불필요
   - 첨부 zerodeck-review-demo-540p.mp4(24,654,110바이트) COMPLETE
   - 진행 중인 심사 제출 없음. "심사에 제출"은 사용자가 직접 누름
+- 2026-12-23: 사용자가 TestFlight에서 빌드 29를 확인한 뒤 화면 변경을 요청. 맥 알림을 시트 대신 오른쪽 고정 패널(너비 340pt, 버튼 그리드 자리를 나눠 씀)로 바꾸고, 맥 상태 표시와 따로 켜고 끄도록 함. 종 버튼은 패널 토글, 켜 둔 상태는 기기에 저장, 가로 폭이 좁을 때만 시트(24eb8eb). 달라진 사항과 심사 메모 문구는 이 변경과 맞아 그대로 둠(@naby)
+- 2026-12-23: 빌드 30 보관과 업로드. 처리 결과 VALID(a501a71c-be11-4c1e-85cb-10e18b5f9b4a), minOsVersion 17.0, usesNonExemptEncryption false. TestFlight 내부 테스트 IN_BETA_TESTING, "me" 그룹 자동 포함, "내부 테스트" 그룹에 추가(@naby)
+- 2026-12-23: 버전 1.0.19에 연결한 빌드를 29에서 30으로 교체. 다시 읽어 PREPARE_FOR_SUBMISSION, 빌드 30 연결, 진행 중인 심사 제출 없음 확인(@naby)
