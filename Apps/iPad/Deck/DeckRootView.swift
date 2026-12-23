@@ -33,7 +33,18 @@ struct DeckRootView: View {
                     }
                     PageGridView()
                         .padding(16)
+                    if hSize == .regular && state.notificationsVisible {
+                        // 맥 알림 센터처럼 오른쪽에서 나오는 고정 패널. 버튼 그리드 자리를 나눠 쓰며, 맥 상태 표시와 따로 켜고 끕니다.
+                        HStack(spacing: 0) {
+                            Divider()
+                            NotificationsView()
+                                .frame(width: 340)
+                        }
+                        .background(deck.panel)
+                        .transition(.move(edge: .trailing))
+                    }
                 }
+                .clipped()
                 if state.showPinnedBar && !state.config.pinned.isEmpty {
                     PinnedBar(compact: hSize == .compact)
                 }
@@ -72,7 +83,9 @@ struct DeckRootView: View {
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("완료") { state.showStatEditor = false } } }
             }
         }
-        .sheet(isPresented: Bindable(state).showNotifications) {
+        // 가로 폭이 좁으면(아이패드 미니 분할 화면 등) 패널 자리가 없어 시트로 보여 줍니다.
+        .sheet(isPresented: Binding(get: { hSize == .compact && state.notificationsVisible },
+                                    set: { if !$0 && hSize == .compact { state.showNotifications = false } })) {
             NotificationsView()
                 .environment(state)
         }
@@ -88,6 +101,7 @@ struct DeckRootView: View {
         .animation(.easeInOut(duration: 0.2), value: state.waitingSessions.map(\.id))
         .animation(.easeInOut(duration: 0.25), value: state.sidebarExpanded)
         .animation(.easeInOut(duration: 0.2), value: state.showStats)
+        .animation(.easeInOut(duration: 0.25), value: state.notificationsVisible)
     }
 }
 
@@ -125,8 +139,9 @@ struct TopBar: View {
             }
             if state.isConnected && !state.isEditing && state.macNotificationsSupported {
                 let unread = state.unreadMacNotificationCount
-                Button { state.showNotifications = true } label: {
-                    Image(systemName: "bell").font(.title2)
+                let open = state.showNotifications
+                Button { state.showNotifications.toggle() } label: {
+                    Image(systemName: open ? "bell.fill" : "bell").font(.title2)
                         .overlay(alignment: .topTrailing) {
                             if unread > 0 {
                                 Text(unread > 99 ? "99+" : "\(unread)")
@@ -139,6 +154,7 @@ struct TopBar: View {
                         }
                 }
                 .accessibilityLabel(unread > 0 ? "맥 알림, 새 알림 \(unread)개" : "맥 알림")
+                .accessibilityValue(open ? "열림" : "닫힘")
             }
             if state.isConnected && !state.isEditing {
                 Button { state.showStats.toggle() } label: {

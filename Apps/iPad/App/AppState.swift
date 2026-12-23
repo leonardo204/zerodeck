@@ -230,7 +230,34 @@ final class AppState {
         self.config = config
         self.selectedPageId = config.defaultProfile?.pages.first?.id
         connection.app = self
+        #if DEBUG
+        if Self.previewNotificationsPanel { loadNotificationsPreview() }
+        #endif
     }
+
+    #if DEBUG
+    /// 맥 없이 알림 패널 배치를 확인하는 시험 화면(디버그 빌드에서만). ZD_PREVIEW_NOTIFICATIONS=1
+    static let previewNotificationsPanel = ProcessInfo.processInfo.environment["ZD_PREVIEW_NOTIFICATIONS"] != nil
+
+    private func loadNotificationsPreview() {
+        let now = Date()
+        macNotifications = NotificationsSnapshotPayload(accessGranted: true, items: [
+            MacNotification(id: "p1", bundleId: "com.apple.MobileSMS", appName: "메시지", title: "김민수",
+                            body: "오늘 회의 자료 공유해 주실 수 있을까요?", date: now.addingTimeInterval(-120)),
+            MacNotification(id: "p2", bundleId: "com.apple.iCal", appName: "캘린더", title: "주간 회의",
+                            subtitle: "10분 후 시작", body: "3층 회의실", date: now.addingTimeInterval(-900)),
+            MacNotification(id: "p3", bundleId: "com.apple.mail", appName: "메일", title: "배포 완료 안내",
+                            body: "zerodeck Agent 1.0.19 배포가 끝났습니다. 변경 내용을 확인해 주십시오.", date: now.addingTimeInterval(-3600)),
+        ])
+        showNotifications = true
+        if ProcessInfo.processInfo.environment["ZD_PREVIEW_STATS"] != nil { showStats = true }
+        // 맥이 없으면 연결 화면이 뜨므로 시험 화면에서는 닫습니다.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            self.connection.showSetup = false
+        }
+    }
+    #endif
 
     var isConnected: Bool { connection.isConnected }
 
@@ -245,8 +272,8 @@ final class AppState {
         if macNotificationsSupported {
             requestMacNotifications()
         } else {
+            // 패널은 notificationsVisible로 숨깁니다. 사용자가 고른 값은 지우지 않아 지원하는 맥에 다시 연결하면 돌아옵니다.
             macNotifications = nil
-            showNotifications = false
         }
         if liveSupported {
             // 맥 에이전트 1.0.17 이상: 실시간 표시 값을 받겠다고 알립니다.
@@ -331,6 +358,11 @@ final class AppState {
         case "stats":
             cancelEditing()
             showStats = true
+        case "notifications":
+            // 맥 상태 표시와 맥 알림 패널을 함께 켠 화면(자동 확인용)
+            cancelEditing()
+            showStats = true
+            showNotifications = true
         case "settings":
             cancelEditing()
             showSettings = true
@@ -922,7 +954,19 @@ final class AppState {
     var macNotifications: NotificationsSnapshotPayload?
     /// 삭제를 요청해 목록에서 먼저 숨긴 알림(실패하면 다시 보임)
     var hiddenNotificationIds: Set<String> = []
-    var showNotifications = false
+    /// 맥 알림 패널을 켜 둔 상태(사용자가 고른 값, 기기에 저장). 연결이 끊기면 패널만 숨기고 이 값은 그대로 둡니다.
+    var showNotifications: Bool = UserDefaults.standard.bool(forKey: "showMacNotifications") {
+        didSet {
+            if showNotifications != oldValue { UserDefaults.standard.set(showNotifications, forKey: "showMacNotifications") }
+        }
+    }
+    /// 맥 알림 패널(또는 좁은 화면의 시트)을 지금 보여 주는지
+    var notificationsVisible: Bool {
+        #if DEBUG
+        if Self.previewNotificationsPanel { return showNotifications }
+        #endif
+        return showNotifications && isConnected && macNotificationsSupported
+    }
     /// 마지막 삭제 실패 문구(알림 목록 화면에 표시)
     var notificationError: String?
     /// 알림 목록을 열어 이미 본 알림(안 읽은 개수 배지용)

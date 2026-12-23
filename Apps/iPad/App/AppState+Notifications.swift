@@ -32,7 +32,7 @@ extension AppState {
         hiddenNotificationIds.formIntersection(ids)
         let seen = seenNotificationIds.intersection(ids)
         if seen != seenNotificationIds { setSeenNotifications(seen) }
-        if showNotifications { markMacNotificationsSeen() }
+        if notificationsVisible { markMacNotificationsSeen() }
     }
 
     /// 알림 목록을 연 동안 보이는 알림은 모두 본 것으로 둡니다.
