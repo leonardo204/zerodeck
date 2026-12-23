@@ -185,14 +185,17 @@ final class NotificationDismisser: @unchecked Sendable {
                 _ = waitFor(deadline: Date().addingTimeInterval(1.5)) { self.listElement(ncApp) == nil }
             }
         }
+        // 알림 센터가 닫히는 중이면 여는 누름이 무시될 수 있어, 목록이 사라지면 한 번 더 누릅니다(최대 2번).
+        var presses = 0
         func openList() -> AXUIElement? {
             if let list = listElement(ncApp) { return list }
-            if !opened {
+            if presses < 2 {
+                presses += 1
                 opened = true
                 AXUIElementPerformAction(clock, kAXPressAction as CFString)
             }
             var found: AXUIElement?
-            _ = waitFor(deadline: deadline) {
+            _ = waitFor(deadline: min(deadline, Date().addingTimeInterval(3))) {
                 found = self.listElement(ncApp)
                 return found != nil
             }
@@ -204,7 +207,8 @@ final class NotificationDismisser: @unchecked Sendable {
 
         var remaining = targets
         var failReason: String?
-        var expanded: Set<String> = []
+        /// 묶음마다 펼치기를 시도한 횟수(닫히는 중인 알림 센터에서는 누름이 무시될 수 있어 3번까지)
+        var expandAttempts: [String: Int] = [:]
         func finish(_ key: String, ok: Bool, reason: String? = nil) {
             remaining.removeAll { $0.key == key }
             if ok {
@@ -229,12 +233,12 @@ final class NotificationDismisser: @unchecked Sendable {
             // 2. 요청한 알림이 있을 수 있는 묶음을 펼칩니다(한 묶음은 한 번만).
             let stacks = collectElements(in: list, subrole: "AXNotificationCenterBannerStack")
             guard let stack = stacks.first(where: { s in
-                !expanded.contains(stackKey(s)) && remaining.contains { stackMayContain(s, $0.target) }
+                expandAttempts[stackKey(s), default: 0] < 3 && remaining.contains { stackMayContain(s, $0.target) }
             }) else {
                 outcome.detail.append("배너 \(banners.count)개, 묶음 \(stacks.count)개에서 남은 \(remaining.count)개 일치 없음")
                 break
             }
-            expanded.insert(stackKey(stack))
+            expandAttempts[stackKey(stack), default: 0] += 1
             let appName = Self.stackAppName(string(stack, kAXDescriptionAttribute))
             let stackId = string(stack, kAXIdentifierAttribute)
             let before = banners
@@ -248,6 +252,11 @@ final class NotificationDismisser: @unchecked Sendable {
                     if let a = old.identifier, let c = b.identifier { return a == c }
                     return CFEqual(old.element, b.element)
                 }
+            }
+            // 펼쳐지지 않았으면 잠시 뒤 다시 시도합니다.
+            if members.isEmpty {
+                Thread.sleep(forTimeInterval: 0.4)
+                continue
             }
             guard members.count >= 2, let assigned = assign(members, to: remaining) else { continue }
             // 묶음의 알림이 모두 요청에 들어 있으면 묶음 지우기 버튼을 누릅니다.
