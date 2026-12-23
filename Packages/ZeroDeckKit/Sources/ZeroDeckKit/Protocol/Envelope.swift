@@ -83,6 +83,13 @@ public enum MessageType: String, Codable, CaseIterable, Sendable {
     case livePress = "live.press"
     /// 아이패드 → 맥: AI 세션을 띄운 앱(터미널, naby) 앞으로(확인 대기 알림의 "터미널 열기")
     case liveFocus = "live.focus"
+    /// 아이패드 → 맥: 맥 알림 목록 받기 시작(맥이 "macNotifications" 기능을 알릴 때만 보냄). 응답은 notifications.snapshot입니다.
+    case notificationsGet = "notifications.get"
+    /// 맥 → 아이패드: 맥 알림 센터 목록 전체. notifications.get을 보낸 아이패드에만 보냅니다.
+    case notificationsSnapshot = "notifications.snapshot"
+    /// 아이패드 → 맥: 알림 하나 삭제(맥 알림 센터에서도 지움). 응답은 notification.dismissResult입니다.
+    case notificationDismiss = "notification.dismiss"
+    case notificationDismissResult = "notification.dismissResult"
     case subscribe
     case error
 
