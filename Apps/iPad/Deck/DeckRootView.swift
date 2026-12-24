@@ -102,6 +102,12 @@ struct DeckRootView: View {
         .animation(.easeInOut(duration: 0.25), value: state.sidebarExpanded)
         .animation(.easeInOut(duration: 0.2), value: state.showStats)
         .animation(.easeInOut(duration: 0.25), value: state.notificationsVisible)
+        .task(id: state.notificationsAutoOpenBlocked) {
+            // 닫히는 창의 애니메이션이 끝난 뒤, 그동안 온 알림이 있으면 알림 화면을 엽니다.
+            guard !state.notificationsAutoOpenBlocked else { return }
+            try? await Task.sleep(for: .seconds(0.6))
+            if !Task.isCancelled { state.openPendingNotifications() }
+        }
     }
 }
 

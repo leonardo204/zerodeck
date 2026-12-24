@@ -76,6 +76,11 @@ struct SettingsView: View {
                     Text("Music, Spotify에서 재생 중인 곡과 재생 버튼을 보여 주는 표시줄입니다. \"곡 정보가 있을 때만\"은 맥에서 곡을 재생하거나 일시정지해 둔 동안만 보여 줍니다.")
                 }
                 Section {
+                    Toggle("새 맥 알림이 오면 알림 화면 자동으로 열기", isOn: $state.autoShowNotifications)
+                } footer: {
+                    Text("알림 화면을 닫아 두었어도 맥에 새 알림이 오면 자동으로 엽니다. 끄면 위쪽 종 아이콘에 새 알림 개수만 표시합니다.")
+                }
+                Section {
                     VStack(alignment: .leading) {
                         Text("버튼 크기 \(Int(state.preferredButtonSide))pt")
                         Slider(value: $state.preferredButtonSide, in: 90...160, step: 5)

@@ -49,11 +49,30 @@ extension AppState {
 
     func applyMacNotifications(_ payload: NotificationsSnapshotPayload) {
         macNotifications = payload
-        // 맥에서 사라진 알림은 본 목록에서도 뺍니다.
+        let arrived = notificationArrivals.receive(payload)
+        // 맥에서 사라진 알림과 같은 고유 값으로 다시 온 알림은 본 목록에서 뺍니다.
         let ids = Set(payload.items.map(\.id))
-        let seen = seenNotificationIds.intersection(ids)
+        let seen = seenNotificationIds.intersection(ids).subtracting(arrived.map(\.id))
         if seen != seenNotificationIds { setSeenNotifications(seen) }
+        if !arrived.isEmpty && autoShowNotifications && !showNotifications {
+            pendingNotificationsOpen = true
+            openPendingNotifications()
+        }
         if notificationsVisible { markMacNotificationsSeen() }
+    }
+
+    /// 버튼 편집 중이거나 다른 창이 떠 있으면 알림 화면을 자동으로 열지 않고 끝날 때까지 미룹니다.
+    var notificationsAutoOpenBlocked: Bool {
+        isEditing || connection.showSetup || showSettings || showStatEditor || showProfiles
+            || editorTarget != nil || pageSettingsId != nil
+    }
+
+    /// 새 알림 때문에 미뤄 둔 자동 열기를 처리합니다.
+    func openPendingNotifications() {
+        guard pendingNotificationsOpen, !notificationsAutoOpenBlocked else { return }
+        pendingNotificationsOpen = false
+        // 미루는 동안 맥에서 지워졌거나 이미 본 알림이면 열지 않습니다.
+        if unreadMacNotificationCount > 0 { showNotifications = true }
     }
 
     /// 알림 목록을 연 동안 보이는 알림은 모두 본 것으로 둡니다.

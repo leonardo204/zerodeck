@@ -256,6 +256,18 @@ final class AppState {
                             subtitle: "팀 공유", body: "이번 주 진행 상황을 정리했습니다.", date: now.addingTimeInterval(-7200)),
         ])
         showNotifications = true
+        if ProcessInfo.processInfo.environment["ZD_PREVIEW_ARRIVAL"] != nil, let first = macNotifications {
+            // 알림 화면을 닫아 둔 채 새 알림이 오는 경우(자동 열기 확인용)
+            showNotifications = false
+            applyMacNotifications(first)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(8))
+                var next = first
+                next.items.insert(MacNotification(id: "new", bundleId: "com.apple.mail", appName: "메일", title: "새로 온 알림",
+                                                  body: "알림 화면이 자동으로 열려야 합니다.", date: Date()), at: 0)
+                self.applyMacNotifications(next)
+            }
+        }
         if ProcessInfo.processInfo.environment["ZD_PREVIEW_STATS"] != nil { showStats = true }
         // 맥이 없으면 연결 화면이 뜨므로 시험 화면에서는 닫습니다.
         Task { @MainActor in
@@ -275,6 +287,8 @@ final class AppState {
         sharedSettingsSupported = ok.supports(IPadSettingsSync.feature)
         liveSupported = ok.supports(LiveButtons.feature)
         macNotificationsSupported = ok.supports(MacNotifications.feature)
+        notificationArrivals = NotificationArrivals()
+        pendingNotificationsOpen = false
         if macNotificationsSupported {
             requestMacNotifications()
         } else {
@@ -421,6 +435,8 @@ final class AppState {
         nowPlaying = nil
         live = nil
         macNotifications = nil
+        notificationArrivals = NotificationArrivals()
+        pendingNotificationsOpen = false
         systemStats = nil
         // 연결이 끊기면 원인 앱 표시(빨간 테두리)는 지웁니다.
         usage?.culprits = nil
@@ -961,6 +977,17 @@ final class AppState {
     var groupMacNotifications: Bool = UserDefaults.standard.object(forKey: "groupMacNotifications") as? Bool ?? true {
         didSet { UserDefaults.standard.set(groupMacNotifications, forKey: "groupMacNotifications") }
     }
+    /// 새 맥 알림이 오면 닫아 둔 알림 화면을 자동으로 열지(기기에 저장, 기본 켬)
+    var autoShowNotifications: Bool = UserDefaults.standard.object(forKey: "autoShowMacNotifications") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(autoShowNotifications, forKey: "autoShowMacNotifications")
+            if !autoShowNotifications { pendingNotificationsOpen = false }
+        }
+    }
+    /// 이번 연결에서 새로 온 알림을 가려내는 기록
+    @ObservationIgnored var notificationArrivals = NotificationArrivals()
+    /// 편집 중이거나 다른 창이 떠 있어 미뤄 둔 자동 열기
+    @ObservationIgnored var pendingNotificationsOpen = false
     /// 맥이 보낸 알림 목록(최신순)
     var macNotifications: NotificationsSnapshotPayload?
     /// 아이패드 목록에서만 지운 알림(기기에 저장, 맥 알림 센터에는 영향 없음)
