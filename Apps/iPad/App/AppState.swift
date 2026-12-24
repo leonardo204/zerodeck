@@ -266,6 +266,15 @@ final class AppState {
                 next.items.insert(MacNotification(id: "new", bundleId: "com.apple.mail", appName: "메일", title: "새로 온 알림",
                                                   body: "알림 화면이 자동으로 열려야 합니다.", date: Date()), at: 0)
                 self.applyMacNotifications(next)
+                if ProcessInfo.processInfo.environment["ZD_PREVIEW_CLEAR_ALL"] != nil {
+                    // "모두 지우기" 뒤 화면이 닫히고, 다음 새 알림에 다시 열리는지 확인용
+                    try? await Task.sleep(for: .seconds(6))
+                    self.clearAllMacNotifications()
+                    try? await Task.sleep(for: .seconds(6))
+                    next.items.insert(MacNotification(id: "new2", bundleId: "com.apple.mail", appName: "메일", title: "지운 뒤 온 알림",
+                                                      body: "이 알림만 보여야 합니다.", date: Date()), at: 0)
+                    self.applyMacNotifications(next)
+                }
             }
         }
         if ProcessInfo.processInfo.environment["ZD_PREVIEW_STATS"] != nil { showStats = true }

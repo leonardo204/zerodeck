@@ -4,7 +4,7 @@ import ZeroDeckKit
 /// 맥 알림 목록(맥 알림 센터와 비슷한 앱별 카드). 넓은 화면에서는 오른쪽 고정 패널, 좁은 화면에서는 시트 안에 놓입니다.
 /// - 앱별로 묶기: 같은 앱 알림이 2개 이상이면 겹친 카드로 접어 두고, 누르면 펼칩니다.
 /// - 지우기: 카드의 지우기 버튼이나 밀어서 지우기(하나), 펼친 묶음의 지우기 버튼이나 접힌 묶음을 밀어서 지우기(묶음 전체),
-///   머리말의 "모두 지우기"(전체). 아이패드 목록에서만 지우며 맥 알림 센터의 알림은 그대로 있습니다.
+///   머리말의 "모두 지우기"(전체, 지운 뒤 알림 화면도 닫음). 아이패드 목록에서만 지우며 맥 알림 센터의 알림은 그대로 있습니다.
 struct NotificationsView: View {
     @Environment(\.deckStyle) private var deck
     @Environment(AppState.self) private var state
@@ -76,7 +76,7 @@ struct NotificationsView: View {
             if !state.visibleMacNotifications.isEmpty && state.macNotifications?.accessGranted == true {
                 Button("모두 지우기") {
                     expanded.removeAll()
-                    clear(state.visibleMacNotifications)
+                    withAnimation(.easeInOut(duration: 0.25)) { state.clearAllMacNotifications() }
                 }
                 .font(.subheadline.weight(.medium))
                 .tint(deck.accent)

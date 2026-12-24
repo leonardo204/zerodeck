@@ -90,9 +90,7 @@ struct ScreenGrid: View {
     let metrics: GridMetrics
 
     var body: some View {
-        let columns = Array(repeating: GridItem(.fixed(metrics.side), spacing: metrics.gap),
-                            count: metrics.columns)
-        LazyVGrid(columns: columns, spacing: metrics.gap) {
+        DeckGridLayout(columns: metrics.columns, side: metrics.side, gap: metrics.gap) {
             ForEach(Array(slots.enumerated()), id: \.offset) { offset, slot in
                 let index = baseIndex + offset
                 Group {
@@ -121,6 +119,31 @@ struct ScreenGrid: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+}
+
+/// 같은 크기의 칸을 왼쪽 위부터 채우는 격자.
+/// LazyVGrid는 오른쪽 알림 화면을 여닫아 열 수와 버튼 수가 함께 바뀌면 일부 버튼이 이동 중인 위치에 멈춰 겹치므로 쓰지 않습니다.
+/// 한 화면의 버튼 수가 적어 한꺼번에 배치해도 부담이 없습니다.
+struct DeckGridLayout: Layout {
+    var columns: Int
+    var side: Double
+    var gap: Double
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let cols = max(1, columns)
+        let rows = (subviews.count + cols - 1) / cols
+        return CGSize(width: Double(cols) * side + Double(cols - 1) * gap,
+                      height: Double(rows) * side + Double(max(0, rows - 1)) * gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let cols = max(1, columns)
+        for (index, subview) in subviews.enumerated() {
+            let center = CGPoint(x: bounds.minX + Double(index % cols) * (side + gap) + side / 2,
+                                 y: bounds.minY + Double(index / cols) * (side + gap) + side / 2)
+            subview.place(at: center, anchor: .center, proposal: ProposedViewSize(width: side, height: side))
+        }
     }
 }
 

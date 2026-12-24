@@ -92,6 +92,12 @@ extension AppState {
         clearedNotifications.clear(items, current: macNotifications?.items ?? [])
         UserDefaults.standard.set(clearedNotifications.keys, forKey: "clearedMacNotifications")
     }
+
+    /// "모두 지우기": 보이는 알림을 아이패드 목록에서 모두 지우고 알림 화면을 닫습니다.
+    func clearAllMacNotifications() {
+        clearMacNotifications(visibleMacNotifications)
+        showNotifications = false
+    }
 }
 
 /// 같은 앱의 알림 묶음
