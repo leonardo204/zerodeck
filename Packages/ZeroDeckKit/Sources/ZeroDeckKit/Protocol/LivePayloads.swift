@@ -69,11 +69,13 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
     /// waiting일 때 이유(permission, input needed 등)
     public var waitingFor: String?
     public var statusSince: Date?
+    /// 세션을 실제로 띄운 맥 앱 이름(예: Indigo, Naby, 터미널). 찾지 못했거나 예전 맥 에이전트(1.0.19 이하)면 nil
+    public var appName: String?
     /// 세션 프로세스 번호(맥 안에서만 씀, 아이패드로는 보내지 않음)
     public var pid: Int32?
 
     public init(id: String, source: Source, project: String?, name: String?, status: AISessionStatus,
-                waitingFor: String? = nil, statusSince: Date? = nil, pid: Int32? = nil) {
+                waitingFor: String? = nil, statusSince: Date? = nil, appName: String? = nil, pid: Int32? = nil) {
         self.id = id
         self.source = source
         self.project = project
@@ -81,11 +83,12 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
         self.status = status
         self.waitingFor = waitingFor
         self.statusSince = statusSince
+        self.appName = appName
         self.pid = pid
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, project, name, status, waitingFor, statusSince
+        case id, source, project, name, status, waitingFor, statusSince, appName
     }
 
     public init(from decoder: Decoder) throws {
@@ -97,6 +100,7 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
         status = (try? c.decode(AISessionStatus.self, forKey: .status)) ?? .idle
         waitingFor = try c.decodeIfPresent(String.self, forKey: .waitingFor)
         statusSince = try c.decodeIfPresent(Date.self, forKey: .statusSince)
+        appName = try? c.decodeIfPresent(String.self, forKey: .appName)
         pid = nil
     }
 
@@ -142,9 +146,24 @@ public struct AISession: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    /// 확인 대기 알림 문구(예: zerodeck · 확인 대기 · 권한 확인)
+    /// 빈 값을 뺀 앱 이름
+    private var knownAppName: String? { appName.flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// 확인 대기 알림의 버튼 이름(앱 이름을 모르면 출처로 정함)
+    public var openAppTitle: String {
+        "\(knownAppName ?? (source == .naby ? "naby" : "터미널")) 열기"
+    }
+
+    /// 확인 대기 알림의 둘째 줄(작업 이름, 없으면 폴더 이름). 앱 이름을 모르면 첫 줄에 폴더 이름이 나오므로 nil
+    public var waitingBannerDetail: String? {
+        guard knownAppName != nil else { return nil }
+        if let name, !name.isEmpty { return name }
+        return projectName
+    }
+
+    /// 확인 대기 알림 문구(예: Indigo · 확인 대기 · 권한 확인). 앱 이름을 모르면 폴더 이름을 씁니다.
     public var waitingBannerText: String {
-        var text = "\(projectName) · \(AIStatusSummary.waitingLabel)"
+        var text = "\(knownAppName ?? projectName) · \(AIStatusSummary.waitingLabel)"
         if let reason = waitingReason { text += " · \(reason)" }
         return text
     }

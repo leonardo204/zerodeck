@@ -232,10 +232,20 @@ final class AppState {
         connection.app = self
         #if DEBUG
         if Self.previewNotificationsPanel { loadNotificationsPreview() }
+        if Self.previewWaiting {
+            live = LivePayload(values: [:], ai: AIStatusPayload(sessions: [
+                AISession(id: "w1", source: .claudeCode, project: "/tmp/834caf7d", name: "네이티브 시제품 기능·성능 비교", status: .waiting,
+                          waitingFor: "permission", statusSince: Date(timeIntervalSince1970: 1), appName: "Indigo"),
+                AISession(id: "w2", source: .naby, project: "/tmp/zerodeck", name: "알림 수정", status: .waiting,
+                          waitingFor: "input needed", statusSince: Date(timeIntervalSince1970: 2), appName: "Naby")
+            ]), toggles: nil)
+        }
         #endif
     }
 
     #if DEBUG
+    /// 맥 없이 확인 대기 알림을 보는 시험 화면(디버그 빌드에서만). ZD_PREVIEW_WAITING=1
+    static let previewWaiting = ProcessInfo.processInfo.environment["ZD_PREVIEW_WAITING"] != nil
     /// 맥 없이 알림 패널 배치를 확인하는 시험 화면(디버그 빌드에서만). ZD_PREVIEW_NOTIFICATIONS=1
     static let previewNotificationsPanel = ProcessInfo.processInfo.environment["ZD_PREVIEW_NOTIFICATIONS"] != nil
 
@@ -839,9 +849,14 @@ final class AppState {
         live?.values[button.id.uuidString]
     }
 
-    /// 위쪽 알림에 보여 줄 확인 대기 세션(먼저 기다린 순). 위로 밀어 닫은 대기는 빼고, 세션이 대기에서 벗어나면 저절로 사라집니다.
+    /// 위쪽 알림에 보여 줄 확인 대기 세션(먼저 기다린 순). 닫은 대기는 빼고, 세션이 대기에서 벗어나면 저절로 사라집니다.
     var waitingSessions: [AISession] {
-        guard liveSupported, isConnected else { return [] }
+        #if DEBUG
+        let available = Self.previewWaiting || (liveSupported && isConnected)
+        #else
+        let available = liveSupported && isConnected
+        #endif
+        guard available else { return [] }
         return (live?.ai?.waitingSessions ?? []).filter { !dismissedWaiting.contains(Self.waitingKey($0)) }
     }
 
@@ -850,7 +865,7 @@ final class AppState {
         "\(session.id)|\(session.statusSince?.timeIntervalSince1970 ?? 0)"
     }
 
-    /// 위로 밀어 이번 확인 대기 알림만 닫습니다.
+    /// x 버튼이나 위로 밀기로 이번 확인 대기 알림만 닫습니다.
     func dismissWaiting(_ session: AISession) {
         dismissedWaiting.insert(Self.waitingKey(session))
     }
@@ -862,7 +877,7 @@ final class AppState {
         dismissedWaiting.formIntersection(current)
     }
 
-    /// 확인 대기 알림의 "터미널 열기", "naby 열기": 세션을 띄운 앱을 맥에서 앞으로 가져옵니다.
+    /// 확인 대기 알림의 "<앱 이름> 열기": 세션을 띄운 앱을 맥에서 앞으로 가져옵니다.
     func focusSession(_ session: AISession) {
         guard liveSupported else { return }
         Task {
@@ -1017,8 +1032,12 @@ final class AppState {
     }
     /// 알림 목록을 열어 이미 본 알림(안 읽은 개수 배지용)
     var seenNotificationIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "seenMacNotifications") ?? [])
-    /// 위로 밀어 닫은 확인 대기 알림(세션 ID와 대기 시작 시각)
-    private var dismissedWaiting: Set<String> = []
+    /// 닫은 확인 대기 알림(세션 ID와 대기 시작 시각). 앱을 다시 켜도 나타나지 않게 기기에 저장
+    private var dismissedWaiting: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "dismissedWaiting") ?? []) {
+        didSet {
+            if dismissedWaiting != oldValue { UserDefaults.standard.set(Array(dismissedWaiting), forKey: "dismissedWaiting") }
+        }
+    }
     /// 맥에서 받은 값을 화면 설정에 넣는 중(이때 바뀐 값은 맥으로 다시 올리지 않음)
     @ObservationIgnored private var applyingShared = false
     /// 아이패드에서 바꾸고 아직 맥에 올리지 못한 항목

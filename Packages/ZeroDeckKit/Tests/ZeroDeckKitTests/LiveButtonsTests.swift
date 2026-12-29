@@ -185,6 +185,22 @@ struct LiveButtonsTests {
         #expect(s.waitingBannerText == "naby · 확인 대기")
     }
 
+    @Test("확인 대기 알림: 실제 앱 이름과 작업 이름, 예전 맥 에이전트면 폴더 이름과 출처")
+    func waitingAppName() throws {
+        var s = AISession(id: "i", source: .claudeCode, project: "/tmp/worktrees/834caf7d", name: "성능 비교",
+                          status: .waiting, waitingFor: "permission")
+        #expect(s.waitingBannerText == "834caf7d · 확인 대기 · 권한 확인")
+        #expect(s.waitingBannerDetail == nil)
+        #expect(s.openAppTitle == "터미널 열기")
+        s.appName = "Indigo"
+        let decoded = try JSONDecoder().decode(AISession.self, from: JSONEncoder().encode(s))
+        #expect(decoded.waitingBannerText == "Indigo · 확인 대기 · 권한 확인")
+        #expect(decoded.waitingBannerDetail == "성능 비교")
+        #expect(decoded.openAppTitle == "Indigo 열기")
+        s.name = nil
+        #expect(s.waitingBannerDetail == "834caf7d")
+    }
+
     // MARK: 예전 훅 정리
 
     @Test("예전 권한 요청 훅 정리: 우리 훅만 지우고 다른 키와 훅은 그대로")

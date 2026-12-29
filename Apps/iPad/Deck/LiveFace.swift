@@ -121,9 +121,9 @@ struct LiveKeyFace: View {
     }
 }
 
-/// 확인 대기 알림(버튼이 없어도 위쪽에 표시). Claude Code가 터미널에 권한 확인이나 질문을 띄우면 보여 주고,
-/// 세션이 대기에서 벗어나면 저절로 사라집니다. 응답은 맥 터미널에서만 하므로 앱을 앞으로 가져오는 버튼 하나만 둡니다.
-/// 덱 화면을 가리지 않고, 위로 밀면 이번 대기 알림만 닫습니다.
+/// 확인 대기 알림(버튼이 없어도 위쪽에 표시). AI 작업이 맥에서 권한 확인이나 질문을 띄우면 보여 주고,
+/// 세션이 대기에서 벗어나면 저절로 사라집니다. 응답은 맥에서만 하므로 작업을 띄운 앱을 앞으로 가져오는 버튼과 닫기 버튼만 둡니다.
+/// 덱 화면을 가리지 않고, 맨 오른쪽 x를 누르거나 위로 밀면 이번 대기 알림만 닫습니다.
 struct WaitingBanner: View {
     @Environment(AppState.self) private var state
 
@@ -131,19 +131,35 @@ struct WaitingBanner: View {
         if let session = state.waitingSessions.first {
             HStack(spacing: 10) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
-                Text(session.waitingBannerText)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.waitingBannerText)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let detail = session.waitingBannerDetail {
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
                 Spacer()
                 if state.waitingSessions.count > 1 {
                     Text("외 \(state.waitingSessions.count - 1)건").font(.caption).foregroundStyle(.secondary)
                 }
-                Button(session.source == .naby ? "naby 열기" : "터미널 열기") { state.focusSession(session) }
+                Button(session.openAppTitle) { state.focusSession(session) }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Button { state.dismissWaiting(session) } label: {
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("알림 닫기")
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
+            .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 4)
             .background(Color.orange.opacity(0.14))
             .contentShape(Rectangle())
             .gesture(

@@ -27,6 +27,8 @@ final class LiveHub: @unchecked Sendable {
     private var pollTimer: DispatchSourceTimer?
     private var watchers: [String: DispatchSourceFileSystemObject] = [:]
     private var nabyBundleId: String?
+    /// 세션(ID와 pid)별로 찾은 앱. 2초마다 다시 찾지 않도록 보관
+    private var hostApps: [String: HostApp] = [:]
 
     /// 지정한 기기에 보내기(AgentServerController가 서버로 연결)
     var send: (@Sendable (LivePayload, Set<String>) -> Void)?
@@ -110,7 +112,14 @@ final class LiveHub: @unchecked Sendable {
     }
 
     private func readSessions() {
-        let now = reader.read()
+        var found: [String: HostApp] = [:]
+        let now = reader.read().map { session in
+            let key = "\(session.id)|\(session.pid ?? 0)"
+            let host = hostApps[key] ?? HostAppFinder.find(sessionPid: session.pid)
+            found[key] = host
+            return Self.applying(host, to: session, nabyBundleId: nabyBundleId)
+        }
+        hostApps = found
         if now != sessions {
             sessions = now
             scheduleSendLocked()
@@ -147,7 +156,9 @@ final class LiveHub: @unchecked Sendable {
 
     /// MCP 도구용 AI 작업 상태(아이패드가 없어도 세션 파일을 새로 읽음)
     func freshAIStatus() -> AIStatusPayload {
-        AIStatusPayload(sessions: reader.read(), nabyBundleId: NabyApp.bundleId())
+        let naby = NabyApp.bundleId()
+        return AIStatusPayload(sessions: reader.read().map { Self.applying(HostAppFinder.find(sessionPid: $0.pid), to: $0, nabyBundleId: naby) },
+                               nabyBundleId: naby)
     }
 
     func payload() -> LivePayload {
@@ -208,7 +219,7 @@ final class LiveHub: @unchecked Sendable {
                 if rank(a) != rank(b) { return rank(a) < rank(b) }
                 return (a.statusSince ?? .distantPast) > (b.statusSince ?? .distantPast)
             }.first
-            if let target, let bundleId = await appBundleId(for: target) {
+            if let target, let bundleId = appBundleId(for: target) {
                 return await runAction?(.appOpen(bundleId: bundleId)) ?? result(false)
             }
             return await runAction?(button.action) ?? result(false)
@@ -217,39 +228,26 @@ final class LiveHub: @unchecked Sendable {
         }
     }
 
-    /// 세션을 띄운 앱: naby는 설치된 naby 앱, Claude Code는 세션 프로세스의 부모를 따라 올라가 만나는 일반 앱(없으면 터미널)
-    @MainActor
+    /// 세션을 띄운 앱의 번들 ID. 찾지 못하면 naby 세션은 설치된 naby 앱, Claude Code 세션은 터미널
     private func appBundleId(for session: AISession) -> String? {
-        switch session.source {
-        case .naby:
-            return NabyApp.bundleId()
-        case .claudeCode:
-            var pid = session.pid ?? 0
-            for _ in 0..<24 where pid > 1 {
-                if let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
-                   let id = app.bundleIdentifier {
-                    return id
-                }
-                guard let parent = Self.parentPid(of: pid), parent != pid else { break }
-                pid = parent
-            }
-            return LiveSource.defaultTerminalBundleId
-        }
+        HostAppFinder.find(sessionPid: session.pid)?.bundleId
+            ?? (session.source == .naby ? NabyApp.bundleId() : LiveSource.defaultTerminalBundleId)
     }
 
-    static func parentPid(of pid: pid_t) -> pid_t? {
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
-        return info.kp_eproc.e_ppid
+    /// 세션에 실제 앱 이름을 넣습니다. naby가 띄운 세션은 파일이 ~/.claude/sessions에 있어도 naby로 봅니다.
+    static func applying(_ host: HostApp?, to session: AISession, nabyBundleId: String?) -> AISession {
+        guard let host else { return session }
+        var result = session
+        result.appName = host.name
+        if let nabyBundleId, host.bundleId == nabyBundleId { result.source = .naby }
+        return result
     }
 
-    /// 확인 대기 알림의 "터미널 열기", "naby 열기": 세션을 띄운 앱을 앞으로 가져옵니다.
+    /// 확인 대기 알림의 "<앱 이름> 열기": 세션을 띄운 앱을 앞으로 가져옵니다.
     func focus(sessionId: String) async -> ActionResultPayload {
         let started = Date()
         let session = queue.sync { sessions.first { $0.id == sessionId } } ?? reader.read().first { $0.id == sessionId }
-        guard let session, let bundleId = await appBundleId(for: session) else {
+        guard let session, let bundleId = appBundleId(for: session) else {
             return ActionResultPayload(ok: false, errorCode: .invalid, message: "세션을 찾지 못했습니다.",
                                        elapsedMs: Int(Date().timeIntervalSince(started) * 1000))
         }
