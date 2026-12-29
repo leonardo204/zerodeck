@@ -11,7 +11,7 @@ export const SITE = "https://deck.zerolive.co.kr";
  */
 export const APP_STORE_URL = "https://apps.apple.com/app/id6843932557";
 export const REPO_URL = "https://github.com/leonardo204/zerodeck";
-export const AGENT_VERSION = "1.0.19";
+export const AGENT_VERSION = "1.0.20";
 export const RELEASE_ZIP = `${REPO_URL}/releases/download/v${AGENT_VERSION}/zerodeck-agent-${AGENT_VERSION}.zip`;
 export const BREW_CMD = "brew install --cask leonardo204/zerodeck/zerodeck-agent";
 export const CONTACT_EMAIL = "zerolive7@gmail.com";
@@ -574,7 +574,7 @@ export function renderPrivacy(): string {
 	const body = `
 <main class="doc">
   <h1>개인정보 처리방침</h1>
-  <p class="updated">시행일: 2026년 12월 14일</p>
+  <p class="updated">시행일: 2026년 12월 29일</p>
   ${C.PRIVACY_BODY}
 </main>`;
 	return shell({
