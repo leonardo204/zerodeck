@@ -130,3 +130,4 @@ Contact: zerolive7@gmail.com
 ## 4. 제출 기록
 - 2026-12-29: 사용자가 TestFlight 빌드 36에서 "Indigo 열기" 동작을 확인하고 제출을 요청
 - 2026-12-29: 버전, 빌드, 문구를 입력하고 다시 읽어 일치 확인 후 App Store Connect API로 심사 제출(나비)
+- 2026-12-30: 승인 후 사용자가 출시. App Store 공개 버전 1.0.20 확인(나비)

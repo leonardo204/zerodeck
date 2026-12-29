@@ -16,7 +16,7 @@ export const RELEASE_ZIP = `${REPO_URL}/releases/download/v${AGENT_VERSION}/zero
 export const BREW_CMD = "brew install --cask leonardo204/zerodeck/zerodeck-agent";
 export const CONTACT_EMAIL = "zerolive7@gmail.com";
 export const APP_NAME = "zerodeck";
-export const APP_VERSION = "1.0.17";
+export const APP_VERSION = "1.0.20";
 
 const PORTFOLIO = "https://me.zerolive.co.kr/ko";
 const SIBLINGS: { host: string; name: string }[] = [
@@ -51,6 +51,7 @@ const P: Record<string, string> = {
 	resize: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/>',
 	key: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14h8"/>',
 	apps: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9h16M8.5 4v5"/><path d="M8 13h3M8 16h6"/>',
+	bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/>',
 	alert: '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17h.01"/>',
 	refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
 };
