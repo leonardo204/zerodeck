@@ -1,6 +1,6 @@
 # zerodeck 1.0.19 App Store 제출 문서
 
-- 상태: 제출 준비 완료(사용자 제출 대기). 버전 기록 PREPARE_FOR_SUBMISSION, 빌드 30 연결 확인
+- 상태: 제출하지 않음. 1.0.20으로 대체(docs/21-asc-input-1.0.20.md)
 - 대상: 아이패드 앱 zerodeck(Apple ID 6843932557, 번들 ID com.zerolive.zerodeck)
 - 빌드 후보: 1.0.19(30). 빌드 29는 TestFlight 확인 후 화면 변경 요청으로 교체
 - 직전 출시 버전: 1.0.17(27), READY_FOR_SALE. 1.0.18(28)은 맥 에이전트만 배포해 App Store 버전이 없음
